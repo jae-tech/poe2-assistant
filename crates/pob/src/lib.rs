@@ -1,0 +1,248 @@
+//! Asks Path of Building 2 what an item swap does to the build's damage.
+//!
+//! Path of Building runs as a separate program (`engine/server.lua`) that
+//! only talks to this app over its standard input and output. The files are
+//! collected by `engine/build.sh` and are not part of this repository.
+
+mod process;
+mod words;
+
+use domain::{EquipSlot, Item, Rarity};
+use process::Process;
+use serde::Deserialize;
+use serde_json::{Value, json};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, OnceLock};
+use words::ItemText;
+pub use words::Words;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum EngineError {
+    #[error("PoB2 계산 파일이 설치되어 있지 않습니다.")]
+    Missing,
+    #[error("PoB2 계산이 응답하지 않습니다.")]
+    NoAnswer,
+    #[error("PoB2가 계산하지 못했습니다.")]
+    Failed(String),
+    #[error("PoB2가 모르는 아이템 종류입니다: {0}")]
+    UnknownBase(String),
+}
+
+type Result<T> = std::result::Result<T, EngineError>;
+
+/// The damage per second of one skill before and after a swap.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Damage {
+    /// Path of Building's English gem name.
+    pub skill: String,
+    pub enemy: Enemy,
+    pub before: f64,
+    pub after: f64,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Enemy {
+    Normal,
+    /// Path of Building's pinnacle boss.
+    Boss,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Swap {
+    pub damage: Vec<Damage>,
+    /// Lines of the new item that are not part of the numbers, as copied.
+    pub ignored: Vec<String>,
+    /// The same for the item it replaces.
+    pub ignored_worn: Vec<String>,
+}
+
+/// A build at one level with the equipment it wears.
+#[derive(Debug, Clone, Copy)]
+pub struct Loadout<'a> {
+    pub level: u32,
+    /// `BuildFile::at_level` for the same level.
+    pub build: &'a Value,
+    pub equipment: &'a BTreeMap<EquipSlot, Item>,
+}
+
+#[derive(Default)]
+struct State {
+    process: Option<Process>,
+    /// The request that was last loaded, and what came of it.
+    loaded: Option<(Value, Result<Loaded>)>,
+    swaps: BTreeMap<(EquipSlot, String), Result<Swap>>,
+}
+
+pub struct Calculator {
+    folder: PathBuf,
+    words: OnceLock<Option<Words>>,
+    state: Mutex<State>,
+}
+
+/// What Path of Building made of a loadout.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Loaded {
+    /// English names of the skills whose damage is calculated.
+    pub skills: Vec<String>,
+    /// Passives and gems this version does not know.
+    pub unknown: Vec<String>,
+    ignored_slots: Vec<String>,
+    ignored_lines: BTreeMap<String, Vec<String>>,
+}
+
+#[derive(Deserialize)]
+struct Compared {
+    skills: Vec<Damage>,
+    ignored: Vec<String>,
+}
+
+impl Calculator {
+    /// Nothing starts until the first question.
+    pub fn new(folder: PathBuf) -> Self {
+        Self {
+            folder,
+            words: OnceLock::new(),
+            state: Mutex::default(),
+        }
+    }
+
+    pub fn words(&self) -> Result<&Words> {
+        self.words
+            .get_or_init(|| Words::load(&self.folder.join("words")).ok())
+            .as_ref()
+            .ok_or(EngineError::Missing)
+    }
+
+    /// Takes seconds the first time, because the program has to start.
+    pub fn load(&self, loadout: &Loadout) -> Result<Loaded> {
+        self.loaded(&mut self.state(), loadout)
+    }
+
+    /// Blocks while Path of Building calculates. Answers, failures included,
+    /// are remembered until the build, the level or the equipment changes.
+    pub fn swap(&self, loadout: &Loadout, slot: EquipSlot, item: &Item) -> Result<Swap> {
+        let text = self.words()?.item_text(item)?;
+        let mut state = self.state();
+        let loaded = self.loaded(&mut state, loadout)?;
+        let key = (slot, text.text.clone());
+        if let Some(known) = state.swaps.get(&key) {
+            return known.clone();
+        }
+        let swap = self.calculate(&mut state, &loaded, loadout, slot, &text);
+        state.swaps.insert(key, swap.clone());
+        swap
+    }
+
+    fn calculate(
+        &self,
+        state: &mut State,
+        loaded: &Loaded,
+        loadout: &Loadout,
+        slot: EquipSlot,
+        text: &ItemText,
+    ) -> Result<Swap> {
+        let name = slot_name(slot);
+        let mut ignored_worn = Vec::new();
+        if let Some(worn) = loadout.equipment.get(&slot) {
+            // Counting the slot as empty would make every new item look good.
+            let worn_text = self.words()?.item_text(worn)?;
+            if loaded.ignored_slots.iter().any(|s| s == name) {
+                return Err(EngineError::UnknownBase(worn.base.clone()));
+            }
+            let lines = loaded.ignored_lines.get(name);
+            ignored_worn = as_copied(&worn_text, lines.map_or(&[], Vec::as_slice));
+        }
+        let request = json!({ "op": "compare", "slot": name, "item": text.text });
+        let answer: Compared = self.ask(state, &request)?;
+        Ok(Swap {
+            damage: answer.skills,
+            ignored: as_copied(text, &answer.ignored),
+            ignored_worn,
+        })
+    }
+
+    fn state(&self) -> MutexGuard<'_, State> {
+        self.state.lock().unwrap_or_else(|e| e.into_inner())
+    }
+
+    fn loaded(&self, state: &mut State, loadout: &Loadout) -> Result<Loaded> {
+        let words = self.words()?;
+        let items: BTreeMap<&str, String> = loadout
+            .equipment
+            .iter()
+            .filter_map(|(slot, item)| Some((slot_name(*slot), words.item_text(item).ok()?.text)))
+            .collect();
+        let request = json!({
+            "op": "load",
+            "level": loadout.level,
+            "build": loadout.build,
+            "items": items,
+        });
+        if let Some((known, result)) = &state.loaded
+            && *known == request
+        {
+            // After a crash the program is started again, but not over and
+            // over for a loadout it cannot take.
+            if state.process.is_some() || result.is_err() {
+                return result.clone();
+            }
+        } else {
+            state.swaps.clear();
+        }
+        let result: Result<Loaded> = self.ask(state, &request);
+        state.loaded = Some((request, result.clone()));
+        result
+    }
+
+    fn ask<T: for<'de> Deserialize<'de>>(&self, state: &mut State, request: &Value) -> Result<T> {
+        let process = match &mut state.process {
+            Some(p) => p,
+            none => none.insert(Process::start(&self.folder)?),
+        };
+        let answer = process.ask(request).inspect_err(|e| {
+            // A calculation error leaves the program usable; silence does not.
+            if *e == EngineError::NoAnswer {
+                state.process = None;
+            }
+        })?;
+        serde_json::from_value(answer).map_err(|e| EngineError::Failed(e.to_string()))
+    }
+}
+
+/// The lines that were left out, in the words the player copied.
+fn as_copied(text: &ItemText, ignored: &[String]) -> Vec<String> {
+    let copied = |line: &String| {
+        let known = text.lines.iter().find(|(english, _)| english == line);
+        known.map_or(line, |(_, copied)| copied).clone()
+    };
+    let lines = ignored.iter().map(copied);
+    text.unknown.iter().cloned().chain(lines).collect()
+}
+
+/// Path of Building's name for a slot.
+fn slot_name(slot: EquipSlot) -> &'static str {
+    match slot {
+        EquipSlot::MainHand => "Weapon 1",
+        EquipSlot::OffHand => "Weapon 2",
+        EquipSlot::Helmet => "Helmet",
+        EquipSlot::Body => "Body Armour",
+        EquipSlot::Gloves => "Gloves",
+        EquipSlot::Boots => "Boots",
+        EquipSlot::Amulet => "Amulet",
+        EquipSlot::RingLeft => "Ring 1",
+        EquipSlot::RingRight => "Ring 2",
+        EquipSlot::Belt => "Belt",
+    }
+}
+
+fn rarity_name(rarity: Rarity) -> &'static str {
+    match rarity {
+        Rarity::Unique => "UNIQUE",
+        Rarity::Rare => "RARE",
+        Rarity::Magic => "MAGIC",
+        Rarity::Normal | Rarity::Other => "NORMAL",
+    }
+}

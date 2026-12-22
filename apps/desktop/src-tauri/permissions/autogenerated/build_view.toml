@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-view"
+description = "Enables the build_view command without any pre-configured scope."
+commands.allow = ["build_view"]
+
+[[permission]]
+identifier = "deny-build-view"
+description = "Denies the build_view command without any pre-configured scope."
+commands.deny = ["build_view"]

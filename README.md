@@ -4,9 +4,10 @@ Path of Exile 2에서 복사한 아이템을 읽어, 내 캐릭터에게 나은�
 
 ## 쓰는 법
 
-1. **캐릭터**에서 레벨, 저항, 빌드 유형을 입력합니다.
-2. 게임에서 끼고 있는 장비에 마우스를 올려 `Ctrl+C`로 복사하고 `Alt+A`를 누른 뒤, 오버레이에서 해당 자리로 등록합니다.
-3. 새 아이템을 `Ctrl+C`로 복사하고 `Alt+A`(분석) 또는 `Alt+C`(비교)를 누릅니다. `Alt+X`는 오버레이를 닫습니다.
+1. **캐릭터**에서 레벨과 저항을 입력합니다.
+2. **캐릭터 > 빌드 파일**에서 따라 하는 빌드의 `.build` 파일을 고르고, 부위별로 읽은 기준이 맞는지 확인합니다. 파일이 없으면 능력치 화면에서 빌드 유형을 고릅니다.
+3. 게임에서 끼고 있는 장비에 마우스를 올려 `Ctrl+C`로 복사하고 `Alt+A`를 누른 뒤, 오버레이에서 해당 자리로 등록합니다.
+4. 새 아이템을 `Ctrl+C`로 복사하고 `Alt+A`(분석) 또는 `Alt+C`(비교)를 누릅니다. `Alt+X`는 오버레이를 닫습니다.
 
 단축키는 설정에서 바꿀 수 있습니다. 게임은 테두리 없는 창 모드로 두세요. 한국어와 영어 클라이언트의 아이템 글을 읽습니다.
 
@@ -14,6 +15,7 @@ Path of Exile 2에서 복사한 아이템을 읽어, 내 캐릭터에게 나은�
 
 기획안 12장의 첫 스프린트까지 구현했습니다. 시세 자동 조회, 런처, 지도와 콘텐츠 분석, OCR, 로컬 AI는 아직 없습니다.
 
+- 빌드 파일이 있으면 부위별 메모와 PoB2로 계산한 스킬 피해로 판단합니다. 판단 방법과 한계는 [ADR-005](docs/adr/0005-build-file-and-pob.md)에 있습니다.
 - 자체 가치 점수는 검증 전 가설입니다. 규칙은 [`rules.json`](crates/data-catalog/data/rules.json)에 있습니다.
 - 옵션 사전은 72개입니다. 모르는 옵션은 추측하지 않고 "해석 못 함"으로 표시합니다.
 - 시세는 직접 기록한 가격만 보여줍니다.
@@ -29,10 +31,19 @@ pnpm tauri dev      # 개발 실행
 pnpm tauri build    # 설치 파일 만들기 (target/release/bundle/nsis)
 ```
 
+PoB2 계산까지 넣으려면 Git Bash와 gcc(MinGW-w64)가 있는 곳에서 계산 프로그램을 먼저 모읍니다. 없으면 앱은 메모의 기준만으로 판단합니다.
+
+```powershell
+bash engine/build.sh       # target/engine/windows
+cd apps/desktop
+pnpm tauri build --config src-tauri/tauri.engine.conf.json
+```
+
 ## 검사
 
 ```powershell
 cargo test --workspace     # Rust 테스트. 화면용 타입(src/lib/bindings)도 다시 만듭니다.
+cargo test -p pob -- --ignored   # engine/build.sh를 실행한 뒤 PoB2 계산 확인
 cd apps/desktop
 pnpm check
 pnpm test
@@ -46,6 +57,8 @@ pnpm test
 | `crates/item-parser` | 복사한 글을 아이템으로 변환 |
 | `crates/data-catalog` | 옵션 사전과 감정 규칙 |
 | `crates/item-value`, `build-fit`, `market` | 서로 섞지 않는 세 가지 판단 |
+| `crates/build-file` | 게임 빌드 파일과 부위별 메모 읽기 |
+| `crates/pob`, `engine` | PoB2를 별도 프로그램으로 실행해 스킬 피해를 물음 |
 | `crates/analysis` | 세 판단을 모아 추천 하나를 고름 |
 | `crates/persistence` | SQLite 저장 |
 | `apps/desktop` | Tauri 앱과 SvelteKit 화면 |

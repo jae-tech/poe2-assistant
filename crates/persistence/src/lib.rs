@@ -152,6 +152,39 @@ impl Store {
             .collect())
     }
 
+    /// The build file of a profile and its slot guides.
+    pub async fn build<T: DeserializeOwned>(&self, profile: i64) -> Result<Option<(String, T)>> {
+        let row = sqlx::query("SELECT data, guides FROM builds WHERE profile_id = ?")
+            .bind(profile)
+            .fetch_optional(&self.pool)
+            .await?;
+        row.map(|r| Ok((r.get("data"), serde_json::from_str(r.get("guides"))?)))
+            .transpose()
+    }
+
+    pub async fn set_build<T: Serialize>(
+        &self,
+        profile: i64,
+        data: &str,
+        guides: &T,
+    ) -> Result<()> {
+        sqlx::query("INSERT OR REPLACE INTO builds (profile_id, data, guides) VALUES (?, ?, ?)")
+            .bind(profile)
+            .bind(data)
+            .bind(serde_json::to_string(guides)?)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
+    pub async fn delete_build(&self, profile: i64) -> Result<()> {
+        sqlx::query("DELETE FROM builds WHERE profile_id = ?")
+            .bind(profile)
+            .execute(&self.pool)
+            .await?;
+        Ok(())
+    }
+
     /// Saving the same item again only refreshes its time.
     pub async fn save_item(&self, key: &str, raw: &str) -> Result<()> {
         sqlx::query(

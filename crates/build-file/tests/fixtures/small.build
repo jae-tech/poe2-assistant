@@ -1,0 +1,80 @@
+{
+ "name": "시험 빌드",
+ "author": "시험",
+ "ascendancy": "Mercenary2",
+ "passives": [
+  {
+   "id": "armour_and_evasion2",
+   "level_interval": [
+    2,
+    100
+   ]
+  },
+  {
+   "id": "strength34",
+   "level_interval": [
+    30,
+    100
+   ]
+  }
+ ],
+ "skills": [
+  {
+   "id": "Metadata/Items/Gems/SkillGemRollingSlam",
+   "level_interval": [
+    1,
+    30
+   ]
+  },
+  {
+   "id": "Metadata/Items/Gems/SkillGemSunder",
+   "level_interval": [
+    31,
+    100
+   ],
+   "support_skills": [
+    {
+     "id": "Metadata/Items/Gems/SupportGemAftershock",
+     "level_interval": [
+      31,
+      44
+     ]
+    },
+    {
+     "id": "Metadata/Items/Gems/SupportGemAftershockTwo",
+     "level_interval": [
+      45,
+      100
+     ]
+    },
+    "Metadata/Items/Gems/SupportGemBrutalityTwo"
+   ]
+  }
+ ],
+ "inventory_slots": [
+  {
+   "inventory_id": "Weapon1",
+   "level_interval": [
+    1,
+    37
+   ],
+   "additional_text": "희귀 양손 철퇴 우선: 물리 DPS, 공격 속도, 모든 근접 스킬 레벨. 28 사원 대형 망치."
+  },
+  {
+   "inventory_id": "Weapon1",
+   "level_interval": [
+    38,
+    100
+   ],
+   "additional_text": "퀘촐리 추천."
+  },
+  {
+   "inventory_id": "Boots1",
+   "additional_text": "<bold>{이동 속도 최우선}, 생명력, 원소 저항, 방어도."
+  },
+  {
+   "inventory_id": "Flask1",
+   "additional_text": "생명력"
+  }
+ ]
+}

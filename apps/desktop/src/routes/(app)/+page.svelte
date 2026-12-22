@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, live } from '#lib/api.ts';
+  import type { BuildView } from '#lib/bindings/BuildView.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
@@ -8,18 +9,20 @@
   import ItemRows from '#lib/features/ItemRows.svelte';
 
   let character = $state<CharacterView | null>(null);
+  let build = $state.raw<BuildView | null>(null);
   let recent = $state<ListedItem[]>([]);
   let settings = $state<SettingsView | null>(null);
 
   onMount(() =>
     live(async () => {
-      [character, recent, settings] = await Promise.all([api.characterView(), api.recentItems(), api.settingsView()]);
+      [character, build, settings] = await Promise.all([api.characterView(), api.buildView(), api.settingsView()]);
+      recent = await api.recentItems();
     })
   );
 
   const me = $derived(character?.active ?? null);
   const empty = $derived((character?.slots ?? []).filter((s) => !s.item));
-  const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label)) : []);
+  const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label), build !== null) : []);
   const resistances = $derived(
     me
       ? ([
