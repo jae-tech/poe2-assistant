@@ -109,8 +109,8 @@ pub enum After {
     Quit,
 }
 
-fn may_install_unasked(window_open: bool, overlay_open: bool, unused_for: Duration) -> bool {
-    !window_open && !overlay_open && unused_for >= IDLE
+fn may_install_unasked(window_open: bool, unused_for: Duration) -> bool {
+    !window_open && unused_for >= IDLE
 }
 
 fn changes(notes: Option<&str>) -> Vec<String> {
@@ -228,9 +228,10 @@ pub async fn starts_quietly(session: &Session) -> bool {
     version == env!("CARGO_PKG_VERSION")
 }
 
-fn is_open(app: &AppHandle, label: &str) -> bool {
-    app.get_webview_window(label)
-        .is_some_and(|w| w.is_visible().unwrap_or(true))
+/// Any window counts, the overlay too.
+fn window_open(app: &AppHandle) -> bool {
+    let windows = app.webview_windows();
+    windows.values().any(|w| w.is_visible().unwrap_or(true))
 }
 
 /// Checks from time to time, and installs what is ready while the app is idle.
@@ -246,8 +247,7 @@ pub async fn keep_current(app: AppHandle) {
                 let state = updates.0.lock().unwrap();
                 (state.ready.is_some(), state.last_use.elapsed())
             };
-            let (window, overlay) = (is_open(&app, "main"), is_open(&app, overlay::LABEL));
-            if ready && may_install_unasked(window, overlay, unused_for) {
+            if ready && may_install_unasked(window_open(&app), unused_for) {
                 let _ = install(&app, After::Tray).await;
             }
         }
@@ -260,14 +260,9 @@ mod tests {
 
     #[test]
     fn nothing_restarts_while_the_app_is_in_use() {
-        assert!(may_install_unasked(false, false, IDLE));
-        assert!(!may_install_unasked(true, false, IDLE));
-        assert!(!may_install_unasked(false, true, IDLE));
-        assert!(!may_install_unasked(
-            false,
-            false,
-            IDLE - Duration::from_secs(1)
-        ));
+        assert!(may_install_unasked(false, IDLE));
+        assert!(!may_install_unasked(true, IDLE));
+        assert!(!may_install_unasked(false, IDLE - Duration::from_secs(1)));
     }
 
     #[test]
