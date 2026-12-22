@@ -1,7 +1,7 @@
 //! Runs the three independent judgements and sums them up as one advised
 //! action. The three results are never merged into a single number.
 
-use build_fit::{BuildFitResult, Outlook, SlotComparison, Wearable};
+use build_fit::{BuildFitResult, Guide, Outlook, SlotComparison, Wearable};
 use data_catalog::Catalog;
 use domain::{Equipment, Item, Profile, Rarity};
 use item_parser::ParseError;
@@ -55,6 +55,8 @@ const MIN_SALE_QUALITY: f64 = 0.5;
 pub struct Context<'a> {
     pub profile: Option<&'a Profile>,
     pub equipment: &'a Equipment,
+    /// From the imported build file, for the slots this item fits.
+    pub guide: Option<&'a Guide>,
 }
 
 /// `prices` receives the item's key and returns what the player recorded.
@@ -67,7 +69,13 @@ pub fn analyze(
     let item = item_parser::parse(raw)?;
     let item_key = market::item_key(&item);
     let value = item_value::evaluate(&item, catalog);
-    let fit = build_fit::evaluate(&item, context.profile, context.equipment, catalog);
+    let fit = build_fit::evaluate(
+        &item,
+        context.profile,
+        context.equipment,
+        catalog,
+        context.guide,
+    );
     let market = market::summarize(&prices(&item_key));
     let advice = advise(&item, &value, &fit, &market);
     Ok(Analysis {
@@ -112,6 +120,9 @@ fn advise(
         } else {
             Action::Wear
         };
+        if slot.recommended {
+            reasons.insert(0, "빌드 메모에 이름이 있는 아이템입니다".to_owned());
+        }
         return Advice {
             losses,
             ..advice(action, reasons)
@@ -195,7 +206,25 @@ fn advice(action: Action, mut reasons: Vec<String>) -> Advice {
 /// What the swap improves and what it makes worse, two lines each. The
 /// comparison is already ordered by how much the build cares.
 fn changes(slot: &SlotComparison) -> (Vec<String>, Vec<String>) {
-    let dps = slot.weapon_dps.iter().map(|d| {
+    // Calculated skill damage says more than the weapon's printed numbers.
+    let skills = slot
+        .skill_damage
+        .iter()
+        .filter(|d| !d.boss)
+        .filter_map(|d| {
+            let percent = d.change()? * 100.0;
+            // Less than this is not worth a line.
+            (percent.abs() >= 0.5).then(|| {
+                let sign = if percent > 0.0 { '+' } else { '−' };
+                let text = format!("{} 피해 {sign}{:.0}%", d.skill, percent.abs());
+                (percent, text)
+            })
+        });
+    let printed = slot
+        .weapon_dps
+        .iter()
+        .filter(|_| slot.skill_damage.is_empty());
+    let dps = printed.map(|d| {
         let text = format!("무기 DPS {:.0} → {:.0}", d.before, d.after);
         (d.after - d.before, text)
     });
@@ -205,7 +234,8 @@ fn changes(slot: &SlotComparison) -> (Vec<String>, Vec<String>) {
         let text = format!("{} {sign}{}{unit}", d.label, trim(d.change().abs()));
         (d.change(), text)
     });
-    let (up, down): (Vec<_>, Vec<_>) = dps
+    let (up, down): (Vec<_>, Vec<_>) = skills
+        .chain(dps)
         .chain(stats)
         .filter(|(change, _)| *change != 0.0)
         .partition(|(change, _)| *change > 0.0);

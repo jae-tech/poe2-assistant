@@ -377,6 +377,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "build-file"
+version = "0.1.1"
+dependencies = [
+ "data-catalog",
+ "domain",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
+
+[[package]]
 name = "build-fit"
 version = "0.1.1"
 dependencies = [
@@ -2849,6 +2862,19 @@ dependencies = [
  "fdeflate",
  "flate2",
  "miniz_oxide 0.8.9",
+]
+
+[[package]]
+name = "pob"
+version = "0.1.1"
+dependencies = [
+ "build-file",
+ "domain",
+ "item-parser",
+ "regex",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

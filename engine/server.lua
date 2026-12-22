@@ -1,0 +1,169 @@
+-- Runs Path of Building 2 without a window and answers one JSON request per
+-- line on stdin with one JSON line on stdout. Started by crates/pob.
+
+local reply_to = io.stdout
+-- Path of Building prints progress; keep that away from the answers.
+print = function(...)
+	local parts = {}
+	for i = 1, select("#", ...) do
+		parts[i] = tostring((select(i, ...)))
+	end
+	io.stderr:write(table.concat(parts, "\t"), "\n")
+end
+
+dofile("HeadlessWrapper.lua")
+local json = require("dkjson")
+local planner = require("Modules.BuildExportPoE2")
+
+local ENEMIES = { { id = "normal", setting = "None" }, { id = "boss", setting = "Pinnacle" } }
+local MAX_SKILLS = 3
+local base -- numbers of the loaded build, by skill group and enemy
+local skills
+
+-- The damage per second of one skill, with `override` naming a swapped item.
+local function damage(skill, enemy, override)
+	build.mainSocketGroup = skill.group
+	skill.gem.statSet = { [skill.id] = skill.part }
+	build.configTab.input.enemyIsBoss = enemy.setting
+	build.configTab:BuildModList()
+	-- What Path of Building's own item comparison does for one swap.
+	local calcs = build.calcsTab.calcs
+	local env = calcs.initEnv(build, "CALCULATOR", override)
+	env.triggerSourceCache = {}
+	calcs.perform(env, true)
+	return env.player.output.TotalDPS or 0
+end
+
+local function is_attackable(group)
+	local active = group.displaySkillList and group.displaySkillList[group.mainActiveSkill or 1]
+	-- A group with a source is granted, such as the weapon's plain attack.
+	if not active or group.source or not group.gemList[1] or not group.gemList[1].gemData then
+		return false
+	end
+	-- Auras and heralds hold spirit; they are not what the player presses.
+	return not active.skillTypes[SkillType.HasReservation]
+end
+
+local function new_item(text)
+	local item = new("Item"):Item(text)
+	if not item.base then
+		error("unknown base type")
+	end
+	item:BuildModList()
+	return item
+end
+
+local function ignored_lines(item)
+	local out = {}
+	for _, list in ipairs({ item.enchantModLines, item.runeModLines, item.implicitModLines, item.explicitModLines }) do
+		for _, line in ipairs(list) do
+			if line.extra then
+				out[#out + 1] = line.line
+			end
+		end
+	end
+	return out
+end
+
+local operations = {}
+
+-- { level, build = { ascendancy, passives, skills }, items = { [slot] = text } }
+-- The passives and skills must already be the ones for that level.
+function operations.load(request)
+	base, skills = nil, nil
+	newBuild()
+	build.characterLevel = request.level
+	build.characterLevelAutoMode = false
+	build.controls.characterLevel:SetText(tostring(request.level))
+	build.skillsTab.defaultGemLevel = "characterLevel"
+	local unknown, disconnected = planner.ImportTree(build.spec, request.build)
+	local set = build.skillsTab.skillSets[build.skillsTab.activeSkillSetId]
+	for _, id in ipairs(planner.ImportSkills(build.skillsTab, set, request.build)) do
+		unknown[#unknown + 1] = id
+	end
+	local ignored = {}
+	for slot, text in pairs(request.items) do
+		local ok, item = pcall(new_item, text)
+		if ok then
+			build.itemsTab:AddItem(item, true)
+			build.itemsTab.slots[slot]:SetSelItemId(item.id)
+		else
+			ignored[#ignored + 1] = slot
+		end
+	end
+	build.itemsTab:PopulateSlots()
+	build.buildFlag = true
+	runCallback("OnFrame")
+
+	base, skills = {}, {}
+	for index, group in ipairs(build.skillsTab.socketGroupList) do
+		if #skills < MAX_SKILLS and is_attackable(group) then
+			local effect = group.displaySkillList[group.mainActiveSkill or 1].activeEffect.grantedEffect
+			local best, best_numbers
+			-- Many skills hit in several ways. The strongest one stands for the skill.
+			for part = 1, math.max(1, effect.statSets and #effect.statSets or 1) do
+				local gem = group.gemList[1]
+				local skill = { group = index, gem = gem, id = effect.id, part = part, name = gem.gemData.name }
+				local numbers = {}
+				for _, enemy in ipairs(ENEMIES) do
+					numbers[enemy.id] = damage(skill, enemy)
+				end
+				if numbers.normal > (best_numbers and best_numbers.normal or 0) then
+					best, best_numbers = skill, numbers
+				end
+			end
+			if best then
+				skills[#skills + 1] = best
+				base[best.name] = best_numbers
+			end
+		end
+	end
+	local names = {}
+	for i, skill in ipairs(skills) do
+		names[i] = skill.name
+	end
+	return {
+		skills = setmetatable(names, { __jsontype = "array" }),
+		unknown = setmetatable(unknown, { __jsontype = "array" }),
+		disconnected = disconnected,
+		ignoredSlots = setmetatable(ignored, { __jsontype = "array" }),
+	}
+end
+
+-- { slot, item }: what changes when the item goes into the slot.
+function operations.compare(request)
+	assert(base, "no build is loaded")
+	local item = new_item(request.item)
+	local out = {}
+	for _, skill in ipairs(skills) do
+		for _, enemy in ipairs(ENEMIES) do
+			out[#out + 1] = {
+				skill = skill.name,
+				enemy = enemy.id,
+				before = base[skill.name][enemy.id],
+				after = damage(skill, enemy, { repSlotName = request.slot, repItem = item }),
+			}
+		end
+	end
+	return {
+		skills = setmetatable(out, { __jsontype = "array" }),
+		ignored = setmetatable(ignored_lines(item), { __jsontype = "array" }),
+	}
+end
+
+local function answer(value)
+	reply_to:write(json.encode(value), "\n")
+	reply_to:flush()
+end
+
+answer({ ready = true })
+for line in io.lines() do
+	local request = json.decode(line)
+	local operation = request and operations[request.op]
+	if not operation then
+		answer({ error = "unknown request" })
+	else
+		local ok, result = pcall(operation, request)
+		answer(ok and { ok = result } or { error = tostring(result) })
+	end
+end

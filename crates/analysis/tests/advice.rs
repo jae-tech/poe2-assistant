@@ -8,7 +8,16 @@ macro_rules! ko {
 }
 
 fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis {
-    analyze(raw, &Context { profile, equipment }, |_| Vec::new()).unwrap()
+    analyze(
+        raw,
+        &Context {
+            profile,
+            equipment,
+            guide: None,
+        },
+        |_| Vec::new(),
+    )
+    .unwrap()
 }
 
 fn ring(mods: &str) -> String {

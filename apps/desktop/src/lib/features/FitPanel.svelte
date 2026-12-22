@@ -18,7 +18,7 @@
   {#if best.missing.length}
     <p class="mt-1.5 text-[13px]"><span class="text-muted">입력하면 더 정확해지는 것</span> {best.missing.join(', ')}</p>
   {/if}
-  {#if fit.buildLabel}<p class="mt-1.5 text-[13px] text-muted">{fit.buildLabel} 빌드 기준</p>{/if}
+  {#if fit.buildLabel}<p class="mt-1.5 text-[13px] text-muted">{fit.buildLabel} 기준</p>{/if}
 {:else}
   <p class="title text-[20px] text-muted">비교 안 함</p>
   <p class="mt-1 text-[13px]">{fit.wearNotes[0]}</p>

@@ -1,7 +1,8 @@
 //! Compares an item with what the active character wears.
 //!
-//! Only entered numbers are used. Anything missing is listed in `missing`,
-//! and no skill damage or final character DPS is ever worked out here.
+//! Only entered numbers are used. Anything missing is listed in `missing`.
+//! Skill damage is never worked out here; it comes from outside through
+//! [`Guide`] when the player has imported a build file.
 
 use data_catalog::{BuildType, Catalog};
 use domain::*;
@@ -57,6 +58,45 @@ pub struct DpsChange {
     pub after: f64,
 }
 
+/// Damage per second of one skill of the imported build.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SkillDamage {
+    pub skill: String,
+    /// Against a pinnacle boss instead of an ordinary enemy.
+    pub boss: bool,
+    pub before: f64,
+    pub after: f64,
+}
+
+impl SkillDamage {
+    /// 0.1 is ten percent more. `None` when there was no damage before.
+    pub fn change(&self) -> Option<f64> {
+        (self.before > 0.0).then(|| self.after / self.before - 1.0)
+    }
+}
+
+/// What the imported build file says about one slot.
+#[derive(Debug, Clone, Default)]
+pub struct SlotGuidance {
+    /// Each want as its label and catalog stats, the most wanted first.
+    pub wants: Vec<(String, Vec<String>)>,
+    pub note: String,
+    /// Empty when nothing could be calculated.
+    pub damage: Vec<SkillDamage>,
+    /// Item lines the damage leaves out.
+    pub ignored: Vec<String>,
+    /// Why there is no calculated damage.
+    pub problem: Option<String>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Guide {
+    pub build_name: String,
+    pub slots: BTreeMap<EquipSlot, SlotGuidance>,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -70,6 +110,11 @@ pub struct SlotComparison {
     pub score: f64,
     pub deltas: Vec<StatDelta>,
     pub weapon_dps: Option<DpsChange>,
+    pub skill_damage: Vec<SkillDamage>,
+    /// What the build file wants here, the most wanted first.
+    pub wants: Vec<String>,
+    /// The build file's note names this item.
+    pub recommended: bool,
     pub warnings: Vec<String>,
     pub missing: Vec<String>,
 }
@@ -89,12 +134,92 @@ pub struct BuildFitResult {
 const NOTICEABLE: f64 = 0.4;
 /// How many good modifiers a doubled weapon DPS is worth.
 const DPS_WEIGHT: f64 = 4.0;
+/// Other slots add far less damage than a weapon, so a smaller gain already
+/// is a good modifier there.
+const OTHER_SLOT_DPS_WEIGHT: f64 = 12.0;
+/// How much a slot's calculated damage counts when its note asks for no
+/// damage at all.
+const UNWANTED_DPS_SHARE: f64 = 0.5;
+/// Skills or enemies that move this much in opposite directions are pointed out.
+const DISAGREEMENT: f64 = 0.05;
+/// Share of the general baseline for stats the build file does not name.
+const UNNAMED_SHARE: f64 = 0.3;
 
+/// Everything that calculated skill damage already contains.
+const DAMAGE_STATS: &[&str] = &[
+    "accuracy",
+    "accuracy_pct",
+    "physical_pct",
+    "physical_flat",
+    "fire_flat",
+    "cold_flat",
+    "lightning_flat",
+    "attack_physical_flat",
+    "attack_fire_flat",
+    "attack_cold_flat",
+    "attack_lightning_flat",
+    "fire_pct",
+    "cold_pct",
+    "lightning_pct",
+    "chaos_pct",
+    "attack_elemental_pct",
+    "spell_pct",
+    "attack_speed",
+    "cast_speed",
+    "critical_chance_pct",
+    "critical_chance_flat",
+    "critical_damage",
+    "attack_critical_chance",
+    "attack_critical_damage",
+    "spell_critical_chance",
+    "spell_critical_damage",
+    "melee_level",
+    "projectile_level",
+    "spell_level",
+    "minion_level",
+    "fire_spell_level",
+    "cold_spell_level",
+    "lightning_spell_level",
+    "chaos_spell_level",
+    "physical_spell_level",
+    "minion_damage",
+];
+
+fn is_damage(stat: &str) -> bool {
+    DAMAGE_STATS.contains(&stat)
+}
+
+/// The weight falls with every place in the list and never below 0.4.
+fn place_weight(place: usize) -> f64 {
+    (1.0 - 0.12 * place as f64).max(0.4)
+}
+
+/// The note of a slot in the form the rules use.
+fn wanted(guidance: &SlotGuidance) -> BuildType {
+    let mut weights = BTreeMap::new();
+    for (place, (_, stats)) in guidance.wants.iter().enumerate() {
+        for stat in stats {
+            weights
+                .entry(stat.clone())
+                .or_insert_with(|| place_weight(place));
+        }
+    }
+    BuildType {
+        id: "buildFile".to_owned(),
+        label: String::new(),
+        weights,
+        baseline: UNNAMED_SHARE,
+    }
+}
+
+/// `guide` holds what an imported build file says; it takes the place of the
+/// chosen build type in every slot it describes.
 pub fn evaluate(
     candidate: &Item,
     profile: Option<&Profile>,
     equipment: &Equipment,
     catalog: &Catalog,
+    guide: Option<&Guide>,
 ) -> BuildFitResult {
     let build = profile
         .and_then(|p| p.build_type.as_deref())
@@ -105,7 +230,12 @@ pub fn evaluate(
         .class
         .slots()
         .iter()
-        .map(|&slot| compare(candidate, slot, profile, build, equipment, catalog))
+        .map(|&slot| {
+            let guidance = guide.and_then(|g| g.slots.get(&slot));
+            compare(
+                candidate, slot, profile, build, equipment, catalog, guidance,
+            )
+        })
         .collect();
     let registered = |s: &SlotComparison| equipment.contains_key(&s.slot);
     slots.sort_by(|a, b| {
@@ -122,7 +252,9 @@ pub fn evaluate(
     BuildFitResult {
         wearable,
         wear_notes,
-        build_label: build.map(|b| b.label.clone()),
+        build_label: guide
+            .map(|g| format!("빌드 파일 \"{}\"", g.build_name))
+            .or_else(|| build.map(|b| format!("{} 빌드", b.label))),
         slots,
     }
 }
@@ -214,7 +346,13 @@ fn compare(
     build: Option<&BuildType>,
     equipment: &Equipment,
     catalog: &Catalog,
+    guidance: Option<&SlotGuidance>,
 ) -> SlotComparison {
+    let from_file = guidance.filter(|g| !g.wants.is_empty()).map(wanted);
+    let build = from_file.as_ref().or(build);
+    let no_damage = SlotGuidance::default();
+    let guided = guidance.unwrap_or(&no_damage);
+    let calculated = !guided.damage.is_empty();
     let (off, hand_note) = taken_off(candidate, slot, equipment);
     let before = sum(&off, catalog);
     let after = contribution(candidate, catalog);
@@ -235,6 +373,10 @@ fn compare(
         })
         .collect();
     let impact = |d: &StatDelta| {
+        // Calculated damage counts these once already.
+        if calculated && is_damage(&d.stat) {
+            return 0.0;
+        }
         let scale = catalog.stat(&d.stat).map_or(1.0, |s| s.scale);
         catalog.rules.weight(build, &d.stat) * d.change() / scale
     };
@@ -253,19 +395,48 @@ fn compare(
             })
     });
     let attacks = !build.is_some_and(|b| matches!(b.id.as_str(), "spell" | "minion"));
-    if let (Some(d), true) = (&weapon_dps, attacks) {
-        score += DPS_WEIGHT * (d.after / d.before - 1.0);
-    }
-
     let mut warnings: Vec<String> = hand_note.into_iter().collect();
     let mut missing = Vec::new();
+    let changes: Vec<f64> = guided
+        .damage
+        .iter()
+        .filter_map(SkillDamage::change)
+        .collect();
+    if !changes.is_empty() {
+        let mean = changes.iter().sum::<f64>() / changes.len() as f64;
+        let weight = if slot == EquipSlot::MainHand {
+            DPS_WEIGHT
+        } else {
+            let asked = guided
+                .wants
+                .iter()
+                .position(|(_, stats)| stats.iter().any(|s| is_damage(s)));
+            OTHER_SLOT_DPS_WEIGHT * asked.map_or(UNWANTED_DPS_SHARE, place_weight)
+        };
+        score += weight * mean;
+        if changes.iter().any(|c| *c >= DISAGREEMENT) && changes.iter().any(|c| *c <= -DISAGREEMENT)
+        {
+            warnings.push("스킬이나 적에 따라 피해가 늘기도 하고 줄기도 합니다.".to_owned());
+        }
+    } else if let (Some(d), true) = (&weapon_dps, attacks) {
+        score += DPS_WEIGHT * (d.after / d.before - 1.0);
+    }
+    if calculated && !guided.ignored.is_empty() {
+        warnings.push(format!(
+            "피해 계산에 넣지 못한 옵션: {}",
+            guided.ignored.join(", ")
+        ));
+    }
+    if let (Some(problem), true) = (&guided.problem, worn.is_some()) {
+        warnings.push(format!("{problem} 옵션만으로 비교했습니다."));
+    }
     let change =
         |id: &str| after.get(id).copied().unwrap_or(0.0) - before.get(id).copied().unwrap_or(0.0);
     let mut target_missed = false;
     if let Some(p) = profile {
         target_missed = check_targets(p, &change, &mut warnings, &mut missing);
         check_other_gear(p, &off, equipment, &change, &mut warnings);
-        if p.build_type.is_none() {
+        if build.is_none() {
             missing.push("빌드 유형".to_owned());
         }
     } else {
@@ -280,13 +451,16 @@ fn compare(
     }
     let unique =
         candidate.rarity == Rarity::Unique || off.iter().any(|i| i.rarity == Rarity::Unique);
-    if unique {
+    if unique && !calculated {
         warnings.push("고유 아이템의 특수 효과는 계산하지 않았습니다.".to_owned());
     }
 
     let outlook = if worn.is_some_and(|w| w.raw.trim() == candidate.raw.trim()) {
         Outlook::Same
-    } else if worn.is_none() || unique || different_weapon || !candidate.identified {
+    } else if worn.is_none()
+        || !candidate.identified
+        || (!calculated && (unique || different_weapon))
+    {
         Outlook::Unknown
     } else if score >= NOTICEABLE && target_missed {
         Outlook::Mixed
@@ -305,6 +479,12 @@ fn compare(
         score,
         deltas,
         weapon_dps,
+        skill_damage: guided.damage.clone(),
+        wants: guided.wants.iter().map(|(l, _)| l.clone()).collect(),
+        recommended: [candidate.name.as_deref(), Some(candidate.base.as_str())]
+            .into_iter()
+            .flatten()
+            .any(|name| guided.note.contains(name)),
         warnings,
         missing,
     }
