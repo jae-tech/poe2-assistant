@@ -1,0 +1,97 @@
+@import 'tailwindcss';
+
+/* Tokens from the plan, section 4. */
+@theme {
+  --color-*: initial;
+  --color-base: #100e0c;
+  --color-panel: #211d17;
+  --color-active: #31271b;
+  --color-well: #181410;
+  --color-bronze: #82623c;
+  --color-line: #40331f;
+  --color-text: #e2dbce;
+  --color-muted: #b3a894;
+  --color-accent: #d6b67d;
+  --color-positive: #91b88a;
+  --color-negative: #ed8980;
+  --color-normal: #c8c8c8;
+  --color-magic: #a3adff;
+  --color-rare: #e9d879;
+  --color-unique: #df9a58;
+
+  --font-body: 'Pretendard Variable', 'Malgun Gothic', sans-serif;
+  --font-title: 'Noto Serif KR', 'Batang', serif;
+
+  --radius-*: initial;
+  --radius-sm: 2px;
+}
+
+@layer base {
+  :root { color-scheme: dark; }
+  body {
+    margin: 0;
+    background: var(--color-base);
+    color: var(--color-text);
+    font: 14px/1.55 var(--font-body);
+    font-variant-numeric: tabular-nums;
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  :focus-visible { outline: 2px solid var(--color-accent); outline-offset: 2px; }
+  kbd { font-family: inherit; }
+  button { cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  ::selection { background: var(--color-bronze); color: #fff; }
+}
+
+@layer components {
+  .btn {
+    border: 1px solid var(--color-bronze);
+    border-radius: 2px;
+    background: var(--color-active);
+    padding: 5px 12px;
+    line-height: 1.4;
+  }
+  .btn:hover:not(:disabled) { border-color: var(--color-accent); }
+  .btn:disabled { opacity: 0.5; }
+  .btn-main { background: var(--color-accent); border-color: var(--color-accent); color: #1b150c; font-weight: 600; }
+  .btn-main:hover:not(:disabled) { background: #e4c892; }
+  .btn-quiet { border-color: transparent; background: none; color: var(--color-muted); }
+  .btn-quiet:hover:not(:disabled) { color: var(--color-text); border-color: var(--color-line); }
+
+  .field {
+    width: 100%;
+    border: 1px solid var(--color-line);
+    border-radius: 2px;
+    background: var(--color-well);
+    padding: 5px 8px;
+    color: var(--color-text);
+  }
+  select.field {
+    appearance: none;
+    padding-right: 28px;
+    background: var(--color-well) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='m1 1 4 4 4-4' fill='none' stroke='%23b3a894' stroke-width='1.500'/%3E%3C/svg%3E") no-repeat right 10px center;
+  }
+  select.field option { background: var(--color-panel); }
+  input[type='number'].field { appearance: textfield; }
+  input[type='number'].field::-webkit-inner-spin-button { appearance: none; }
+  .field:hover { border-color: var(--color-bronze); }
+  .label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--color-muted); }
+
+  .panel { border: 1px solid var(--color-line); border-radius: 2px; background: var(--color-panel); padding: 16px; }
+  .title { font-family: var(--font-title); font-weight: 600; }
+
+  /* The one ornamental piece: a riveted plate drawn for this app, used only
+     around the advice. */
+  .plate {
+    border: 14px solid transparent;
+    padding: 4px 8px;
+    border-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='60' height='60'%3E%3Cpath d='M9 1.5h42l7.500 7.500v42l-7.500 7.500H9L1.500 51V9z' fill='%23211d17' stroke='%2382623c' stroke-width='2'/%3E%3Cpath d='M12 5.500h36l6.500 6.500v36l-6.500 6.500H12L5.500 48V12z' fill='none' stroke='%2340331f'/%3E%3Cg fill='%23d6b67d'%3E%3Cpath d='m10 7 3 3-3 3-3-3zM50 7l3 3-3 3-3-3zM10 47l3 3-3 3-3-3zM50 47l3 3-3 3-3-3z'/%3E%3C/g%3E%3C/svg%3E") 14 fill / 14px stretch;
+  }
+
+  .rarity-normal { color: var(--color-normal); }
+  .rarity-magic { color: var(--color-magic); }
+  .rarity-rare { color: var(--color-rare); }
+  .rarity-unique { color: var(--color-unique); }
+  .rarity-other { color: var(--color-text); }
+}

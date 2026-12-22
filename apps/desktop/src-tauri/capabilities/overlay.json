@@ -1,0 +1,15 @@
+{
+  "identifier": "overlay",
+  "description": "The overlay window shows one result. It can save or register that item and hide itself, nothing else.",
+  "windows": ["overlay"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "allow-overlay-state",
+    "allow-hide-overlay",
+    "allow-save-item",
+    "allow-equip",
+    "allow-settings-view"
+  ]
+}

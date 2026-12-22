@@ -1,0 +1,149 @@
+//! The desktop shell: windows, hotkeys and the one clipboard read per press.
+//!
+//! What it deliberately does not do is listed in `docs/adr/0001`: no input is
+//! sent, nothing is watched in the background, and no game file, memory or
+//! network traffic is touched.
+
+mod commands;
+mod hotkey;
+mod overlay;
+mod session;
+mod settings;
+
+use hotkey::{HotkeyAction, Hotkeys, PressGate};
+use session::{OverlayView, ReadClipboard, Session};
+use std::sync::Mutex;
+use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri_plugin_clipboard_manager::ClipboardExt;
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+
+#[derive(Default)]
+pub struct HotkeyStatus {
+    gate: PressGate,
+    taken: Mutex<Vec<String>>,
+}
+
+struct SystemClipboard<'a>(&'a AppHandle);
+
+impl ReadClipboard for SystemClipboard<'_> {
+    fn read_text(&self) -> Option<String> {
+        self.0
+            .clipboard()
+            .read_text()
+            .ok()
+            .filter(|t| !t.trim().is_empty())
+    }
+}
+
+fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
+    let gate = &app.state::<HotkeyStatus>().gate;
+    if state == ShortcutState::Released {
+        gate.release(action);
+        return;
+    }
+    if !gate.press(action) {
+        return;
+    }
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let done = match action {
+            HotkeyAction::Close => overlay::hide(&app).await,
+            HotkeyAction::Analyze => analyze(&app, OverlayView::Summary).await,
+            HotkeyAction::Compare => analyze(&app, OverlayView::Compare).await,
+        };
+        if let Err(e) = done {
+            eprintln!("hotkey {action:?}: {e}");
+        }
+    });
+}
+
+async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
+    app.state::<Session>()
+        .analyze_clipboard(&SystemClipboard(app), view)
+        .await;
+    overlay::show(app).await?;
+    app.emit("data-changed", ())
+}
+
+/// Replaces every registered hotkey. One that another program holds is
+/// reported in the settings instead of failing the rest.
+fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
+    let parsed = hotkeys.parse()?;
+    let shortcuts = app.global_shortcut();
+    shortcuts.unregister_all().map_err(|e| e.to_string())?;
+    let status = app.state::<HotkeyStatus>();
+    status.gate.reset();
+    let mut taken = Vec::new();
+    for ((action, shortcut), (_, text)) in parsed.into_iter().zip(hotkeys.entries()) {
+        let registered = shortcuts.on_shortcut(shortcut, move |app, _, event| {
+            on_hotkey(app, action, event.state);
+        });
+        if registered.is_err() {
+            taken.push(text.to_owned());
+        }
+    }
+    *status.taken.lock().unwrap() = taken;
+    Ok(())
+}
+
+fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let folder = app.path().app_data_dir()?;
+    std::fs::create_dir_all(&folder)?;
+    let store =
+        tauri::async_runtime::block_on(persistence::Store::open(&folder.join("companion.db")))?;
+    app.manage(Session::new(store));
+    app.manage(HotkeyStatus::default());
+    let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
+    register_hotkeys(app.handle(), &settings.hotkeys)?;
+    Ok(())
+}
+
+pub fn run() {
+    let builder = tauri::Builder::default();
+    // A second copy could not register the hotkeys.
+    #[cfg(windows)]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        if let Some(w) = app.get_webview_window("main") {
+            let _ = w.unminimize();
+            let _ = w.set_focus();
+        }
+    }));
+    builder
+        .plugin(tauri_plugin_clipboard_manager::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .setup(setup)
+        .on_window_event(|window, event| {
+            // The hidden overlay would otherwise keep the app running.
+            if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move {
+                    let _ = overlay::hide(&app).await;
+                    app.exit(0);
+                });
+            }
+        })
+        .invoke_handler(tauri::generate_handler![
+            commands::analyze_text,
+            commands::overlay_state,
+            commands::hide_overlay,
+            commands::recent_items,
+            commands::saved_items,
+            commands::save_item,
+            commands::delete_saved_item,
+            commands::character_view,
+            commands::build_types,
+            commands::save_profile,
+            commands::set_active_profile,
+            commands::delete_profile,
+            commands::equip,
+            commands::unequip,
+            commands::prices,
+            commands::add_price,
+            commands::delete_price,
+            commands::settings_view,
+            commands::save_settings,
+            commands::delete_records,
+        ])
+        .run(tauri::generate_context!())
+        .expect("error while running the app");
+}

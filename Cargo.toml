@@ -1,0 +1,36 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "apps/desktop/src-tauri"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[workspace.dependencies]
+analysis = { path = "crates/analysis" }
+build-fit = { path = "crates/build-fit" }
+data-catalog = { path = "crates/data-catalog" }
+domain = { path = "crates/domain" }
+item-parser = { path = "crates/item-parser" }
+item-value = { path = "crates/item-value" }
+market = { path = "crates/market" }
+persistence = { path = "crates/persistence" }
+
+proptest = "1.12"
+regex = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+sqlx = { version = "0.9", default-features = false, features = ["runtime-tokio", "sqlite", "migrate", "macros"] }
+thiserror = "2"
+tokio = { version = "1", features = ["rt", "rt-multi-thread", "macros"] }
+ts-rs = { version = "12", features = ["no-serde-warnings"] }
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[profile.release]
+codegen-units = 1
+lto = true
+strip = true

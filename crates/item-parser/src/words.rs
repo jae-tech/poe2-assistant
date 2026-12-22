@@ -1,0 +1,320 @@
+//! The fixed words of each client language.
+//!
+//! Korean labels seen in copied items: class, rarity, item level,
+//! requirements, damage, defences, granted skills. The rest are compared with
+//! public sources only; a wrong one leaves the line in `unknown_lines`.
+
+use domain::*;
+use regex::Regex;
+use std::sync::LazyLock;
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Key {
+    Class,
+    Rarity,
+    ItemLevel,
+    Requires,
+    GrantsSkill,
+    Note,
+    Sockets,
+    Quality,
+    Physical,
+    Elemental,
+    Chaos,
+    CriticalChance,
+    AttacksPerSecond,
+    ReloadTime,
+    Armour,
+    Evasion,
+    EnergyShield,
+    BlockChance,
+    Spirit,
+}
+
+pub struct Words {
+    pub locale: Locale,
+    keys: &'static [(&'static str, Key)],
+    classes: &'static [(&'static str, ItemClass)],
+    rarities: [&'static str; 4],
+    quality_prefixes: &'static [&'static str],
+    corrupted: &'static [&'static str],
+    mirrored: &'static [&'static str],
+    unidentified: &'static str,
+    fractured_item: &'static str,
+    cannot_use: &'static str,
+    /// Prefix, suffix, implicit, unique, enchant.
+    origins: [(&'static str, ModOrigin); 5],
+    fractured: &'static str,
+    desecrated: &'static str,
+    crafted: &'static str,
+}
+
+static KO: Words = Words {
+    locale: Locale::Ko,
+    keys: &[
+        ("아이템 종류", Key::Class),
+        ("아이템 희귀도", Key::Rarity),
+        ("아이템 레벨", Key::ItemLevel),
+        ("요구 사항", Key::Requires),
+        ("요구사항", Key::Requires),
+        ("스킬 부여", Key::GrantsSkill),
+        ("메모", Key::Note),
+        ("홈", Key::Sockets),
+        ("퀄리티", Key::Quality),
+        ("물리 피해", Key::Physical),
+        ("원소 피해", Key::Elemental),
+        ("화염 피해", Key::Elemental),
+        ("냉기 피해", Key::Elemental),
+        ("번개 피해", Key::Elemental),
+        ("카오스 피해", Key::Chaos),
+        ("치명타 명중 확률", Key::CriticalChance),
+        ("초당 공격 횟수", Key::AttacksPerSecond),
+        ("재장전 시간", Key::ReloadTime),
+        ("방어도", Key::Armour),
+        ("회피", Key::Evasion),
+        ("에너지 보호막", Key::EnergyShield),
+        ("막기 확률", Key::BlockChance),
+        ("정신력", Key::Spirit),
+    ],
+    classes: &[
+        ("반지", ItemClass::Ring),
+        ("목걸이", ItemClass::Amulet),
+        ("허리띠", ItemClass::Belt),
+        ("투구", ItemClass::Helmet),
+        ("갑옷", ItemClass::BodyArmour),
+        ("장갑", ItemClass::Gloves),
+        ("장화", ItemClass::Boots),
+        ("방패", ItemClass::Shield),
+        ("버클러", ItemClass::Buckler),
+        ("집중구", ItemClass::Focus),
+        ("화살통", ItemClass::Quiver),
+        ("활", ItemClass::Bow),
+        ("쇠뇌", ItemClass::Crossbow),
+        ("석궁", ItemClass::Crossbow),
+        ("한손 철퇴", ItemClass::OneHandMace),
+        ("양손 철퇴", ItemClass::TwoHandMace),
+        ("한손 검", ItemClass::OneHandSword),
+        ("양손 검", ItemClass::TwoHandSword),
+        ("한손 도끼", ItemClass::OneHandAxe),
+        ("양손 도끼", ItemClass::TwoHandAxe),
+        ("육척봉", ItemClass::Quarterstaff),
+        ("창", ItemClass::Spear),
+        ("도리깨", ItemClass::Flail),
+        ("단검", ItemClass::Dagger),
+        ("클로", ItemClass::Claw),
+        ("부적", ItemClass::Talisman),
+        ("마법봉", ItemClass::Wand),
+        ("지팡이", ItemClass::Staff),
+        ("셉터", ItemClass::Sceptre),
+    ],
+    rarities: ["일반", "마법", "희귀", "고유"],
+    quality_prefixes: &["상급 ", "특출난 "],
+    corrupted: &["타락", "두 번 타락"],
+    mirrored: &["복제"],
+    unidentified: "미확인",
+    fractured_item: "분열된 아이템",
+    cannot_use: "아이템 착용 불가",
+    origins: [
+        ("접두어", ModOrigin::Prefix),
+        ("접미어", ModOrigin::Suffix),
+        ("고정", ModOrigin::Implicit),
+        ("고유", ModOrigin::Unique),
+        ("향상", ModOrigin::Enchant),
+    ],
+    fractured: "분열된",
+    desecrated: "훼손된",
+    crafted: "제작된",
+};
+
+static EN: Words = Words {
+    locale: Locale::En,
+    keys: &[
+        ("Item Class", Key::Class),
+        ("Rarity", Key::Rarity),
+        ("Item Level", Key::ItemLevel),
+        ("Requires", Key::Requires),
+        ("Grants Skill", Key::GrantsSkill),
+        ("Note", Key::Note),
+        ("Sockets", Key::Sockets),
+        ("Quality", Key::Quality),
+        ("Physical Damage", Key::Physical),
+        ("Elemental Damage", Key::Elemental),
+        ("Fire Damage", Key::Elemental),
+        ("Cold Damage", Key::Elemental),
+        ("Lightning Damage", Key::Elemental),
+        ("Chaos Damage", Key::Chaos),
+        ("Critical Hit Chance", Key::CriticalChance),
+        ("Attacks per Second", Key::AttacksPerSecond),
+        ("Reload Time", Key::ReloadTime),
+        ("Armour", Key::Armour),
+        ("Evasion Rating", Key::Evasion),
+        ("Evasion", Key::Evasion),
+        ("Energy Shield", Key::EnergyShield),
+        ("Block chance", Key::BlockChance),
+        ("Block Chance", Key::BlockChance),
+        ("Spirit", Key::Spirit),
+    ],
+    classes: &[
+        ("Rings", ItemClass::Ring),
+        ("Amulets", ItemClass::Amulet),
+        ("Belts", ItemClass::Belt),
+        ("Helmets", ItemClass::Helmet),
+        ("Body Armours", ItemClass::BodyArmour),
+        ("Gloves", ItemClass::Gloves),
+        ("Boots", ItemClass::Boots),
+        ("Shields", ItemClass::Shield),
+        ("Targes", ItemClass::Shield),
+        ("Bucklers", ItemClass::Buckler),
+        ("Foci", ItemClass::Focus),
+        ("Quivers", ItemClass::Quiver),
+        ("Bows", ItemClass::Bow),
+        ("Crossbows", ItemClass::Crossbow),
+        ("One Hand Maces", ItemClass::OneHandMace),
+        ("Two Hand Maces", ItemClass::TwoHandMace),
+        ("One Hand Swords", ItemClass::OneHandSword),
+        ("Two Hand Swords", ItemClass::TwoHandSword),
+        ("One Hand Axes", ItemClass::OneHandAxe),
+        ("Two Hand Axes", ItemClass::TwoHandAxe),
+        ("Quarterstaves", ItemClass::Quarterstaff),
+        ("Spears", ItemClass::Spear),
+        ("Flails", ItemClass::Flail),
+        ("Daggers", ItemClass::Dagger),
+        ("Claws", ItemClass::Claw),
+        ("Talismans", ItemClass::Talisman),
+        ("Wands", ItemClass::Wand),
+        ("Staves", ItemClass::Staff),
+        ("Sceptres", ItemClass::Sceptre),
+    ],
+    rarities: ["Normal", "Magic", "Rare", "Unique"],
+    quality_prefixes: &["Superior ", "Exceptional "],
+    corrupted: &["Corrupted", "Twice Corrupted"],
+    mirrored: &["Mirrored"],
+    unidentified: "Unidentified",
+    fractured_item: "Fractured Item",
+    cannot_use: "You cannot use this item",
+    origins: [
+        ("Prefix", ModOrigin::Prefix),
+        ("Suffix", ModOrigin::Suffix),
+        ("Implicit", ModOrigin::Implicit),
+        ("Unique", ModOrigin::Unique),
+        ("Enhancement", ModOrigin::Enchant),
+    ],
+    fractured: "Fractured",
+    desecrated: "Desecrated",
+    crafted: "Crafted",
+};
+
+pub struct ModifierKind {
+    pub origin: Option<ModOrigin>,
+    pub fractured: bool,
+    pub desecrated: bool,
+    pub crafted: bool,
+}
+
+static ATTRIBUTE: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"(?x)
+        (?:(?:레벨|Level)\s+(?P<level>\d+) | (?P<value>\d+))
+        (?P<marks>(?:\s*\((?:unmet|augmented)\))*)
+        \s*(?P<name>힘|민첩|지능|Str(?:ength)?|Dex(?:terity)?|Int(?:elligence)?)?
+        (?P<after>(?:\s*\((?:unmet|augmented)\))*)",
+    )
+    .expect("valid pattern")
+});
+
+impl Words {
+    /// An item always names its rarity in the first section.
+    pub fn detect(first_section: &[&str]) -> Option<&'static Words> {
+        [&KO, &EN].into_iter().find(|w| {
+            first_section
+                .iter()
+                .any(|l| matches!(w.property(l), Some((Key::Rarity, _))))
+        })
+    }
+
+    pub fn property<'a>(&self, line: &'a str) -> Option<(Key, &'a str)> {
+        let (label, value) = line.split_once(':')?;
+        self.keys
+            .iter()
+            .find(|(k, _)| *k == label)
+            .map(|(_, key)| (*key, value.trim()))
+    }
+
+    pub fn class(&self, text: &str) -> ItemClass {
+        self.classes
+            .iter()
+            .find(|(k, _)| *k == text)
+            .map_or(ItemClass::Other, |(_, c)| *c)
+    }
+
+    pub fn rarity(&self, text: &str) -> Rarity {
+        const ORDER: [Rarity; 4] = [Rarity::Normal, Rarity::Magic, Rarity::Rare, Rarity::Unique];
+        self.rarities
+            .iter()
+            .position(|r| *r == text)
+            .map_or(Rarity::Other, |i| ORDER[i])
+    }
+
+    pub fn strip_quality_prefix<'a>(&self, base: &'a str) -> &'a str {
+        self.quality_prefixes
+            .iter()
+            .find_map(|p| base.strip_prefix(p))
+            .unwrap_or(base)
+    }
+
+    pub fn is_corrupted(&self, line: &str) -> bool {
+        self.corrupted.contains(&line)
+    }
+
+    pub fn is_mirrored(&self, line: &str) -> bool {
+        self.mirrored.contains(&line)
+    }
+
+    /// The line may name a tier: `Unidentified (Tier 3)`.
+    pub fn is_unidentified(&self, line: &str) -> bool {
+        line.strip_prefix(self.unidentified)
+            .is_some_and(|rest| rest.is_empty() || rest.trim_start().starts_with('('))
+    }
+
+    pub fn is_fractured_item(&self, line: &str) -> bool {
+        line == self.fractured_item
+    }
+
+    pub fn is_cannot_use(&self, line: &str) -> bool {
+        line.starts_with(self.cannot_use)
+    }
+
+    pub fn modifier_kind(&self, text: &str) -> ModifierKind {
+        ModifierKind {
+            origin: self
+                .origins
+                .iter()
+                .find(|(w, _)| text.contains(w))
+                .map(|(_, o)| *o),
+            fractured: text.contains(self.fractured),
+            desecrated: text.contains(self.desecrated),
+            crafted: text.contains(self.crafted),
+        }
+    }
+
+    /// `레벨 33, 54 (unmet) 지능` or `Level 45, 104 (unmet) Str`
+    pub fn requirements(&self, text: &str) -> Requirements {
+        let mut out = Requirements::default();
+        for c in ATTRIBUTE.captures_iter(text) {
+            let number = c.name("level").or(c.name("value"));
+            let Some(value) = number.and_then(|m| m.as_str().parse().ok()) else {
+                continue;
+            };
+            let unmet = c["marks"].contains("unmet") || c["after"].contains("unmet");
+            let requirement = Some(Requirement { value, unmet });
+            match c.name("name").map(|n| n.as_str()) {
+                _ if c.name("level").is_some() => out.level = requirement,
+                Some(n) if n == "힘" || n.starts_with("Str") => out.strength = requirement,
+                Some(n) if n == "민첩" || n.starts_with("Dex") => out.dexterity = requirement,
+                Some(n) if n == "지능" || n.starts_with("Int") => out.intelligence = requirement,
+                _ => {}
+            }
+        }
+        out
+    }
+}

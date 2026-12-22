@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-equip"
+description = "Enables the equip command without any pre-configured scope."
+commands.allow = ["equip"]
+
+[[permission]]
+identifier = "deny-equip"
+description = "Denies the equip command without any pre-configured scope."
+commands.deny = ["equip"]

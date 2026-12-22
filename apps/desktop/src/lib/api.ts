@@ -1,0 +1,43 @@
+import { invoke } from '@tauri-apps/api/core';
+import { listen } from '@tauri-apps/api/event';
+import type { Analysis } from './bindings/Analysis';
+import type { BuildTypeInfo } from './bindings/BuildTypeInfo';
+import type { CharacterView } from './bindings/CharacterView';
+import type { EquipSlot } from './bindings/EquipSlot';
+import type { ListedItem } from './bindings/ListedItem';
+import type { NewPrice } from './bindings/NewPrice';
+import type { OverlayState } from './bindings/OverlayState';
+import type { PriceObservation } from './bindings/PriceObservation';
+import type { Profile } from './bindings/Profile';
+import type { Settings } from './bindings/Settings';
+import type { SettingsView } from './bindings/SettingsView';
+
+export const api = {
+  analyzeText: (raw: string) => invoke<Analysis>('analyze_text', { raw }),
+  overlayState: () => invoke<OverlayState>('overlay_state'),
+  hideOverlay: () => invoke<void>('hide_overlay'),
+  recentItems: () => invoke<ListedItem[]>('recent_items'),
+  savedItems: () => invoke<ListedItem[]>('saved_items'),
+  saveItem: (raw: string) => invoke<void>('save_item', { raw }),
+  deleteSavedItem: (id: number) => invoke<void>('delete_saved_item', { id }),
+  characterView: () => invoke<CharacterView>('character_view'),
+  buildTypes: () => invoke<BuildTypeInfo[]>('build_types'),
+  saveProfile: (profile: Profile) => invoke<Profile>('save_profile', { profile }),
+  setActiveProfile: (id: number) => invoke<void>('set_active_profile', { id }),
+  deleteProfile: (id: number) => invoke<void>('delete_profile', { id }),
+  equip: (slot: EquipSlot, raw: string) => invoke<void>('equip', { slot, raw }),
+  unequip: (slot: EquipSlot) => invoke<void>('unequip', { slot }),
+  prices: (itemKey: string) => invoke<PriceObservation[]>('prices', { itemKey }),
+  addPrice: (price: NewPrice) => invoke<void>('add_price', { price }),
+  deletePrice: (id: number) => invoke<void>('delete_price', { id }),
+  settingsView: () => invoke<SettingsView>('settings_view'),
+  saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
+  deleteRecords: () => invoke<void>('delete_records')
+};
+
+/** Runs `load` now and again whenever an event arrives. Use inside `onMount`. */
+export function live(load: () => void, event = 'data-changed'): () => void {
+  load();
+  const stop = listen(event, load);
+  return () => void stop.then((f) => f());
+}

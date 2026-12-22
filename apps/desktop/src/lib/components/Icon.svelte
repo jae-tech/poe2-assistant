@@ -1,0 +1,21 @@
+<script lang="ts" module>
+  // Drawn for this app on a 24px grid.
+  const paths = {
+    home: 'M4 11 12 4l8 7v9h-5v-6H9v6H4z',
+    items: 'M12 3 20 12 12 21 4 12zM12 8l3.500 4-3.500 4-3.500-4z',
+    character: 'M12 4a4 4 0 1 1 0 8 4 4 0 0 1 0-8zM4.500 20c.8-4 3.800-6 7.500-6s6.700 2 7.500 6z',
+    settings: 'M4 8h8M17 8h3M4 16h3M12 16h8M14.500 5.500v5M9.500 13.500v5',
+    minimize: 'M6 12h12',
+    maximize: 'M6.500 6.500h11v11h-11z',
+    close: 'M7 7l10 10M17 7 7 17'
+  };
+  export type IconName = keyof typeof paths;
+</script>
+
+<script lang="ts">
+  let { name, size = 22 }: { name: IconName; size?: number } = $props();
+</script>
+
+<svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="miter" aria-hidden="true">
+  <path d={paths[name]} />
+</svg>

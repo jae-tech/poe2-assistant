@@ -1,0 +1,12 @@
+<script lang="ts">
+  import SectionNav from '#lib/components/SectionNav.svelte';
+
+  let { children } = $props();
+  const links = [
+    { href: '/character', label: '능력치와 목표' },
+    { href: '/character/gear', label: '착용 장비' }
+  ];
+</script>
+
+<SectionNav label="캐릭터" {links} />
+<main class="min-w-0 flex-1 overflow-y-auto">{@render children()}</main>

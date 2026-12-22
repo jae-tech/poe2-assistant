@@ -1,0 +1,32 @@
+[package]
+name = "poe2-companion"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+default-run = "poe2-companion"
+
+[lints]
+workspace = true
+
+[lib]
+name = "poe2_companion_lib"
+crate-type = ["rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+analysis.workspace = true
+data-catalog.workspace = true
+domain.workspace = true
+item-parser.workspace = true
+market.workspace = true
+persistence.workspace = true
+serde.workspace = true
+tauri = { version = "2", features = [] }
+tauri-plugin-clipboard-manager = "2"
+tauri-plugin-global-shortcut = "2"
+ts-rs.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+tauri-plugin-single-instance = "2"
