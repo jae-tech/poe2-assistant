@@ -4,6 +4,7 @@
 use crate::commands::load_settings;
 use crate::session::Session;
 use crate::start::{Phase, Start, Tick};
+use crate::update::Updates;
 use crate::{portal, settings::Settings};
 use game_log::GameLog;
 use serde::Serialize;
@@ -277,6 +278,10 @@ pub fn watch(app: AppHandle) {
             let game = app.state::<Game>();
             game.change(&app, |g| g.view.log = state);
             let starting = game.tick(&app);
+            if starting {
+                // An update must not end the app halfway.
+                app.state::<Updates>().used();
+            }
             std::thread::sleep(if starting { START_PAUSE } else { IDLE_PAUSE });
         }
     });

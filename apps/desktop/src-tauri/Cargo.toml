@@ -30,9 +30,10 @@ pob.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
-tauri = { version = "2", features = [] }
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
 ts-rs.workspace = true
 

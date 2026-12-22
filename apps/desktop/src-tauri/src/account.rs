@@ -4,6 +4,7 @@
 
 use crate::commands::{character_changed, load_settings};
 use crate::session::{Read, Session};
+use crate::update::Updates;
 use crate::{portal, start};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -134,6 +135,8 @@ impl Account {
         let mut shown = false;
         while self.is_on(turn) {
             std::thread::sleep(PAUSE);
+            // An update must not end the app halfway.
+            app.state::<Updates>().used();
             let Some(window) = portal::account_window(app) else {
                 // The player closed it.
                 return if self.is_on(turn) {

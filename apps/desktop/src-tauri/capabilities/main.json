@@ -43,6 +43,9 @@
     "allow-delete-price",
     "allow-settings-view",
     "allow-save-settings",
-    "allow-delete-records"
+    "allow-delete-records",
+    "allow-update-view",
+    "allow-check-update",
+    "allow-install-update"
   ]
 }
