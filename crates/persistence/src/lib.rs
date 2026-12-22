@@ -113,25 +113,32 @@ impl Store {
         Ok(all.into_iter().nth(index))
     }
 
-    pub async fn set_equipment(&self, profile: i64, slot: EquipSlot, raw: &str) -> Result<()> {
-        sqlx::query(
-            "INSERT OR REPLACE INTO equipment_slots (profile_id, slot, raw) VALUES (?, ?, ?)",
+    /// Puts an item into a slot, or empties it with `None`. Returns the text
+    /// that was there, so that the change can be undone.
+    pub async fn set_equipment(
+        &self,
+        profile: i64,
+        slot: EquipSlot,
+        raw: Option<&str>,
+    ) -> Result<Option<String>> {
+        let mut tx = self.pool.begin().await?;
+        let previous = sqlx::query_scalar(
+            "DELETE FROM equipment_slots WHERE profile_id = ? AND slot = ? RETURNING raw",
         )
         .bind(profile)
         .bind(slot.key())
-        .bind(raw)
-        .execute(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?;
-        Ok(())
-    }
-
-    pub async fn clear_equipment(&self, profile: i64, slot: EquipSlot) -> Result<()> {
-        sqlx::query("DELETE FROM equipment_slots WHERE profile_id = ? AND slot = ?")
-            .bind(profile)
-            .bind(slot.key())
-            .execute(&self.pool)
-            .await?;
-        Ok(())
+        if let Some(raw) = raw {
+            sqlx::query("INSERT INTO equipment_slots (profile_id, slot, raw) VALUES (?, ?, ?)")
+                .bind(profile)
+                .bind(slot.key())
+                .bind(raw)
+                .execute(&mut *tx)
+                .await?;
+        }
+        tx.commit().await?;
+        Ok(previous)
     }
 
     pub async fn equipment(&self, profile: i64) -> Result<Vec<(EquipSlot, String)>> {

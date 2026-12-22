@@ -30,6 +30,8 @@ pub struct Advice {
     pub label: String,
     /// The most important first, three at most.
     pub reasons: Vec<String>,
+    /// What the recommended swap makes worse, the most important first.
+    pub losses: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -100,16 +102,20 @@ fn advise(
         );
     }
     if let (Some(slot), Outlook::Better | Outlook::Mixed) = (best, outlook) {
-        let mut reasons = gains(slot);
-        if fit.wearable == Wearable::No {
+        let (mut reasons, losses) = changes(slot);
+        let action = if fit.wearable == Wearable::No {
             reasons.insert(0, fit.wear_notes[0].clone());
-            return advice(Action::Keep, reasons);
-        }
-        if outlook == Outlook::Mixed {
+            Action::Keep
+        } else if outlook == Outlook::Mixed {
             reasons.insert(0, slot.warnings.last().cloned().unwrap_or_default());
-            return advice(Action::Undecided, reasons);
-        }
-        return advice(Action::Wear, reasons);
+            Action::Undecided
+        } else {
+            Action::Wear
+        };
+        return Advice {
+            losses,
+            ..advice(action, reasons)
+        };
     }
 
     let ItemValueResult::Scored {
@@ -182,19 +188,29 @@ fn advice(action: Action, mut reasons: Vec<String>) -> Advice {
         action,
         label: label.to_owned(),
         reasons,
+        losses: Vec::new(),
     }
 }
 
-fn gains(slot: &SlotComparison) -> Vec<String> {
-    let dps = slot
-        .weapon_dps
-        .iter()
-        .map(|d| format!("무기 DPS {:.0} → {:.0}", d.before, d.after));
-    let up = slot.deltas.iter().filter(|d| d.change() > 0.0).map(|d| {
-        let unit = if d.percent { "%" } else { "" };
-        format!("{} +{}{unit}", d.label, trim(d.change()))
+/// What the swap improves and what it makes worse, two lines each. The
+/// comparison is already ordered by how much the build cares.
+fn changes(slot: &SlotComparison) -> (Vec<String>, Vec<String>) {
+    let dps = slot.weapon_dps.iter().map(|d| {
+        let text = format!("무기 DPS {:.0} → {:.0}", d.before, d.after);
+        (d.after - d.before, text)
     });
-    dps.chain(up).take(2).collect()
+    let stats = slot.deltas.iter().map(|d| {
+        let unit = if d.percent { "%" } else { "" };
+        let sign = if d.change() > 0.0 { '+' } else { '−' };
+        let text = format!("{} {sign}{}{unit}", d.label, trim(d.change().abs()));
+        (d.change(), text)
+    });
+    let (up, down): (Vec<_>, Vec<_>) = dps
+        .chain(stats)
+        .filter(|(change, _)| *change != 0.0)
+        .partition(|(change, _)| *change > 0.0);
+    let first_two = |list: Vec<(f64, String)>| list.into_iter().take(2).map(|(_, t)| t).collect();
+    (first_two(up), first_two(down))
 }
 
 fn trim(n: f64) -> String {

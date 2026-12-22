@@ -4,91 +4,86 @@
   import type { BuildTypeInfo } from '#lib/bindings/BuildTypeInfo.ts';
   import type { CharacterStats } from '#lib/bindings/CharacterStats.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
-  import type { Profile } from '#lib/bindings/Profile.ts';
-  import type { Targets } from '#lib/bindings/Targets.ts';
-  import { entered } from '#lib/format.ts';
+  import { ascendancies } from '#lib/classes.ts';
+  import Choice from '#lib/components/Choice.svelte';
+  import { drafts } from '#lib/drafts.svelte.ts';
+  import { blankProfile, resistances } from '#lib/profile.ts';
 
-  const blank = (): Profile => ({
-    id: 0,
-    name: '',
-    className: '',
-    ascendancy: '',
-    league: '',
-    patch: '',
-    mainSkill: '',
-    buildType: null,
-    stats: {
-      level: null, strength: null, dexterity: null, intelligence: null, spirit: null, spiritReserved: null,
-      fireResistance: null, coldResistance: null, lightningResistance: null, chaosResistance: null
-    },
-    targets: { fireResistance: 75, coldResistance: 75, lightningResistance: 75, chaosResistance: null }
-  });
-
-  const texts = [
-    ['name', '이름'], ['className', '직업'], ['ascendancy', '전직'],
-    ['mainSkill', '주력 스킬'], ['league', '리그'], ['patch', '패치']
-  ] as const;
   const numbers: [keyof CharacterStats, string][] = [
     ['level', '레벨'], ['strength', '힘'], ['dexterity', '민첩'], ['intelligence', '지능'],
     ['spirit', '정신력'], ['spiritReserved', '정신력 점유량']
   ];
-  const resistances: [keyof Targets, string][] = [
-    ['fireResistance', '화염'], ['coldResistance', '냉기'], ['lightningResistance', '번개'], ['chaosResistance', '카오스']
-  ];
 
-  let view = $state<CharacterView | null>(null);
+  let view = $state.raw<CharacterView | null>(null);
   let types = $state<BuildTypeInfo[]>([]);
-  let form = $state<Profile>(blank());
   let note = $state('');
   let error = $state('');
   let confirming = $state(false);
 
+  const saved = $derived(view && (drafts.adding || !view.active ? blankProfile() : view.active));
+  const id = $derived(saved?.id ?? 0);
+  const form = $derived(drafts.get(id));
+  const changed = $derived(saved !== null && drafts.changed(saved));
+
   onMount(() => {
     api.buildTypes().then((t) => (types = t));
-    return live(async () => {
-      view = await api.characterView();
-      // Switching characters replaces the form; other changes keep what is typed.
-      if (view.active && form.id !== view.active.id && !(form.id === 0 && form.name)) form = view.active;
-    });
+    return live(load);
   });
+
+  async function load() {
+    const next = await api.characterView();
+    // Another character was chosen in the top bar.
+    if (view && next.active?.id !== view.active?.id) drafts.adding = false;
+    drafts.keep(next.profiles.map((p) => p.id));
+    drafts.start(blankProfile());
+    if (next.active) drafts.start(next.active);
+    view = next;
+  }
 
   async function save(e: SubmitEvent) {
     e.preventDefault();
     note = error = '';
-    const clean = <T extends object>(o: T) =>
-      Object.fromEntries(Object.entries(o).map(([k, v]) => [k, entered(v)])) as T;
+    const from = id;
     try {
-      const isNew = form.id === 0;
-      form = await api.saveProfile({ ...$state.snapshot(form), stats: clean(form.stats), targets: clean(form.targets) });
-      note = isNew ? '캐릭터를 등록했습니다.' : '저장했습니다.';
+      const done = await api.saveProfile(drafts.value(from));
+      drafts.reset(done);
+      if (from === 0) drafts.reset(blankProfile());
+      drafts.adding = false;
+      await load();
+      note = from === 0 ? '캐릭터를 등록했습니다.' : '저장했습니다.';
     } catch (err) {
       error = String(err);
     }
   }
 
-  function startNew() {
-    form = blank();
+  function show(adding: boolean) {
+    drafts.adding = adding;
     note = error = '';
+    confirming = false;
   }
 
   async function remove() {
-    const id = form.id;
     confirming = false;
-    form = blank();
     await api.deleteProfile(id);
   }
 </script>
 
+{#if form && saved}
+{#key id}
 <form class="mx-auto flex max-w-[760px] flex-col gap-6 p-6" onsubmit={save}>
   <header class="flex items-baseline gap-3">
-    <h1 class="title text-[22px]">{form.id === 0 ? '새 캐릭터' : form.name}</h1>
-    {#if form.id !== 0}<button class="btn btn-quiet ml-auto" type="button" onclick={startNew}>다른 캐릭터 추가</button>{/if}
+    <h1 class="title text-[22px]">{id === 0 ? '새 캐릭터' : saved.name}</h1>
+    {#if id !== 0}<button class="btn btn-quiet ml-auto" type="button" onclick={() => show(true)}>다른 캐릭터 추가</button>
+    {:else if view?.active}<button class="btn btn-quiet ml-auto" type="button" onclick={() => show(false)}>{view.active.name} 보기</button>{/if}
   </header>
 
   <fieldset class="grid grid-cols-3 gap-3">
-    {#each texts as [key, label] (key)}
-      <label class="label">{label}<input class="field" maxlength="60" required={key === 'name'} bind:value={form[key]} /></label>
-    {/each}
+    <label class="label">이름<input class="field" maxlength="60" required bind:value={form.name} /></label>
+    <Choice label="직업" options={Object.keys(ascendancies)} bind:value={form.className} />
+    <Choice label="전직" options={ascendancies[form.className] ?? []} bind:value={form.ascendancy} />
+    <label class="label">주력 스킬<input class="field" maxlength="60" bind:value={form.mainSkill} /></label>
+    <label class="label">리그<input class="field" maxlength="60" bind:value={form.league} /></label>
+    <label class="label">패치<input class="field" maxlength="60" bind:value={form.patch} /></label>
     <label class="label col-span-3">
       빌드 유형
       <select class="field" bind:value={form.buildType}>
@@ -129,9 +124,12 @@
 
   {#if error}<p class="text-negative" role="alert">{error}</p>{/if}
   <div class="flex items-center gap-3">
-    <button class="btn btn-main">{form.id === 0 ? '캐릭터 등록' : '저장'}</button>
-    {#if note}<span class="text-[13px] text-muted" role="status">{note}</span>{/if}
-    {#if form.id !== 0}
+    <button class="btn btn-main">{id === 0 ? '캐릭터 등록' : '저장'}</button>
+    {#if changed}
+      <button class="btn btn-quiet" type="button" onclick={() => drafts.reset(saved)}>입력 취소</button>
+      <span class="text-[13px] text-accent" role="status">저장하지 않은 변경이 있습니다.</span>
+    {:else if note}<span class="text-[13px] text-muted" role="status">{note}</span>{/if}
+    {#if id !== 0}
       <span class="ml-auto flex items-center gap-2 text-[13px]">
         {#if confirming}
           장비 등록까지 함께 지워집니다.
@@ -144,3 +142,5 @@
     {/if}
   </div>
 </form>
+{/key}
+{/if}

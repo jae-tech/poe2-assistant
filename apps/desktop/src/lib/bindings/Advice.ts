@@ -5,4 +5,8 @@ export type Advice = { action: Action, label: string,
 /**
  * The most important first, three at most.
  */
-reasons: Array<string>, };
+reasons: Array<string>, 
+/**
+ * What the recommended swap makes worse, the most important first.
+ */
+losses: Array<string>, };

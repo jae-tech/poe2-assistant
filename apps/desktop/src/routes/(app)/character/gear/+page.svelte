@@ -8,6 +8,7 @@
   let editing = $state<EquipSlot | null>(null);
   let raw = $state('');
   let error = $state('');
+  let changed = $state<{ slot: EquipSlot; label: string; raw: string } | null>(null);
 
   onMount(() => live(async () => (view = await api.characterView())));
 
@@ -16,11 +17,24 @@
     raw = error = '';
   }
 
+  function remember(slot: EquipSlot, before: string | null) {
+    const label = view?.slots.find((s) => s.slot === slot)?.label ?? '';
+    changed = before ? { slot, label, raw: before } : null;
+  }
+  async function empty(slot: EquipSlot) {
+    remember(slot, await api.unequip(slot));
+  }
+  async function undo() {
+    if (changed) await api.equip(changed.slot, changed.raw);
+    changed = null;
+  }
+
   async function register(e: SubmitEvent) {
     e.preventDefault();
     error = '';
     try {
-      await api.equip(editing!, raw);
+      const slot = editing!;
+      remember(slot, await api.equip(slot, raw));
       editing = null;
     } catch (err) {
       error = String(err);
@@ -36,6 +50,12 @@
   {#if view && !view.active}
     <p>먼저 <a class="text-accent underline underline-offset-4" href="/character">캐릭터를 등록</a>해 주세요.</p>
   {:else if view}
+    {#if changed}
+      <p class="mb-3 flex items-center gap-3" role="status">
+        {changed.label} 장비를 바꿨습니다.
+        <button class="btn" onclick={undo}>되돌리기</button>
+      </p>
+    {/if}
     <div class="border border-line bg-panel">
       {#each view.slots as s (s.slot)}
         <section class="border-t border-line px-4 py-2.5 first:border-0">
@@ -51,7 +71,7 @@
               {/if}
             </div>
             <button class="btn" onclick={() => edit(s.slot)}>{s.item ? '바꾸기' : '등록'}</button>
-            {#if s.item}<button class="btn btn-quiet" onclick={() => api.unequip(s.slot)}>비우기</button>{/if}
+            {#if s.item}<button class="btn btn-quiet" onclick={() => empty(s.slot)}>비우기</button>{/if}
           </div>
           {#if editing === s.slot}
             <form class="mt-2 flex flex-col items-start gap-2" onsubmit={register}>

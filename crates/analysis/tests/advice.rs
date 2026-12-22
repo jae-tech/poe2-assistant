@@ -154,3 +154,32 @@ fn a_matching_set_of_low_tiers_is_not_called_sellable() {
     );
     assert_eq!(a.advice.action, Action::Undecided);
 }
+
+#[test]
+fn a_recommended_swap_names_what_gets_worse() {
+    let old = r#"{ Suffix Modifier "z" (Tier: 9) }
++13(12-15)% to Chaos Resistance"#;
+    let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(old)));
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.losses, ["카오스 저항 −13%"]);
+    let none = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
+    assert!(none.advice.losses.is_empty());
+}
+
+#[test]
+fn a_lower_weapon_dps_is_a_loss() {
+    let bow = |low: u32, mods: &str| {
+        format!(
+            "Item Class: Bows\nRarity: Rare\nArc\nWarmonger Bow\n--------\nPhysical Damage: {low}-{low}\nAttacks per Second: 1.00\n--------\nItem Level: 80\n--------\n{mods}\n"
+        )
+    };
+    let e: Equipment = [(
+        EquipSlot::MainHand,
+        item_parser::parse(&bow(100, WEAK)).unwrap(),
+    )]
+    .into();
+    let a = run(&bow(95, STRONG), Some(&me()), &e);
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.losses[0], "무기 DPS 100 → 95");
+    assert!(a.advice.reasons.iter().all(|r| !r.contains("DPS")));
+}

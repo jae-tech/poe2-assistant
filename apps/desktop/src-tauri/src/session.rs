@@ -279,7 +279,7 @@ mod tests {
         let (s, c) = (session(), clipboard(Some(RING)));
         let p = block_on(s.store.save_profile(Profile::default())).unwrap();
         block_on(s.analyze_clipboard(&c, OverlayView::Summary));
-        block_on(s.store.set_equipment(p.id, EquipSlot::RingLeft, RING)).unwrap();
+        block_on(s.store.set_equipment(p.id, EquipSlot::RingLeft, Some(RING))).unwrap();
         let state = block_on(s.overlay_state());
         let slot = &state.analysis.unwrap().fit.slots[0];
         assert_eq!(slot.replaces, ["거대한 나사선"]);

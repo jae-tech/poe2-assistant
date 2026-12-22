@@ -6,6 +6,7 @@
 | Noto Serif KR | npm `@fontsource/noto-serif-kr` | SIL OFL 1.1 |
 | 앱 아이콘, 메뉴 아이콘, 추천 테두리 | `src-tauri/icons`, `Icon.svelte`, `app.css` | 이 프로젝트에서 직접 그림 |
 | 옵션 사전 | `crates/data-catalog/data/stats.json` | 직접 작성. 문구는 실제로 복사한 아이템 글과 공개 자료(poe2db.tw, Exiled Exchange 2)로 확인 |
+| 직업과 전직 이름 | `apps/desktop/src/lib/classes.ts` | 직접 작성. 1.0 기준 이름을 poe2db.tw와 인벤 글로 확인 |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |
 | 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 12개 |
 | 영어 테스트 아이템 | `crates/item-parser/tests/fixtures/en` | 게임 형식에 맞춰 지어낸 글 |

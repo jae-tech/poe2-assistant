@@ -196,14 +196,15 @@ pub async fn delete_profile(app: AppHandle, session: State<'_, Session>, id: i64
     Ok(())
 }
 
-/// Registers the item in the app. Nothing happens in the game.
+/// Registers the item in the app and returns the text it replaced. Nothing
+/// happens in the game.
 #[tauri::command]
 pub async fn equip(
     app: AppHandle,
     session: State<'_, Session>,
     slot: EquipSlot,
     raw: String,
-) -> Reply<()> {
+) -> Reply<Option<String>> {
     let item = item_parser::parse(&raw).map_err(text)?;
     if !item.class.slots().contains(&slot) {
         return Err(format!(
@@ -214,26 +215,32 @@ pub async fn equip(
     }
     let profile = session.store.active_profile().await.map_err(text)?;
     let profile = profile.ok_or("먼저 캐릭터를 등록해 주세요.")?;
-    session
+    let previous = session
         .store
-        .set_equipment(profile.id, slot, &raw)
+        .set_equipment(profile.id, slot, Some(&raw))
         .await
         .map_err(text)?;
     changed(&app);
-    Ok(())
+    Ok(previous)
 }
 
+/// Empties a slot and returns the text that was there.
 #[tauri::command]
-pub async fn unequip(app: AppHandle, session: State<'_, Session>, slot: EquipSlot) -> Reply<()> {
-    if let Some(p) = session.store.active_profile().await.map_err(text)? {
-        session
-            .store
-            .clear_equipment(p.id, slot)
-            .await
-            .map_err(text)?;
-        changed(&app);
-    }
-    Ok(())
+pub async fn unequip(
+    app: AppHandle,
+    session: State<'_, Session>,
+    slot: EquipSlot,
+) -> Reply<Option<String>> {
+    let Some(profile) = session.store.active_profile().await.map_err(text)? else {
+        return Ok(None);
+    };
+    let previous = session
+        .store
+        .set_equipment(profile.id, slot, None)
+        .await
+        .map_err(text)?;
+    changed(&app);
+    Ok(previous)
 }
 
 #[tauri::command]

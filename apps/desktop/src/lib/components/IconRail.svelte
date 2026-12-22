@@ -4,8 +4,8 @@
 
   const places: { href: string; label: string; icon: IconName }[] = [
     { href: '/', label: '홈', icon: 'home' },
-    { href: '/items', label: '아이템', icon: 'items' },
     { href: '/character', label: '캐릭터', icon: 'character' },
+    { href: '/items', label: '아이템', icon: 'items' },
     { href: '/settings', label: '설정', icon: 'settings' }
   ];
   const here = (href: string) =>

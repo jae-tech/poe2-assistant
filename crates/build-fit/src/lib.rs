@@ -81,7 +81,7 @@ pub struct BuildFitResult {
     pub wearable: Wearable,
     pub wear_notes: Vec<String>,
     pub build_label: Option<String>,
-    /// Best slot first. Empty when the item cannot be equipped at all.
+    /// Slots with a registered item come first, the best of them leading. Empty when the item cannot be equipped at all.
     pub slots: Vec<SlotComparison>,
 }
 
@@ -107,7 +107,12 @@ pub fn evaluate(
         .iter()
         .map(|&slot| compare(candidate, slot, profile, build, equipment, catalog))
         .collect();
-    slots.sort_by(|a, b| rank(b).total_cmp(&rank(a)));
+    let registered = |s: &SlotComparison| equipment.contains_key(&s.slot);
+    slots.sort_by(|a, b| {
+        registered(b)
+            .cmp(&registered(a))
+            .then(rank(b).total_cmp(&rank(a)))
+    });
 
     let taken_off = slots
         .first()
@@ -122,7 +127,7 @@ pub fn evaluate(
     }
 }
 
-/// An already registered item leads, then the slot that gains the most.
+/// The registered copy of the same item leads, then the slot that gains the most.
 fn rank(s: &SlotComparison) -> f64 {
     if s.outlook == Outlook::Same {
         f64::INFINITY

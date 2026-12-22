@@ -4,6 +4,7 @@
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
+  import { nextSteps } from '#lib/profile.ts';
   import ItemRows from '#lib/features/ItemRows.svelte';
 
   let character = $state<CharacterView | null>(null);
@@ -18,6 +19,7 @@
 
   const me = $derived(character?.active ?? null);
   const empty = $derived((character?.slots ?? []).filter((s) => !s.item));
+  const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label)) : []);
   const resistances = $derived(
     me
       ? ([
@@ -46,6 +48,16 @@
         <h1 class="title text-[28px] leading-tight">{me.name}</h1>
         <p class="text-muted">{about || '레벨과 직업을 아직 입력하지 않았습니다.'}</p>
       </section>
+      {#if steps.length}
+        <section class="plate">
+          <h2 class="title mb-1 text-[17px]">다음 행동</h2>
+          <ul class="space-y-1">
+            {#each steps as s (s.text)}
+              <li><a class="underline decoration-bronze underline-offset-4 hover:text-accent" href={s.href}>{s.text}</a></li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
       <div class="grid grid-cols-2 gap-4">
         <section class="panel">
           <h2 class="title mb-2 text-[15px]">저항</h2>

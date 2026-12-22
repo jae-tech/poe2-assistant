@@ -4,6 +4,6 @@ import type { Wearable } from "./Wearable";
 
 export type BuildFitResult = { wearable: Wearable, wearNotes: Array<string>, buildLabel: string | null, 
 /**
- * Best slot first. Empty when the item cannot be equipped at all.
+ * Slots with a registered item come first, the best of them leading. Empty when the item cannot be equipped at all.
  */
 slots: Array<SlotComparison>, };

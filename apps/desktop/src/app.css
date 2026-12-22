@@ -61,7 +61,7 @@
 
   .field {
     width: 100%;
-    border: 1px solid var(--color-line);
+    border: 1px solid var(--color-bronze);
     border-radius: 2px;
     background: var(--color-well);
     padding: 5px 8px;
@@ -75,7 +75,7 @@
   select.field option { background: var(--color-panel); }
   input[type='number'].field { appearance: textfield; }
   input[type='number'].field::-webkit-inner-spin-button { appearance: none; }
-  .field:hover { border-color: var(--color-bronze); }
+  .field:hover { border-color: var(--color-accent); }
   .label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--color-muted); }
 
   .panel { border: 1px solid var(--color-line); border-radius: 2px; background: var(--color-panel); padding: 16px; }

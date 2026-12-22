@@ -36,10 +36,11 @@
           {#each slot.warnings as w (w)}<p class="mb-1 text-[13px] text-negative">{w}</p>{/each}
           <CompareTable {slot} />
         </section>
-      {:else}
+      {/each}
+      {#each data.fit.slots.filter((s) => !s.replaces.length) as slot (slot.slot)}
         <section class="panel">
-          <h2 class="title mb-1 text-[15px]">장비 비교</h2>
-          <p class="text-[13px]">이 자리에 등록한 장비가 없습니다. 지금 끼고 있는 장비를 복사해 등록하면 비교합니다.</p>
+          <h2 class="title mb-1 text-[15px]">{slot.slotLabel}</h2>
+          <p class="text-[13px]">등록한 장비가 없습니다. 지금 끼고 있는 장비를 복사해 등록하면 비교합니다.</p>
         </section>
       {/each}
     </div>

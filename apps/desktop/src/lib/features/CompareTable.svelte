@@ -2,7 +2,11 @@
   import type { SlotComparison } from '#lib/bindings/SlotComparison.ts';
   import { num, signed, statValue } from '#lib/format.ts';
 
-  let { slot }: { slot: SlotComparison } = $props();
+  let { slot, limit = Infinity }: { slot: SlotComparison; limit?: number } = $props();
+  let all = $state(false);
+  const shown = $derived(all ? slot.deltas : slot.deltas.slice(0, limit));
+  const rest = $derived(slot.deltas.slice(shown.length));
+  const worse = $derived(rest.filter((d) => d.after < d.before).length);
 
   const tone = (n: number) => (n > 0 ? 'text-positive' : 'text-negative');
 </script>
@@ -26,7 +30,7 @@
         <td class="text-right {tone(d.after - d.before)}">{signed(d.after - d.before)}</td>
       </tr>
     {/if}
-    {#each slot.deltas as d (d.stat)}
+    {#each shown as d (d.stat)}
       <tr class="border-t border-line">
         <td class="py-1.5">{d.label}</td>
         <td class="text-right text-muted">{statValue(d, d.before)}</td>
@@ -38,3 +42,8 @@
     {/each}
   </tbody>
 </table>
+{#if rest.length}
+  <button class="mt-1 text-[13px] text-accent underline underline-offset-4" onclick={() => (all = true)}>
+    나머지 {rest.length}개 보기{worse ? ` (줄어드는 것 ${worse}개)` : ''}
+  </button>
+{/if}

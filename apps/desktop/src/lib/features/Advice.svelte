@@ -10,4 +10,7 @@
   <ul class="mt-1.5 space-y-0.5">
     {#each data.advice.reasons as r (r)}<li>{r}</li>{/each}
   </ul>
+  {#if data.advice.losses.length}
+    <p class="mt-0.5 text-negative">대신 {data.advice.losses.join(', ')}</p>
+  {/if}
 </section>

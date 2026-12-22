@@ -17,7 +17,7 @@ async fn data_survives_reopening_the_file() {
         let store = Store::open(&path).await.unwrap();
         let p = store.save_profile(named("가")).await.unwrap();
         store
-            .set_equipment(p.id, EquipSlot::Belt, "글")
+            .set_equipment(p.id, EquipSlot::Belt, Some("글"))
             .await
             .unwrap();
     }
@@ -57,7 +57,7 @@ async fn deleting_a_profile_deletes_its_equipment() {
     let store = Store::in_memory().await.unwrap();
     let p = store.save_profile(named("가")).await.unwrap();
     store
-        .set_equipment(p.id, EquipSlot::Belt, "글")
+        .set_equipment(p.id, EquipSlot::Belt, Some("글"))
         .await
         .unwrap();
     store.delete_profile(p.id).await.unwrap();
@@ -98,4 +98,17 @@ async fn deleting_records_keeps_the_settings() {
     store.delete_records().await.unwrap();
     assert!(store.profiles().await.unwrap().is_empty());
     assert_eq!(store.setting::<i32>("overlay").await.unwrap(), Some(80));
+}
+
+#[tokio::test]
+async fn changing_a_slot_returns_what_was_there() {
+    let path = std::env::temp_dir().join(format!("poe2-slots-{}.db", std::process::id()));
+    let _ = std::fs::remove_file(&path);
+    let store = Store::open(&path).await.unwrap();
+    let p = store.save_profile(named("나")).await.unwrap();
+    let put = |raw| store.set_equipment(p.id, EquipSlot::Belt, raw);
+    assert_eq!(put(Some("첫째")).await.unwrap(), None);
+    assert_eq!(put(Some("둘째")).await.unwrap().as_deref(), Some("첫째"));
+    assert_eq!(put(None).await.unwrap().as_deref(), Some("둘째"));
+    assert!(store.equipment(p.id).await.unwrap().is_empty());
 }

@@ -257,3 +257,12 @@ fn a_unique_item_is_never_called_better() {
     let r = fit(&unique, &profile(), &e);
     assert!(r.slots.iter().all(|s| s.outlook == Outlook::Unknown));
 }
+
+#[test]
+fn a_registered_slot_comes_before_an_empty_one() {
+    let e = worn([(EquipSlot::RingLeft, ring("Old", "+90 to maximum Life"))]);
+    let r = fit(&ring("New", "+10 to maximum Life"), &profile(), &e);
+    assert_eq!(r.slots[0].slot, EquipSlot::RingLeft);
+    assert_eq!(r.slots[0].outlook, Outlook::Worse);
+    assert_eq!(r.slots[1].outlook, Outlook::Unknown);
+}
