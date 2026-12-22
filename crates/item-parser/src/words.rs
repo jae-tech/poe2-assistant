@@ -232,6 +232,74 @@ impl Words {
         })
     }
 
+    pub fn of(korean: bool) -> &'static Words {
+        if korean { &KO } else { &EN }
+    }
+
+    /// The first label of the key is the one the game copies.
+    pub fn line(&self, key: Key, value: &str) -> String {
+        let label = self.keys.iter().find(|(_, k)| *k == key);
+        format!("{}: {value}", label.map_or("", |(l, _)| l))
+    }
+
+    /// The label of the class that a word or an English tag such as
+    /// `TwoHandMace` names.
+    pub fn class_label(&self, word: &str) -> Option<&'static str> {
+        let squeeze = |t: &str| t.replace(' ', "").replace("Handed", "Hand");
+        let word = match squeeze(word).as_str() {
+            "Staff" => "Staves".to_owned(),
+            "Quarterstaff" => "Quarterstaves".to_owned(),
+            "Focus" => "Foci".to_owned(),
+            other => other.to_owned(),
+        };
+        let find = |words: &Words| {
+            let found = words.classes.iter().find(|(label, _)| {
+                let label = squeeze(label);
+                label == word || label.strip_suffix('s') == Some(&word)
+            });
+            found.map(|(_, class)| *class)
+        };
+        let class = find(self).or_else(|| find(&EN))?;
+        self.label_of(class)
+    }
+
+    /// For the slots that only one class fits.
+    pub fn slot_label(&self, slot: EquipSlot) -> Option<&'static str> {
+        self.label_of(match slot {
+            EquipSlot::Helmet => ItemClass::Helmet,
+            EquipSlot::Body => ItemClass::BodyArmour,
+            EquipSlot::Gloves => ItemClass::Gloves,
+            EquipSlot::Boots => ItemClass::Boots,
+            EquipSlot::Amulet => ItemClass::Amulet,
+            EquipSlot::RingLeft | EquipSlot::RingRight => ItemClass::Ring,
+            EquipSlot::Belt => ItemClass::Belt,
+            EquipSlot::MainHand | EquipSlot::OffHand => return None,
+        })
+    }
+
+    fn label_of(&self, class: ItemClass) -> Option<&'static str> {
+        let found = self.classes.iter().find(|(_, c)| *c == class);
+        found.map(|(label, _)| *label)
+    }
+
+    /// The site counts rarities from 0. What comes after unique is a unique
+    /// in another colour.
+    pub fn rarity_label(&self, frame: u64) -> &'static str {
+        self.rarities[frame.min(3) as usize]
+    }
+
+    pub fn corrupted_label(&self) -> &'static str {
+        self.corrupted[0]
+    }
+
+    pub fn mirrored_label(&self) -> &'static str {
+        self.mirrored[0]
+    }
+
+    pub fn unidentified_label(&self) -> &'static str {
+        self.unidentified
+    }
+
     pub fn property<'a>(&self, line: &'a str) -> Option<(Key, &'a str)> {
         let (label, value) = line.split_once(':')?;
         self.keys

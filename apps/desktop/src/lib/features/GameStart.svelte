@@ -3,6 +3,7 @@
   import { api, live } from '#lib/api.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { GameView } from '#lib/bindings/GameView.ts';
+  import AccountRead from './AccountRead.svelte';
   import { missingCharacter, startSteps } from '#lib/start.ts';
 
   let { character, about }: { character: CharacterView; about: string } = $props();
@@ -53,6 +54,7 @@
       {/if}
     </div>
 
+    {#if !me}<AccountRead />{/if}
     {#if game.step}
       <div class="flex items-end gap-6">
         <ol class="grid flex-1 grid-cols-3 gap-1 text-[13px]" aria-label="게임 시작 진행">

@@ -3,10 +3,11 @@
 
 use crate::build::{Build, Judge};
 use analysis::{Analysis, Context, analyze};
-use domain::{Equipment, Profile};
+use domain::{EquipSlot, Equipment, Profile};
 use game_log::Seen;
 use persistence::{Store, StoreError, now};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use ts_rs::TS;
@@ -45,6 +46,37 @@ pub struct ListedItem {
     pub analysis: Analysis,
 }
 
+const ACCOUNT: &str = "account";
+
+/// The last reading of the account.
+#[derive(Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct AccountRead {
+    pub read_at: Option<i64>,
+    pub characters: u32,
+}
+
+/// What the account's character page gave.
+#[derive(Debug, Deserialize)]
+pub struct Read {
+    /// The character played last.
+    pub latest: Option<String>,
+    pub characters: Vec<SiteCharacter>,
+    /// What they wear, for some of the characters.
+    #[serde(default)]
+    pub worn: BTreeMap<String, Vec<serde_json::Value>>,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteCharacter {
+    pub name: String,
+    #[serde(default)]
+    pub class_name: String,
+    pub level: u32,
+    pub league: Option<String>,
+}
+
 const FOLLOWED: &str = "gameLog";
 
 /// What the game's log has already changed here.
@@ -79,6 +111,21 @@ pub struct Session {
     pub judge: Judge,
     recent: Mutex<Vec<Recent>>,
     shown: Mutex<Option<Shown>>,
+}
+
+/// Brings class and level up to date. The log and the site are each behind at
+/// times, but nobody loses a level. Another class means another character
+/// that took the name.
+fn update(profile: &mut Profile, seen: &Seen) {
+    let (class, ascendancy) = crate::classes::split(&seen.class);
+    let same = profile.class_name.is_empty() || profile.class_name == class;
+    // The line can be older than the ascendancy the player chose.
+    if !ascendancy.is_empty() || !same {
+        profile.ascendancy = ascendancy.to_owned();
+    }
+    profile.class_name = class.to_owned();
+    let before = profile.stats.level.filter(|_| same).unwrap_or(0);
+    profile.stats.level = Some(seen.level.max(before));
 }
 
 impl Session {
@@ -126,13 +173,7 @@ impl Session {
         let is_new = known.is_none();
         let mut profile = known.unwrap_or_else(|| Profile::named(&seen.name));
         let before = profile.clone();
-        let (class, ascendancy) = crate::classes::split(&seen.class);
-        // The line can be older than the ascendancy the player chose.
-        if !ascendancy.is_empty() || profile.class_name != class {
-            profile.ascendancy = ascendancy.to_owned();
-        }
-        profile.class_name = class.to_owned();
-        profile.stats.level = Some(seen.level);
+        update(&mut profile, seen);
         if is_new || profile != before {
             profile = self.store.save_profile(profile).await?;
         } else if !moved {
@@ -142,6 +183,87 @@ impl Session {
             self.store.set_active_profile(profile.id).await?;
         }
         Ok(true)
+    }
+
+    pub async fn account(&self) -> Result<AccountRead, StoreError> {
+        Ok(self.store.setting(ACCOUNT).await?.unwrap_or_default())
+    }
+
+    pub async fn forget_account(&self) -> Result<(), StoreError> {
+        let nothing = AccountRead::default();
+        self.store.set_setting(ACCOUNT, &nothing).await
+    }
+
+    /// The characters whose equipment to read, besides the one played last.
+    pub async fn names_to_read(&self) -> Vec<String> {
+        let active = self.store.active_profile().await.ok().flatten();
+        let played = self.followed().await.ok().and_then(|f| f.current);
+        active.map(|p| p.name).into_iter().chain(played).collect()
+    }
+
+    /// Takes over the account's characters and what they wear. Deleted ones
+    /// stay deleted. What the site does not know, the player's numbers stay.
+    pub async fn adopt(&self, read: &Read, follows_log: bool) -> Result<(), StoreError> {
+        let followed = self.followed().await?;
+        let known = self.store.profiles().await?;
+        for c in &read.characters {
+            if followed.hidden.contains(&c.name) {
+                continue;
+            }
+            let before = known.iter().find(|p| p.name == c.name);
+            let mut profile = before.cloned().unwrap_or_else(|| Profile::named(&c.name));
+            let seen = Seen {
+                name: c.name.clone(),
+                class: c.class_name.clone(),
+                level: c.level,
+            };
+            update(&mut profile, &seen);
+            if let Some(league) = &c.league {
+                profile.league.clone_from(league);
+            }
+            if before != Some(&profile) {
+                profile = self.store.save_profile(profile).await?;
+            }
+            // An empty list says more about the site than about the character.
+            if let Some(worn) = read.worn.get(&c.name).filter(|w| !w.is_empty()) {
+                self.wear(profile.id, worn).await?;
+            }
+        }
+        // The log knows better who is being played now.
+        let latest = read.latest.as_ref();
+        if let Some(name) = latest.filter(|_| !follows_log || followed.current.is_none())
+            && followed.current.as_ref() != Some(name)
+            && let all = self.store.profiles().await?
+            && let Some(profile) = all.iter().find(|p| p.name == *name)
+        {
+            self.store.set_active_profile(profile.id).await?;
+            let followed = Followed {
+                current: Some(name.clone()),
+                ..followed
+            };
+            self.store.set_setting(FOLLOWED, &followed).await?;
+        }
+        let read = AccountRead {
+            read_at: Some(now()),
+            characters: read.characters.len() as u32,
+        };
+        self.store.set_setting(ACCOUNT, &read).await
+    }
+
+    async fn wear(&self, profile: i64, worn: &[serde_json::Value]) -> Result<(), StoreError> {
+        let mut items: BTreeMap<EquipSlot, String> =
+            worn.iter().filter_map(item_parser::site::worn).collect();
+        for slot in EquipSlot::ALL {
+            let raw = items.remove(&slot);
+            // Not even the parser's own text came out right: keep the old one.
+            if raw.as_ref().is_some_and(|r| item_parser::parse(r).is_err()) {
+                continue;
+            }
+            self.store
+                .set_equipment(profile, slot, raw.as_deref())
+                .await?;
+        }
+        Ok(())
     }
 
     /// Keeps a deleted character from coming back out of the log, or lets it.
@@ -360,6 +482,71 @@ mod tests {
             ("머서너리", "위치헌터")
         );
         assert!(!block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap());
+    }
+
+    fn site() -> Read {
+        serde_json::from_value(serde_json::json!({
+            "latest": "Mine",
+            "characters": [
+                {"name": "Mine", "className": "위치헌터", "level": 44, "league": "표준"},
+                {"name": "Old", "className": "몽크", "level": 9, "league": null}
+            ],
+            "worn": {"Mine": [
+                {"inventoryId": "Ring", "frameType": 2, "name": "거대한 나사선", "typeLine": "루비 반지",
+                 "explicitMods": ["[Fire|화염] 저항 +16%"]},
+                {"inventoryId": "Flask", "frameType": 0, "typeLine": "생명력 플라스크"}
+            ]}
+        }))
+        .unwrap()
+    }
+
+    #[test]
+    fn the_account_shows_characters_with_what_they_wear() {
+        let s = session();
+        block_on(s.adopt(&site(), true)).unwrap();
+        let me = active(&s).unwrap();
+        assert_eq!((me.name.as_str(), me.league.as_str()), ("Mine", "표준"));
+        assert_eq!(me.class_name, "머서너리");
+        assert_eq!(block_on(s.store.profiles()).unwrap().len(), 2);
+        let (_, worn) = block_on(s.character()).unwrap();
+        assert_eq!(worn.len(), 1);
+        assert_eq!(worn[&EquipSlot::RingLeft].title(), "거대한 나사선");
+        assert_eq!(block_on(s.account()).unwrap().characters, 2);
+    }
+
+    #[test]
+    fn reading_again_keeps_the_players_numbers_and_choice() {
+        let s = session();
+        block_on(s.adopt(&site(), true)).unwrap();
+        let mut me = active(&s).unwrap();
+        me.stats.fire_resistance = Some(60);
+        block_on(s.store.save_profile(me)).unwrap();
+        let old = block_on(s.store.profiles()).unwrap();
+        let old = old.iter().find(|p| p.name == "Old").unwrap().id;
+        block_on(s.store.set_active_profile(old)).unwrap();
+        block_on(s.adopt(&site(), true)).unwrap();
+        assert_eq!(active(&s).unwrap().name, "Old");
+        let all = block_on(s.store.profiles()).unwrap();
+        assert_eq!(all.len(), 2);
+        assert_eq!(all[0].stats.fire_resistance, Some(60));
+    }
+
+    #[test]
+    fn an_older_log_line_does_not_take_levels_back() {
+        let s = session();
+        block_on(s.adopt(&site(), true)).unwrap();
+        block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap();
+        assert_eq!(active(&s).unwrap().stats.level, Some(44));
+        block_on(s.follow(&seen("Mine", "몽크", 2))).unwrap();
+        assert_eq!(active(&s).unwrap().stats.level, Some(2));
+    }
+
+    #[test]
+    fn a_deleted_character_does_not_return_from_the_account() {
+        let s = session();
+        block_on(s.hide_from_log("Old", true)).unwrap();
+        block_on(s.adopt(&site(), true)).unwrap();
+        assert_eq!(block_on(s.store.profiles()).unwrap().len(), 1);
     }
 
     #[test]

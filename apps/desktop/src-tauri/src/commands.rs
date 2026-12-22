@@ -1,5 +1,6 @@
 //! The only way the UI reaches the rest of the app. Input is checked here.
 
+use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
@@ -275,9 +276,43 @@ pub async fn open_sign_in(app: AppHandle, game: State<'_, Game>) -> Reply<()> {
 }
 
 #[tauri::command]
-pub async fn forget_sign_in(app: AppHandle, game: State<'_, Game>) -> Reply<()> {
+pub async fn forget_sign_in(
+    app: AppHandle,
+    session: State<'_, Session>,
+    game: State<'_, Game>,
+    account: State<'_, Account>,
+) -> Reply<()> {
     game.cancel(&app);
+    account.cancel(&app);
+    // Without a sign-in there is nothing to read when the app starts.
+    session.forget_account().await.map_err(text)?;
     portal::sign_out(&app).map_err(text)
+}
+
+#[tauri::command]
+pub async fn account_view(
+    session: State<'_, Session>,
+    account: State<'_, Account>,
+) -> Reply<AccountView> {
+    Ok(account.view(&session).await)
+}
+
+/// Reads the characters and what they wear from the official site.
+#[tauri::command]
+pub async fn read_account(app: AppHandle, account: State<'_, Account>) -> Reply<()> {
+    account.read(&app, true)
+}
+
+#[tauri::command]
+pub async fn show_account(app: AppHandle) -> Reply<()> {
+    portal::show(&app, portal::ACCOUNT);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_account(app: AppHandle, account: State<'_, Account>) -> Reply<()> {
+    account.cancel(&app);
+    Ok(())
 }
 
 /// Registers the item in the app and returns the text it replaced. Nothing
@@ -549,6 +584,7 @@ pub async fn delete_records(app: AppHandle, session: State<'_, Session>) -> Repl
             .await
             .map_err(text)?;
     }
+    session.forget_account().await.map_err(text)?;
     session.forget();
     changed(&app);
     Ok(())

@@ -12,7 +12,14 @@ use tauri::Url;
 
 pub const HOME: &str = "https://pathofexile2.kakaogames.com/main";
 /// The windows may go to these domains and below them, over https only.
-const DOMAINS: &[&str] = &["kakaogames.com", "kakao.com", "daum.net"];
+const DOMAINS: &[&str] = &[
+    "kakaogames.com",
+    "kakao.com",
+    "daum.net",
+    // The game's maker, which the character page may pass through.
+    "pathofexile.com",
+    "pathofexile2.com",
+];
 const STARTER: &str = "kakaogamesstarter";
 
 /// A page that loads nothing for this long is waiting for the player.
@@ -132,6 +139,13 @@ impl Page {
             .replace("$BUTTONS", &quoted(buttons.into()))
             .replace("$LABEL", &quoted(label.into()))
     }
+}
+
+/// Presses the button of the pages that only ask how to sign in.
+pub fn sign_in_script(url: &Url) -> Option<String> {
+    Page::of(url)
+        .filter(|p| matches!(p, Page::SignIn | Page::Remembered))
+        .map(Page::script)
 }
 
 /// What to do about a page that has just loaded.
@@ -303,6 +317,15 @@ mod tests {
             "steam://run/1",
         ] {
             assert!(!allowed(&url(bad)), "{bad}");
+        }
+    }
+
+    #[test]
+    fn signing_in_never_presses_on_the_password_page() {
+        assert!(sign_in_script(&url("https://member.kakaogames.com/login?a=b")).is_some());
+        assert!(sign_in_script(&url("https://accounts.kakao.com/login/simple/")).is_some());
+        for other in [PASSWORD, HOME, POPUP, SECURITY] {
+            assert!(sign_in_script(&url(other)).is_none(), "{other}");
         }
     }
 

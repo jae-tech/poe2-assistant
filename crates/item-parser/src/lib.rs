@@ -4,6 +4,7 @@
 //! somewhere: a property, a modifier, flavour text or `unknown_lines`.
 
 mod lines;
+pub mod site;
 mod words;
 
 use data_catalog::Catalog;

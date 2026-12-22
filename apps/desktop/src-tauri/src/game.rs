@@ -157,12 +157,9 @@ impl Game {
     }
 
     /// A page wanted to go somewhere that is not an official Kakao page.
-    pub fn blocked(&self, app: &AppHandle, url: &Url) {
-        let place = url.host_str().unwrap_or(url.scheme()).to_owned();
+    pub fn blocked(&self, app: &AppHandle, place: &str) {
         self.change(app, |g| {
-            g.view.notice = Some(format!(
-                "공식 카카오 주소가 아니어서 열지 않았습니다: {place}"
-            ));
+            g.view.notice = Some(format!("공식 주소가 아니어서 열지 않았습니다: {place}"));
         });
     }
 

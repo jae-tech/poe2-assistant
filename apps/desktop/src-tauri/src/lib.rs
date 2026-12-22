@@ -4,6 +4,7 @@
 //! sent to the game, the clipboard is not watched, and the game's memory and
 //! network traffic are not touched. Of the game's files only the log is read.
 
+mod account;
 mod build;
 mod classes;
 mod commands;
@@ -123,11 +124,13 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Session::new(store, judge));
     app.manage(HotkeyStatus::default());
     app.manage(game::Game::default());
+    app.manage(account::Account::default());
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move { handle.state::<Session>().prepare().await });
     game::watch(app.handle().clone());
+    account::refresh(app.handle());
     Ok(())
 }
 
@@ -175,6 +178,10 @@ pub fn run() {
             commands::show_start,
             commands::open_sign_in,
             commands::forget_sign_in,
+            commands::account_view,
+            commands::read_account,
+            commands::show_account,
+            commands::cancel_account,
             commands::equip,
             commands::unequip,
             commands::build_view,

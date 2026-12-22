@@ -5,6 +5,7 @@
   import type { CharacterStats } from '#lib/bindings/CharacterStats.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import { ascendancies } from '#lib/classes.ts';
+  import AccountRead from '#lib/features/AccountRead.svelte';
   import Choice from '#lib/components/Choice.svelte';
   import { drafts } from '#lib/drafts.svelte.ts';
   import { blankProfile, resistances } from '#lib/profile.ts';
@@ -78,9 +79,10 @@
     {#if id !== 0}<button class="btn btn-quiet ml-auto" type="button" onclick={() => show(true)}>다른 캐릭터 추가</button>
     {:else if view?.active}<button class="btn btn-quiet ml-auto" type="button" onclick={() => show(false)}>{view.active.name} 보기</button>{/if}
   </header>
+  <AccountRead />
 
   {#if inGame}
-    <p class="text-[13px] text-muted">이름, 직업, 레벨은 게임 기록을 따라 자동으로 바뀝니다. 나머지는 기록에 없어서 직접 적어야 합니다.</p>
+    <p class="text-[13px] text-muted">이름, 직업, 레벨은 자동으로 바뀝니다. 능력치와 저항은 게임 기록과 계정 페이지에 없어서 직접 적어야 합니다.</p>
   {/if}
   <fieldset class="grid grid-cols-3 gap-3">
     <label class="label">이름<input class="field" maxlength="60" required readonly={inGame} bind:value={form.name} /></label>

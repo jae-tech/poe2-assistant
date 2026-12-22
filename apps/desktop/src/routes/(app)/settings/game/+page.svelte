@@ -1,5 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import AccountRead from '#lib/features/AccountRead.svelte';
   import { api, live } from '#lib/api.ts';
   import type { GameView } from '#lib/bindings/GameView.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
@@ -80,12 +81,13 @@
 
     <section class="flex flex-col gap-3">
       <h2 class="title text-[17px]">게임 속 캐릭터 보기</h2>
+      <AccountRead />
       <label class="flex items-start gap-3">
         <input class="mt-1 accent-accent" type="checkbox" bind:checked={view.settings.followLog} />
         <span>
           게임 기록에서 캐릭터 불러오기
           <span class="block text-[13px] text-muted">
-            게임이 남기는 기록 파일에서 이름, 직업, 레벨을 읽습니다. 능력치, 저항, 장비는 기록에 없습니다.
+            게임이 남기는 기록 파일에서 이름, 직업, 레벨을 읽습니다. 장비는 계정에서 불러옵니다.
           </span>
         </span>
       </label>
