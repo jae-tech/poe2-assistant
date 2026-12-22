@@ -1,11 +1,13 @@
 //! What the running app holds in memory, and the path from a hotkey press to
 //! a result. Nothing here depends on a window, so it can be tested.
 
+use crate::build::{Build, Judge};
 use analysis::{Analysis, Context, analyze};
 use domain::{Equipment, Profile};
 use persistence::{Store, StoreError, now};
 use serde::Serialize;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 use ts_rs::TS;
 
 /// Read by the app only when the player presses a hotkey.
@@ -43,6 +45,9 @@ pub struct ListedItem {
 }
 
 const MAX_RECENT: usize = 20;
+/// How long a result waits for Path of Building. What is not ready by then
+/// arrives later through a refresh.
+const PATIENCE: Duration = Duration::from_millis(1500);
 
 struct Recent {
     at: i64,
@@ -58,14 +63,16 @@ struct Shown {
 
 pub struct Session {
     pub store: Store,
+    pub judge: Judge,
     recent: Mutex<Vec<Recent>>,
     shown: Mutex<Option<Shown>>,
 }
 
 impl Session {
-    pub fn new(store: Store) -> Self {
+    pub fn new(store: Store, judge: Judge) -> Self {
         Self {
             store,
+            judge,
             recent: Mutex::default(),
             shown: Mutex::default(),
         }
@@ -84,7 +91,30 @@ impl Session {
         Ok((Some(profile), items))
     }
 
+    /// The active character's build file.
+    pub async fn build(&self) -> Result<Option<Build>, StoreError> {
+        let Some(profile) = self.store.active_profile().await? else {
+            return Ok(None);
+        };
+        let stored = self.store.build(profile.id).await?;
+        // The text was checked when it was imported.
+        Ok(stored.and_then(|(data, guides)| Build::read(&data, guides).ok()))
+    }
+
+    /// Starts Path of Building before the first hotkey needs it.
+    pub async fn prepare(&self) {
+        if let (Ok((Some(profile), equipment)), Ok(Some(build))) =
+            (self.character().await, self.build().await)
+        {
+            let _ = self.judge.check(&build, &profile, equipment).await;
+        }
+    }
+
     pub async fn analyze(&self, raw: &str) -> Result<Analysis, String> {
+        self.analyze_until(raw, Instant::now() + PATIENCE).await
+    }
+
+    async fn analyze_until(&self, raw: &str, deadline: Instant) -> Result<Analysis, String> {
         let item = item_parser::parse(raw).map_err(|e| e.to_string())?;
         let prices = self
             .store
@@ -92,9 +122,19 @@ impl Session {
             .await
             .map_err(|e| e.to_string())?;
         let (profile, equipment) = self.character().await.map_err(|e| e.to_string())?;
+        let build = self.build().await.map_err(|e| e.to_string())?;
+        let guide = match (&build, &profile) {
+            (Some(build), Some(profile)) => Some(
+                self.judge
+                    .guide(build, profile, &equipment, &item, deadline)
+                    .await,
+            ),
+            _ => None,
+        };
         let context = Context {
             profile: profile.as_ref(),
             equipment: &equipment,
+            guide: guide.as_ref(),
         };
         analyze(raw, &context, |_| prices).map_err(|e| e.to_string())
     }
@@ -166,8 +206,9 @@ impl Session {
             recent.iter().map(|r| (r.at, r.raw.clone())).collect()
         };
         let mut out = Vec::new();
+        let deadline = Instant::now() + PATIENCE;
         for (at, raw) in raws {
-            if let Ok(analysis) = self.analyze(&raw).await {
+            if let Ok(analysis) = self.analyze_until(&raw, deadline).await {
                 out.push(ListedItem {
                     id: None,
                     at,
@@ -180,8 +221,9 @@ impl Session {
 
     pub async fn saved(&self) -> Result<Vec<ListedItem>, StoreError> {
         let mut out = Vec::new();
+        let deadline = Instant::now() + PATIENCE;
         for item in self.store.saved_items().await? {
-            if let Ok(analysis) = self.analyze(&item.raw).await {
+            if let Ok(analysis) = self.analyze_until(&item.raw, deadline).await {
                 out.push(ListedItem {
                     id: Some(item.id),
                     at: item.saved_at,
@@ -228,7 +270,8 @@ mod tests {
     }
 
     fn session() -> Session {
-        Session::new(block_on(Store::in_memory()).unwrap())
+        let judge = Judge::new("nowhere".into(), || ());
+        Session::new(block_on(Store::in_memory()).unwrap(), judge)
     }
 
     #[test]
@@ -283,5 +326,32 @@ mod tests {
         let state = block_on(s.overlay_state());
         let slot = &state.analysis.unwrap().fit.slots[0];
         assert_eq!(slot.replaces, ["거대한 나사선"]);
+    }
+
+    #[test]
+    fn the_build_file_judges_even_without_the_engine() {
+        let s = session();
+        let p = Profile {
+            stats: domain::CharacterStats {
+                level: Some(30),
+                ..Default::default()
+            },
+            ..Default::default()
+        };
+        const STAFF: &str =
+            include_str!("../../../../crates/item-parser/tests/fixtures/ko/staff_rare.txt");
+        let p = block_on(s.store.save_profile(p)).unwrap();
+        block_on(
+            s.store
+                .set_equipment(p.id, EquipSlot::MainHand, Some(STAFF)),
+        )
+        .unwrap();
+        let text = include_str!("../../../../crates/build-file/tests/fixtures/small.build");
+        let guides = build_file::BuildFile::parse(text).unwrap().guides();
+        block_on(s.store.set_build(p.id, text, &guides)).unwrap();
+        let fit = block_on(s.analyze(STAFF)).unwrap().fit;
+        assert!(fit.build_label.unwrap().starts_with("빌드 파일"));
+        assert!(!fit.slots[0].wants.is_empty());
+        assert!(fit.slots[0].warnings.iter().any(|w| w.contains("설치되어")));
     }
 }

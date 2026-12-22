@@ -2882,17 +2882,21 @@ name = "poe2-companion"
 version = "0.1.1"
 dependencies = [
  "analysis",
+ "build-file",
+ "build-fit",
  "data-catalog",
  "domain",
  "item-parser",
  "market",
  "persistence",
+ "pob",
  "serde",
  "tauri",
  "tauri-build",
  "tauri-plugin-clipboard-manager",
  "tauri-plugin-global-shortcut",
  "tauri-plugin-single-instance",
+ "tokio",
  "ts-rs",
 ]
 

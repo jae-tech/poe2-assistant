@@ -81,12 +81,13 @@ function operations.load(request)
 	for _, id in ipairs(planner.ImportSkills(build.skillsTab, set, request.build)) do
 		unknown[#unknown + 1] = id
 	end
-	local ignored = {}
+	local ignored, lines = {}, {}
 	for slot, text in pairs(request.items) do
 		local ok, item = pcall(new_item, text)
 		if ok then
 			build.itemsTab:AddItem(item, true)
 			build.itemsTab.slots[slot]:SetSelItemId(item.id)
+			lines[slot] = setmetatable(ignored_lines(item), { __jsontype = "array" })
 		else
 			ignored[#ignored + 1] = slot
 		end
@@ -126,6 +127,7 @@ function operations.load(request)
 		skills = setmetatable(names, { __jsontype = "array" }),
 		unknown = setmetatable(unknown, { __jsontype = "array" }),
 		disconnected = disconnected,
+		ignoredLines = setmetatable(lines, { __jsontype = "object" }),
 		ignoredSlots = setmetatable(ignored, { __jsontype = "array" }),
 	}
 end

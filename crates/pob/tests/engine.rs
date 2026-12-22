@@ -56,7 +56,7 @@ fn a_better_weapon_raises_the_damage_of_the_build() {
         build: &build,
         equipment: &equipment,
     };
-    assert_eq!(calculator.skills(&loadout).unwrap(), ["Sunder"]);
+    assert_eq!(calculator.load(&loadout).unwrap().skills, ["Sunder"]);
     assert_eq!(calculator.words().unwrap().gem("Sunder"), "산산조각");
 
     let better = mace("나", "사원 대형 망치", GOOD);
@@ -88,6 +88,7 @@ fn a_better_weapon_raises_the_damage_of_the_build() {
         unique.ignored,
         ["플레이어에게 명중되어 냉각된 적이 동결된 것처럼 산산이 조각남"]
     );
+    assert!(unique.ignored_worn.is_empty());
 }
 
 #[test]
@@ -102,7 +103,7 @@ fn every_copied_sample_is_read_quickly() {
         equipment: &equipment,
     };
     let start = Instant::now();
-    calculator.skills(&loadout).unwrap();
+    calculator.load(&loadout).unwrap();
     println!("start and load: {:?}", start.elapsed());
     let mut slowest = Duration::ZERO;
     for name in [
@@ -142,5 +143,5 @@ fn a_missing_engine_is_an_error_and_not_a_crash() {
         build: &build,
         equipment: &BTreeMap::new(),
     };
-    assert_eq!(calculator.skills(&loadout), Err(pob::EngineError::Missing));
+    assert_eq!(calculator.load(&loadout), Err(pob::EngineError::Missing));
 }

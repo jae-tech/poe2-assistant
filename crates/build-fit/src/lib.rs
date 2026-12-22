@@ -85,8 +85,10 @@ pub struct SlotGuidance {
     pub note: String,
     /// Empty when nothing could be calculated.
     pub damage: Vec<SkillDamage>,
-    /// Item lines the damage leaves out.
+    /// Lines of the new item the damage leaves out.
     pub ignored: Vec<String>,
+    /// The same for the worn item.
+    pub ignored_worn: Vec<String>,
     /// Why there is no calculated damage.
     pub problem: Option<String>,
 }
@@ -421,11 +423,14 @@ fn compare(
     } else if let (Some(d), true) = (&weapon_dps, attacks) {
         score += DPS_WEIGHT * (d.after / d.before - 1.0);
     }
-    if calculated && !guided.ignored.is_empty() {
-        warnings.push(format!(
-            "피해 계산에 넣지 못한 옵션: {}",
-            guided.ignored.join(", ")
-        ));
+    for (whose, lines) in [
+        ("", &guided.ignored),
+        ("착용 장비에서 ", &guided.ignored_worn),
+    ] {
+        if calculated && !lines.is_empty() {
+            let lines = lines.join(", ");
+            warnings.push(format!("{whose}피해 계산에 넣지 못한 옵션: {lines}"));
+        }
     }
     if let (Some(problem), true) = (&guided.problem, worn.is_some()) {
         warnings.push(format!("{problem} 옵션만으로 비교했습니다."));

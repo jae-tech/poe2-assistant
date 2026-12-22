@@ -45,10 +45,12 @@ const prefixed = (mark: string, o: object) =>
 
 /** What to do next, three at most: first what the comparison still needs,
  *  then the largest gap to a target. */
-export function nextSteps(p: Profile, emptySlots: string[]): { text: string; href: string }[] {
+export function nextSteps(p: Profile, emptySlots: string[], hasBuild = false): { text: string; href: string }[] {
   const steps: { text: string; href: string }[] = [];
-  if (!p.buildType) {
-    steps.push({ text: '빌드 유형을 고르세요. 어떤 옵션이 좋은지 판단하는 기준이 됩니다.', href: '/character' });
+  if (hasBuild && p.stats.level === null) {
+    steps.push({ text: '캐릭터 레벨을 입력하세요. 빌드 파일에서 지금 레벨의 기준을 찾습니다.', href: '/character' });
+  } else if (!hasBuild && !p.buildType) {
+    steps.push({ text: '따라 하는 빌드 파일을 불러오거나 빌드 유형을 고르세요. 어떤 옵션이 좋은지 판단하는 기준이 됩니다.', href: '/character/build' });
   }
   const unknown = resistances.filter(([key]) => p.targets[key] !== null && p.stats[key] === null);
   if (unknown.length) {
