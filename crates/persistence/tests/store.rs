@@ -112,3 +112,19 @@ async fn changing_a_slot_returns_what_was_there() {
     assert_eq!(put(None).await.unwrap().as_deref(), Some("둘째"));
     assert!(store.equipment(p.id).await.unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_build_belongs_to_its_profile() {
+    let store = Store::in_memory().await.unwrap();
+    let p = store.save_profile(named("가")).await.unwrap();
+    assert_eq!(store.build::<Vec<String>>(p.id).await.unwrap(), None);
+    let guides = vec!["생명력".to_owned()];
+    store.set_build(p.id, "{}", &guides).await.unwrap();
+    store.set_build(p.id, "{1}", &guides).await.unwrap();
+    assert_eq!(
+        store.build(p.id).await.unwrap(),
+        Some(("{1}".to_owned(), guides))
+    );
+    store.delete_profile(p.id).await.unwrap();
+    assert_eq!(store.build::<Vec<String>>(p.id).await.unwrap(), None);
+}

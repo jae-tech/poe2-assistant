@@ -1,6 +1,7 @@
 use build_fit::*;
 use data_catalog::Catalog;
 use domain::*;
+use std::collections::BTreeMap;
 
 fn item(class: &str, name: &str, body: &str) -> Item {
     let text = format!("Item Class: {class}\nRarity: Rare\n{name}\nSome Base\n--------\n{body}\n");
@@ -41,7 +42,7 @@ fn worn(items: impl IntoIterator<Item = (EquipSlot, Item)>) -> Equipment {
 }
 
 fn fit(candidate: &Item, p: &Profile, e: &Equipment) -> BuildFitResult {
-    evaluate(candidate, Some(p), e, Catalog::embedded())
+    evaluate(candidate, Some(p), e, Catalog::embedded(), None)
 }
 
 #[test]
@@ -118,6 +119,7 @@ fn without_a_character_nothing_is_decided() {
         None,
         &Equipment::new(),
         Catalog::embedded(),
+        None,
     );
     assert!(r.slots[0].missing.contains(&"캐릭터".to_owned()));
     assert_eq!(r.slots[0].outlook, Outlook::Unknown);
@@ -265,4 +267,101 @@ fn a_registered_slot_comes_before_an_empty_one() {
     assert_eq!(r.slots[0].slot, EquipSlot::RingLeft);
     assert_eq!(r.slots[0].outlook, Outlook::Worse);
     assert_eq!(r.slots[1].outlook, Outlook::Unknown);
+}
+
+fn guide(slot: EquipSlot, guidance: SlotGuidance) -> Guide {
+    Guide {
+        build_name: "Test".to_owned(),
+        slots: BTreeMap::from([(slot, guidance)]),
+    }
+}
+
+fn want(label: &str, stats: &[&str]) -> (String, Vec<String>) {
+    (
+        label.to_owned(),
+        stats.iter().map(|s| (*s).to_owned()).collect(),
+    )
+}
+
+fn damage(before: f64, after: f64, boss: bool) -> SkillDamage {
+    SkillDamage {
+        skill: "산산조각".to_owned(),
+        boss,
+        before,
+        after,
+    }
+}
+
+#[test]
+fn the_build_file_decides_what_a_slot_wants() {
+    let worn = ring("Worn", "+60 to maximum Life");
+    let candidate = ring("New", "+60 to maximum Mana");
+    let equipment = Equipment::from([
+        (EquipSlot::RingLeft, worn.clone()),
+        (EquipSlot::RingRight, worn),
+    ]);
+    let profile = profile();
+    let judge = |wants| {
+        let g = guide(
+            EquipSlot::RingLeft,
+            SlotGuidance {
+                wants,
+                note: "New 반지를 찾으세요".to_owned(),
+                ..SlotGuidance::default()
+            },
+        );
+        evaluate(
+            &candidate,
+            Some(&profile),
+            &equipment,
+            Catalog::embedded(),
+            Some(&g),
+        )
+    };
+    let mana = judge(vec![want("마나", &["mana"])]);
+    assert_eq!(mana.slots[0].outlook, Outlook::Better);
+    assert_eq!(mana.slots[0].wants, ["마나"]);
+    assert!(mana.slots[0].recommended);
+    assert!(!mana.slots[1].recommended);
+    let life = judge(vec![want("생명력", &["life"])]);
+    assert_eq!(life.slots[0].outlook, Outlook::Worse);
+}
+
+#[test]
+fn calculated_damage_is_not_counted_twice() {
+    let worn = ring("Worn", "Adds 1 to 2 Fire damage to Attacks");
+    let candidate = ring("New", "Adds 20 to 30 Fire damage to Attacks");
+    let equipment = Equipment::from([(EquipSlot::RingLeft, worn)]);
+    let profile = profile();
+    let judge = |damage, ignored| {
+        let g = guide(
+            EquipSlot::RingLeft,
+            SlotGuidance {
+                wants: vec![want("공격 추가 피해", &["attack_fire_flat"])],
+                damage,
+                ignored,
+                ..SlotGuidance::default()
+            },
+        );
+        let mut r = evaluate(
+            &candidate,
+            Some(&profile),
+            &equipment,
+            Catalog::embedded(),
+            Some(&g),
+        );
+        r.slots.remove(0)
+    };
+    // The build gains nothing from it, whatever the line promises.
+    let same = judge(vec![damage(100.0, 100.0, false)], vec![]);
+    assert_eq!(same.outlook, Outlook::Similar);
+    let more = judge(vec![damage(100.0, 110.0, false)], vec!["모름".to_owned()]);
+    assert_eq!(more.outlook, Outlook::Better);
+    assert!(more.warnings.iter().any(|w| w.contains("모름")));
+    let split = judge(
+        vec![damage(100.0, 110.0, false), damage(100.0, 90.0, true)],
+        vec![],
+    );
+    assert_eq!(split.outlook, Outlook::Similar);
+    assert!(split.warnings.iter().any(|w| w.contains("늘기도")));
 }

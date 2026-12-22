@@ -25,8 +25,16 @@ it('asks for missing information before giving goals', () => {
   p.buildType = null;
   p.stats.fireResistance = null;
   const steps = nextSteps(p, ['주무기', '투구']);
-  expect(steps.map((s) => s.href)).toEqual(['/character', '/character', '/character/gear']);
+  expect(steps.map((s) => s.href)).toEqual(['/character/build', '/character', '/character/gear']);
   expect(steps[1]?.text).toContain('화염');
+});
+
+it('takes a build file instead of a build type, but needs the level', () => {
+  const p = ready();
+  p.buildType = null;
+  expect(nextSteps(p, [], true)).toEqual([]);
+  p.stats.level = null;
+  expect(nextSteps(p, [], true)[0]?.text).toContain('레벨');
 });
 
 it('names the largest resistance gap', () => {

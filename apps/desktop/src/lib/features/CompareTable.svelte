@@ -8,6 +8,7 @@
   const rest = $derived(slot.deltas.slice(shown.length));
   const worse = $derived(rest.filter((d) => d.after < d.before).length);
 
+  const whole = (n: number) => num(Math.round(n));
   const tone = (n: number) => (n > 0 ? 'text-positive' : 'text-negative');
 </script>
 
@@ -21,6 +22,15 @@
     </tr>
   </thead>
   <tbody>
+    {#each slot.skillDamage as d (d.skill + d.boss)}
+      {const percent = $derived(d.before > 0 ? (d.after / d.before - 1) * 100 : null)}
+      <tr class="border-t border-line font-semibold">
+        <td class="py-1.5">{d.skill} 피해<span class="ml-1 text-[12px] font-normal text-muted">{d.boss ? '최상위 보스' : '일반 적'}</span></td>
+        <td class="text-right">{whole(d.before)}</td>
+        <td class="text-right">{whole(d.after)}</td>
+        <td class="text-right {percent === null || signed(percent) === '0' ? '' : tone(percent)}">{percent === null ? '새로 생김' : signed(percent) + '%'}</td>
+      </tr>
+    {/each}
     {#if slot.weaponDps}
       {const d = $derived(slot.weaponDps)}
       <tr class="border-t border-line font-semibold">
@@ -38,10 +48,13 @@
         <td class="text-right {tone(d.after - d.before)}">{signed(d.after - d.before)}</td>
       </tr>
     {:else}
-      {#if !slot.weaponDps}<tr><td colspan="4" class="py-1.5 text-muted">달라지는 수치가 없습니다.</td></tr>{/if}
+      {#if !slot.weaponDps && !slot.skillDamage.length}<tr><td colspan="4" class="py-1.5 text-muted">달라지는 수치가 없습니다.</td></tr>{/if}
     {/each}
   </tbody>
 </table>
+{#if slot.skillDamage.length}
+  <p class="mt-1 text-[12px] text-muted">스킬 피해는 PoB2로 계산한 초당 피해입니다. 두 장비의 차이를 보는 용도입니다.</p>
+{/if}
 {#if rest.length}
   <button class="mt-1 text-[13px] text-accent underline underline-offset-4" onclick={() => (all = true)}>
     나머지 {rest.length}개 보기{worse ? ` (줄어드는 것 ${worse}개)` : ''}
