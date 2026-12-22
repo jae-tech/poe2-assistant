@@ -55,7 +55,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDNEOUVBREUwNTFGQTdFNUEKUldSYWZ2cFI0SzJlUFFwTnlOSHE4ZjZJb2M4Y3pXRXgzZlBXU1NIY0ptd2I0ZjY2eGRaSDFJQVoK",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEZGMDgyNzc3MDNFMzY1OTkKUldTWlplTURkeWNJL3h1QjZiSWZ5T0pab1FFOU5EQXhNRktkd01WeXNZVENVMFRRNWRPdWdjZkYK",
       "endpoints": ["https://github.com/jae-tech/poe2-assistant/releases/latest/download/latest.json"],
       "requireSignedVersion": true,
       "windows": { "installMode": "quiet" }
