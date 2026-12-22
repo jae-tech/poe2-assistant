@@ -19,4 +19,6 @@
 | LuaJIT, luautf8 | MIT |
 | 한국어 옵션, 아이템, 젬 이름 | Kvan7/Exiled-Exchange-2, MIT. 문구는 Grinding Gear Games의 것 |
 
+앱 아이콘의 원본은 `src-tauri/icons/source`의 SVG입니다. `icon.svg`는 64px 이상, `icon-16.svg`부터 `icon-48.svg`까지는 그 크기의 픽셀에 맞춰 따로 그린 것입니다. `icon.ico`는 이 그림들을 묶은 것이며, Tauri가 첫 그림을 창 아이콘으로 쓰므로 32px를 맨 앞에 둡니다.
+
 게임의 이미지, 글꼴, 소리는 들어 있지 않습니다. `stats.json`의 `koEvidence`는 한국어 문구를 무엇으로 확인했는지 나타내며, `unconfirmed`는 아직 실제 글로 확인하지 못했다는 뜻입니다.
