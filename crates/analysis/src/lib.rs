@@ -103,6 +103,15 @@ fn advise(
         MarketPriceResult::Observed { .. } => "직접 기록한 가격이 있습니다".to_owned(),
     };
 
+    let named = best
+        .filter(|s| s.recommended)
+        .map(|_| "빌드 파일의 메모에 이름이 있는 아이템입니다".to_owned());
+    let not_better = match outlook {
+        Outlook::Worse => Some("등록한 장비보다 낮습니다".to_owned()),
+        Outlook::Similar => Some("등록한 장비와 비슷합니다".to_owned()),
+        _ => None,
+    };
+
     if let (Some(slot), Outlook::Same) = (best, outlook) {
         return advice(
             Action::Keep,
@@ -120,9 +129,7 @@ fn advise(
         } else {
             Action::Wear
         };
-        if slot.recommended {
-            reasons.insert(0, "빌드 메모에 이름이 있는 아이템입니다".to_owned());
-        }
+        reasons.extend(named);
         return Advice {
             losses,
             ..advice(action, reasons)
@@ -141,7 +148,10 @@ fn advise(
         let ItemValueResult::Withheld { reason } = value else {
             unreachable!("only two variants")
         };
-        let mut reasons = vec![reason.trim_end_matches('.').to_owned()];
+        let mut reasons: Vec<String> = not_better.into_iter().chain(named).collect();
+        if reasons.is_empty() {
+            reasons.push(reason.trim_end_matches('.').to_owned());
+        }
         if item.rarity == Rarity::Unique {
             reasons.push(price_note);
         }
@@ -169,15 +179,12 @@ fn advise(
             advice(Action::Discard, concerns.clone())
         }
         _ => {
-            let mut reasons = Vec::new();
-            match outlook {
-                Outlook::Worse => reasons.push("등록한 장비보다 낮습니다".to_owned()),
-                Outlook::Similar => reasons.push("등록한 장비와 비슷합니다".to_owned()),
-                _ => reasons.extend(
-                    best.filter(|s| !s.missing.is_empty())
-                        .map(|s| format!("비교하려면 필요: {}", s.missing.join(", "))),
-                ),
-            }
+            let missing = || {
+                best.filter(|s| !s.missing.is_empty())
+                    .map(|s| format!("비교하려면 필요: {}", s.missing.join(", ")))
+            };
+            let mut reasons: Vec<String> = not_better.or_else(missing).into_iter().collect();
+            reasons.extend(named);
             reasons.extend(concerns.iter().take(2).cloned());
             advice(Action::Undecided, reasons)
         }
