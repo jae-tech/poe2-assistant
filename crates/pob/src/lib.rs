@@ -109,6 +109,11 @@ impl Calculator {
         }
     }
 
+    /// Ends the program, if it runs. The next question starts it again.
+    pub fn stop(&self) {
+        self.state().process = None;
+    }
+
     pub fn words(&self) -> Result<&Words> {
         self.words
             .get_or_init(|| Words::load(&self.folder.join("words")).ok())

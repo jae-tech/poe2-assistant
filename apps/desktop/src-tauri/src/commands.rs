@@ -2,6 +2,7 @@
 
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
+use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, overlay, register_hotkeys};
 use analysis::Analysis;
 use build_file::{BuildFile, SlotGuide, WANTS, Want, want};
@@ -469,6 +470,23 @@ pub async fn delete_records(app: AppHandle, session: State<'_, Session>) -> Repl
     session.forget();
     changed(&app);
     Ok(())
+}
+
+#[tauri::command]
+pub fn update_view(updates: State<'_, Updates>) -> UpdateView {
+    updates.view()
+}
+
+#[tauri::command]
+pub async fn check_update(app: AppHandle) -> Reply<()> {
+    update::check(&app).await;
+    Ok(())
+}
+
+/// Restarts the app on success.
+#[tauri::command]
+pub async fn install_update(app: AppHandle) -> Reply<()> {
+    update::install(&app, After::Window).await
 }
 
 #[cfg(test)]

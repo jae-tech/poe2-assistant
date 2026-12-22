@@ -56,6 +56,11 @@ impl Judge {
         }
     }
 
+    /// Ends Path of Building. Waits for a calculation that is going on.
+    pub fn stop(&self) {
+        self.calculator.stop();
+    }
+
     pub async fn check(
         &self,
         build: &Build,

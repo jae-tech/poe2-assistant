@@ -50,7 +50,7 @@
 
 <SectionNav label="아이템" links={[]}>
   <a class="btn mx-4 text-center" href="/items?paste">글 붙여넣기</a>
-  {@render list('최근 (앱을 닫으면 지워짐)', recent, '아직 없습니다.')}
+  {@render list('최근 (앱을 종료하거나 업데이트하면 지워짐)', recent, '아직 없습니다.')}
   {@render list('저장한 아이템', saved, '아직 없습니다.')}
 </SectionNav>
 

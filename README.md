@@ -9,6 +9,8 @@ Path of Exile 2에서 복사한 아이템을 읽어, 내 캐릭터에게 나은�
 3. 게임에서 끼고 있는 장비에 마우스를 올려 `Ctrl+C`로 복사하고 `Alt+A`를 누른 뒤, 오버레이에서 해당 자리로 등록합니다.
 4. 새 아이템을 `Ctrl+C`로 복사하고 `Alt+A`(분석) 또는 `Alt+C`(비교)를 누릅니다. `Alt+X`는 오버레이를 닫습니다.
 
+창을 닫아도 트레이에서 계속 동작합니다. 완전히 끄려면 트레이 아이콘을 오른쪽 클릭해 **종료**를 누릅니다. 새 버전은 앱이 알아서 받아 설치하고, 바뀐 내용은 **업데이트** 탭에 나옵니다.
+
 단축키는 설정에서 바꿀 수 있습니다. 게임은 테두리 없는 창 모드로 두세요. 한국어와 영어 클라이언트의 아이템 글을 읽습니다.
 
 ## 지금 되는 것과 안 되는 것
@@ -38,6 +40,14 @@ bash engine/build.sh       # target/engine/windows
 cd apps/desktop
 pnpm tauri build --config src-tauri/tauri.engine.conf.json
 ```
+
+## 새 버전 내보내기
+
+1. `Cargo.toml`, `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`의 버전을 올립니다.
+2. `apps/desktop/changelog.json` 맨 위에 그 버전의 바뀐 내용을 적습니다. 업데이트 탭에 그대로 나옵니다.
+3. `main`에 합치면 CI가 검사한 뒤 서명한 설치 파일을 GitHub 릴리스로 올리고, 설치된 앱들이 받아 갑니다.
+
+방법과 서명 키는 [ADR-006](docs/adr/0006-updates.md)에 있습니다.
 
 ## 검사
 
