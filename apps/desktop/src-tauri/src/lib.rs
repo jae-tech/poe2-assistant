@@ -4,14 +4,17 @@
 //! sent, nothing is watched in the background, and no game file, memory or
 //! network traffic is touched.
 
+mod build;
 mod commands;
 mod hotkey;
 mod overlay;
 mod session;
 mod settings;
 
+use build::Judge;
 use hotkey::{HotkeyAction, Hotkeys, PressGate};
 use session::{OverlayView, ReadClipboard, Session};
+use std::path::PathBuf;
 use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
@@ -86,15 +89,38 @@ fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     Ok(())
 }
 
+/// The folder made by `engine/build.sh`. An app built without it still works
+/// and says that the calculation is missing.
+fn engine_folder(app: &tauri::App) -> tauri::Result<PathBuf> {
+    let installed = app.path().resource_dir()?.join("engine");
+    if cfg!(debug_assertions) && !installed.is_dir() {
+        let platform = if cfg!(windows) { "windows" } else { "linux" };
+        let built = concat!(env!("CARGO_MANIFEST_DIR"), "/../../../target/engine");
+        return Ok(PathBuf::from(built).join(platform));
+    }
+    // Windows cannot start a program inside a `\\?\` path.
+    let plain = installed
+        .to_str()
+        .and_then(|p| p.strip_prefix(r"\\?\"))
+        .map(PathBuf::from);
+    Ok(plain.unwrap_or(installed))
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
     let store =
         tauri::async_runtime::block_on(persistence::Store::open(&folder.join("companion.db")))?;
-    app.manage(Session::new(store));
+    let handle = app.handle().clone();
+    let judge = Judge::new(engine_folder(app)?, move || {
+        let _ = handle.emit("data-changed", ());
+    });
+    app.manage(Session::new(store, judge));
     app.manage(HotkeyStatus::default());
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
+    let handle = app.handle().clone();
+    tauri::async_runtime::spawn(async move { handle.state::<Session>().prepare().await });
     Ok(())
 }
 
@@ -137,6 +163,11 @@ pub fn run() {
             commands::delete_profile,
             commands::equip,
             commands::unequip,
+            commands::build_view,
+            commands::build_check,
+            commands::import_build,
+            commands::save_wants,
+            commands::remove_build,
             commands::prices,
             commands::add_price,
             commands::delete_price,

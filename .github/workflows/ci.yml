@@ -34,6 +34,11 @@ jobs:
       - run: cargo fmt --all --check
       - run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - run: cargo test --workspace --locked
+      - name: Path of Building answers
+        shell: bash
+        run: |
+          engine/build.sh
+          cargo test -p pob --locked -- --ignored --nocapture
       - name: Generated TypeScript types are up to date
         run: git diff --exit-code -- apps/desktop/src/lib/bindings
       - run: pnpm check

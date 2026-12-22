@@ -1,0 +1,299 @@
+//! Korean item text to the English that Path of Building reads.
+
+use crate::{EngineError, rarity_name};
+use domain::{Item, Locale, ModLine, ModOrigin, Rarity};
+use regex::Regex;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::io;
+use std::path::Path;
+use std::sync::LazyLock;
+
+static NUMBER: LazyLock<Regex> =
+    LazyLock::new(|| Regex::new(r"[+-]?\d+(?:\.\d+)?").expect("valid pattern"));
+
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum StatEntry {
+    One(Stat),
+    Several { stats: Vec<Stat> },
+}
+
+#[derive(Deserialize)]
+struct Stat {
+    #[serde(rename = "ref")]
+    english: String,
+    matchers: Vec<Matcher>,
+}
+
+#[derive(Deserialize)]
+struct Matcher {
+    string: String,
+    #[serde(default)]
+    negate: bool,
+    value: Option<f64>,
+}
+
+#[derive(Deserialize)]
+struct NameEntry {
+    name: Option<String>,
+    #[serde(rename = "refName")]
+    english: Option<String>,
+    namespace: String,
+}
+
+struct Wording {
+    english: String,
+    negate: bool,
+    value: Option<f64>,
+}
+
+/// An item as Path of Building reads it.
+#[derive(Debug, PartialEq)]
+pub(crate) struct ItemText {
+    pub text: String,
+    /// Each English line with the copied line it came from.
+    pub lines: Vec<(String, String)>,
+    /// Copied lines without an English wording.
+    pub unknown: Vec<String>,
+}
+
+pub struct Words {
+    stats: HashMap<String, Wording>,
+    bases: HashMap<String, String>,
+    uniques: HashMap<String, String>,
+    /// English to Korean.
+    gems: HashMap<String, String>,
+}
+
+impl Words {
+    pub fn load(folder: &Path) -> io::Result<Self> {
+        Self::read(
+            &std::fs::read_to_string(folder.join("stats.ndjson"))?,
+            &std::fs::read_to_string(folder.join("items.ndjson"))?,
+        )
+    }
+
+    /// Both texts hold one JSON object per line.
+    pub fn read(stats: &str, names: &str) -> io::Result<Self> {
+        let mut out = Self {
+            stats: HashMap::new(),
+            bases: HashMap::new(),
+            uniques: HashMap::new(),
+            gems: HashMap::new(),
+        };
+        for line in stats.lines() {
+            let entries = match serde_json::from_str(line)? {
+                StatEntry::One(s) => vec![s],
+                StatEntry::Several { stats } => stats,
+            };
+            for stat in entries {
+                for m in stat.matchers {
+                    // The first wording is the plain one; later ones are
+                    // special cases such as maps.
+                    out.stats
+                        .entry(m.string.trim().to_owned())
+                        .or_insert_with(|| Wording {
+                            english: stat.english.clone(),
+                            negate: m.negate,
+                            value: m.value,
+                        });
+                }
+            }
+        }
+        for line in names.lines() {
+            let entry: NameEntry = serde_json::from_str(line)?;
+            let (Some(korean), Some(english)) = (entry.name, entry.english) else {
+                continue;
+            };
+            let (map, key, value) = match entry.namespace.as_str() {
+                "ITEM" => (&mut out.bases, korean, english),
+                "UNIQUE" => (&mut out.uniques, korean, english),
+                "GEM" => (&mut out.gems, english, korean),
+                _ => continue,
+            };
+            map.entry(key).or_insert(value);
+        }
+        Ok(out)
+    }
+
+    /// The Korean name of a gem, or the English one when it is not known.
+    pub fn gem<'a>(&'a self, english: &'a str) -> &'a str {
+        self.gems.get(english).map_or(english, String::as_str)
+    }
+
+    pub(crate) fn item_text(&self, item: &Item) -> Result<ItemText, EngineError> {
+        let korean = item.locale == Locale::Ko;
+        let base = if korean {
+            self.base(&item.base)
+                .ok_or_else(|| EngineError::UnknownBase(item.base.clone()))?
+        } else {
+            &item.base
+        };
+        let name = match (&item.name, item.rarity) {
+            (Some(name), Rarity::Unique) if korean => {
+                self.uniques.get(name).map_or("Unique", String::as_str)
+            }
+            (Some(name), Rarity::Unique) => name,
+            _ => "Item",
+        };
+
+        let (mut above, mut below) = (Vec::new(), Vec::new());
+        let (mut lines, mut unknown) = (Vec::new(), Vec::new());
+        for modifier in &item.mods {
+            for line in &modifier.lines {
+                let english = if korean {
+                    self.line(line)
+                } else {
+                    Some(line.text.clone())
+                };
+                let Some(english) = english else {
+                    unknown.push(line.text.clone());
+                    continue;
+                };
+                lines.push((english.clone(), line.text.clone()));
+                match modifier.origin {
+                    ModOrigin::Enchant => above.push(format!("{{enchant}}{english}")),
+                    ModOrigin::Rune => above.push(format!("{{rune}}{english}")),
+                    ModOrigin::Implicit => above.push(english),
+                    _ => below.push(english),
+                }
+            }
+        }
+
+        let mut text = vec![format!("Rarity: {}", rarity_name(item.rarity))];
+        if matches!(item.rarity, Rarity::Rare | Rarity::Unique) {
+            text.push(name.to_owned());
+        }
+        text.push(base.to_owned());
+        if let Some(quality) = item.properties.quality {
+            text.push(format!("Quality: {quality}"));
+        }
+        text.push(format!("Implicits: {}", above.len()));
+        text.extend(above);
+        text.extend(below);
+        Ok(ItemText {
+            text: text.join("\n"),
+            lines,
+            unknown,
+        })
+    }
+
+    /// A magic item's name wraps its base, so the longest base at the end of
+    /// the name is taken when the whole name is not one.
+    fn base(&self, name: &str) -> Option<&str> {
+        if let Some(base) = self.bases.get(name) {
+            return Some(base);
+        }
+        name.match_indices(' ')
+            .find_map(|(i, _)| self.bases.get(&name[i + 1..]))
+            .map(String::as_str)
+    }
+
+    fn line(&self, line: &ModLine) -> Option<String> {
+        translate(&self.stats, &line.text)
+    }
+}
+
+/// Some wordings contain fixed numbers, so every choice of which numbers are
+/// rolls is tried, the one with the most rolls first.
+fn translate(stats: &HashMap<String, Wording>, text: &str) -> Option<String> {
+    let numbers: Vec<_> = NUMBER.find_iter(text).collect();
+    if numbers.len() > 6 {
+        return None;
+    }
+    let mut choices: Vec<u32> = (0..1 << numbers.len()).collect();
+    choices.sort_by_key(|c: &u32| std::cmp::Reverse(c.count_ones()));
+    choices.into_iter().find_map(|choice| {
+        let (mut template, mut rolls, mut at) = (String::new(), Vec::new(), 0);
+        for (i, n) in numbers.iter().enumerate() {
+            template.push_str(&text[at..n.start()]);
+            if choice & (1 << i) != 0 {
+                template.push('#');
+                rolls.push(n.as_str().to_owned());
+            } else {
+                template.push_str(n.as_str());
+            }
+            at = n.end();
+        }
+        template.push_str(&text[at..]);
+        stats.get(&template).map(|w| fill(w, rolls))
+    })
+}
+
+fn fill(wording: &Wording, mut rolls: Vec<String>) -> String {
+    let mut english = wording.english.clone();
+    if rolls.is_empty() {
+        rolls.extend(wording.value.map(|v| v.to_string()));
+    }
+    if wording.negate {
+        let opposite = [("increased", "reduced"), ("more", "less")]
+            .into_iter()
+            .find(|(up, _)| english.contains(up));
+        if let Some((up, down)) = opposite {
+            english = english.replacen(up, down, 1);
+        } else {
+            for r in &mut rolls {
+                *r = match r.strip_prefix('-') {
+                    Some(positive) => positive.to_owned(),
+                    None => format!("-{}", r.trim_start_matches('+')),
+                };
+            }
+        }
+    }
+    for r in rolls {
+        english = english.replacen('#', &r, 1);
+    }
+    english
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const STATS: &str = r##"{"ref": "#% increased Attack Speed", "matchers": [{"string": "공격 속도 #% 증가"}, {"string": "공격 속도 #% 감소", "negate": true}]}
+{"ref": "# Life gained when you Block", "matchers": [{"string": "막아낼 시 생명력 # 획득"}, {"string": "막아낼 시 생명력 # 상실", "negate": true}]}
+{"ref": "Regenerate # Life every 4 seconds", "matchers": [{"string": "4초마다 생명력 # 재생"}]}
+{"ref": "# additional Arrows", "matchers": [{"string": "화살 하나 추가", "value": 1}]}
+{"resolve": {}, "stats": [{"ref": "#% increased Rarity", "matchers": [{"string": "희귀도 #% 증가"}]}, {"ref": "#% increased Rarity in Map", "matchers": [{"string": "희귀도 #% 증가"}]}]}"##;
+    const NAMES: &str = r#"{"name": "루비 반지", "refName": "Ruby Ring", "namespace": "ITEM"}
+{"name": "반지", "refName": "Ring", "namespace": "ITEM"}
+{"namespace": "ITEM"}
+{"name": "산산조각", "refName": "Sunder", "namespace": "GEM"}"#;
+
+    fn words() -> Words {
+        Words::read(STATS, NAMES).unwrap()
+    }
+
+    #[test]
+    fn lines_keep_their_numbers_and_direction() {
+        let w = words();
+        for (korean, english) in [
+            ("공격 속도 12% 증가", Some("12% increased Attack Speed")),
+            ("공격 속도 12% 감소", Some("12% reduced Attack Speed")),
+            (
+                "막아낼 시 생명력 5 상실",
+                Some("-5 Life gained when you Block"),
+            ),
+            (
+                "4초마다 생명력 6.5 재생",
+                Some("Regenerate 6.5 Life every 4 seconds"),
+            ),
+            ("화살 하나 추가", Some("1 additional Arrows")),
+            ("희귀도 9% 증가", Some("9% increased Rarity")),
+            ("모르는 옵션 3", None),
+        ] {
+            assert_eq!(translate(&w.stats, korean).as_deref(), english, "{korean}");
+        }
+    }
+
+    #[test]
+    fn a_magic_name_ends_with_its_base() {
+        let w = words();
+        assert_eq!(w.base("루비 반지"), Some("Ruby Ring"));
+        assert_eq!(w.base("건강한 루비 반지"), Some("Ruby Ring"));
+        assert_eq!(w.base("건강한 투구"), None);
+        assert_eq!(w.gem("Sunder"), "산산조각");
+        assert_eq!(w.gem("Other"), "Other");
+    }
+}
