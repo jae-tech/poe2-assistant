@@ -1,0 +1,54 @@
+<script lang="ts">
+  import { onMount } from 'svelte';
+  import { getCurrentWindow } from '@tauri-apps/api/window';
+  import { api, live } from '#lib/api.ts';
+  import type { CharacterView } from '#lib/bindings/CharacterView.ts';
+  import Icon from './Icon.svelte';
+
+  let view = $state<CharacterView | null>(null);
+  onMount(() => live(async () => (view = await api.characterView())));
+
+  const win = getCurrentWindow();
+</script>
+
+<header class="flex h-12 shrink-0 items-center border-b border-line bg-well pl-4" data-tauri-drag-region>
+  <span class="title pointer-events-none text-[15px] text-accent">POE2 Companion</span>
+  <div class="ml-6 flex min-w-0 items-center gap-2 text-[13px]">
+    {#if view?.active}
+      {#if view.profiles.length > 1}
+        <select
+          class="field w-auto py-1"
+          aria-label="활성 캐릭터"
+          value={view.active.id}
+          onchange={(e) => api.setActiveProfile(Number(e.currentTarget.value))}
+        >
+          {#each view.profiles as p (p.id)}<option value={p.id}>{p.name}</option>{/each}
+        </select>
+      {:else}
+        <span class="truncate">{view.active.name}</span>
+      {/if}
+      <span class="truncate text-muted">
+        {[view.active.stats.level && `${view.active.stats.level}레벨`, view.active.ascendancy || view.active.className]
+          .filter(Boolean)
+          .join(' ')}
+      </span>
+    {:else if view}
+      <a class="text-muted underline underline-offset-4 hover:text-text" href="/character">캐릭터 등록</a>
+    {/if}
+  </div>
+  <div class="ml-auto flex h-full">
+    <button class="h-full w-11 text-muted hover:bg-active hover:text-text" aria-label="최소화" onclick={() => win.minimize()}>
+      <Icon name="minimize" size={16} />
+    </button>
+    <button class="h-full w-11 text-muted hover:bg-active hover:text-text" aria-label="최대화" onclick={() => win.toggleMaximize()}>
+      <Icon name="maximize" size={16} />
+    </button>
+    <button class="h-full w-11 text-muted hover:bg-negative hover:text-base" aria-label="닫기" onclick={() => win.close()}>
+      <Icon name="close" size={16} />
+    </button>
+  </div>
+</header>
+
+<style>
+  header :global(svg) { margin: auto; }
+</style>

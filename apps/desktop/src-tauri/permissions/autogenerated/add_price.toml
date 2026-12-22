@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-add-price"
+description = "Enables the add_price command without any pre-configured scope."
+commands.allow = ["add_price"]
+
+[[permission]]
+identifier = "deny-add-price"
+description = "Denies the add_price command without any pre-configured scope."
+commands.deny = ["add_price"]

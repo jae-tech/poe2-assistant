@@ -1,0 +1,29 @@
+Item Class: Two Hand Maces
+Rarity: Rare
+Test Crusher
+Forge Maul
+--------
+Quality: +20% (augmented)
+Physical Damage: 414-1,043 (augmented)
+Fire Damage: 10-20 (fire)
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.10 (augmented)
+--------
+Requires: Level 45, 104 (unmet) Str
+--------
+Sockets: S S
+--------
+Item Level: 50
+--------
+36% increased Physical Damage (rune)
+--------
+{ Fractured Prefix Modifier "Cruel" (Tier: 3) — Damage, Physical, Attack }
+151(135-154)% increased Physical Damage
+{ Suffix Modifier "of the Apt" (Tier: 4) }
+20% reduced Attribute Requirements
+--------
+Corrupted
+--------
+Fractured Item
+--------
+Note: ~b/o 5 exalted

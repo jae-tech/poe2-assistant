@@ -1,0 +1,185 @@
+use analysis::*;
+use domain::*;
+
+macro_rules! ko {
+    ($name:literal) => {
+        include_str!(concat!("../../item-parser/tests/fixtures/ko/", $name))
+    };
+}
+
+fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis {
+    analyze(raw, &Context { profile, equipment }, |_| Vec::new()).unwrap()
+}
+
+fn ring(mods: &str) -> String {
+    format!(
+        "Item Class: Rings\nRarity: Rare\nCoil\nSapphire Ring\n--------\nItem Level: 80\n--------\n{mods}\n"
+    )
+}
+
+fn wearing(raw: &str) -> Equipment {
+    let item = item_parser::parse(raw).unwrap();
+    [
+        (EquipSlot::RingLeft, item.clone()),
+        (EquipSlot::RingRight, item),
+    ]
+    .into()
+}
+
+fn me() -> Profile {
+    Profile {
+        name: "나".into(),
+        build_type: Some("physical_attack".into()),
+        ..Default::default()
+    }
+}
+
+const WEAK: &str = r#"{ Prefix Modifier "a" (Tier: 9) }
++12(10-19) to maximum Life"#;
+const STRONG: &str = r#"{ Prefix Modifier "a" (Tier: 1) }
++118(100-119) to maximum Life
+{ Prefix Modifier "b" (Tier: 1) }
+Adds 9(6-9) to 15(11-16) Physical Damage to Attacks
+{ Suffix Modifier "c" (Tier: 1) }
++44(41-45)% to Fire Resistance
+{ Suffix Modifier "d" (Tier: 1) }
++44(41-45)% to Cold Resistance
+{ Suffix Modifier "e" (Tier: 1) }
++44(41-45)% to Lightning Resistance"#;
+
+#[test]
+fn a_better_wearable_item_is_worn() {
+    let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
+    assert_eq!(a.advice.action, Action::Wear);
+    assert!(a.advice.reasons.len() <= 3 && !a.advice.reasons.is_empty());
+}
+
+#[test]
+fn a_better_item_that_cannot_be_worn_yet_is_kept() {
+    let text = ring(STRONG).replace(
+        "Item Level",
+        "Requires: Level 60 (unmet)\n--------\nItem Level",
+    );
+    let a = run(&text, Some(&me()), &wearing(&ring(WEAK)));
+    assert_eq!(a.advice.action, Action::Keep);
+    assert!(a.advice.reasons[0].starts_with("레벨 60"));
+}
+
+#[test]
+fn a_good_item_worse_than_the_worn_one_is_for_sale_without_a_price() {
+    let better = STRONG.replace("+118(100-119)", "+178(100-179)");
+    let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(&better)));
+    assert_eq!(a.advice.action, Action::SellReview);
+    assert!(a.advice.reasons.last().unwrap().starts_with("시세 미확인"));
+}
+
+#[test]
+fn a_weak_item_is_only_discarded_after_a_comparison() {
+    let none = run(&ring(WEAK), None, &Equipment::new());
+    assert_eq!(none.advice.action, Action::Undecided);
+    let bad = r#"{ Prefix Modifier "a" (Tier: 9) }
++12(10-19) to maximum Mana
+{ Suffix Modifier "b" (Tier: 9) }
+Gain 2(2-3) Mana per Enemy Killed"#;
+    let compared = run(
+        &ring(bad).replace("80", "10"),
+        Some(&me()),
+        &wearing(&ring(STRONG)),
+    );
+    assert_eq!(compared.advice.action, Action::Discard);
+}
+
+#[test]
+fn a_unique_item_stays_undecided_with_the_price_unknown() {
+    let a = run(
+        ko!("ring_unique_polcirkeln.txt"),
+        Some(&me()),
+        &Equipment::new(),
+    );
+    assert_eq!(a.advice.action, Action::Undecided);
+    assert_eq!(a.market, market::MarketPriceResult::Unknown);
+    assert!(
+        a.advice
+            .reasons
+            .iter()
+            .any(|r| r.starts_with("시세 미확인"))
+    );
+}
+
+#[test]
+fn every_real_item_gets_an_answer_with_a_reason() {
+    for raw in [
+        ko!("amulet_rare_jade.txt"),
+        ko!("body_rare_energy_shield.txt"),
+        ko!("body_rare_evasion.txt"),
+        ko!("crossbow_rare_alloy.txt"),
+        ko!("crossbow_rare_fractured.txt"),
+        ko!("gloves_rare_hybrid.txt"),
+        ko!("quiver_rare.txt"),
+        ko!("ring_rare_amethyst.txt"),
+        ko!("ring_rare_ruby.txt"),
+        ko!("ring_unique_blistering_bond.txt"),
+        ko!("staff_rare.txt"),
+    ] {
+        let a = run(raw, Some(&me()), &Equipment::new());
+        println!(
+            "{} | {} | {:?} | {:?}",
+            a.item.title(),
+            a.advice.label,
+            a.advice.reasons,
+            a.value
+        );
+        assert!(!a.advice.reasons.is_empty(), "{}", a.item.title());
+    }
+}
+
+#[test]
+fn a_better_crossbow_wins_on_weapon_dps() {
+    let old = item_parser::parse(ko!("crossbow_rare_fractured.txt")).unwrap();
+    let a = run(
+        ko!("crossbow_rare_alloy.txt"),
+        Some(&me()),
+        &[(EquipSlot::MainHand, old)].into(),
+    );
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.reasons[0], "무기 DPS 54 → 93");
+}
+
+#[test]
+fn a_matching_set_of_low_tiers_is_not_called_sellable() {
+    let a = run(
+        ko!("crossbow_rare_fractured.txt"),
+        Some(&me()),
+        &Equipment::new(),
+    );
+    assert_eq!(a.advice.action, Action::Undecided);
+}
+
+#[test]
+fn a_recommended_swap_names_what_gets_worse() {
+    let old = r#"{ Suffix Modifier "z" (Tier: 9) }
++13(12-15)% to Chaos Resistance"#;
+    let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(old)));
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.losses, ["카오스 저항 −13%"]);
+    let none = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
+    assert!(none.advice.losses.is_empty());
+}
+
+#[test]
+fn a_lower_weapon_dps_is_a_loss() {
+    let bow = |low: u32, mods: &str| {
+        format!(
+            "Item Class: Bows\nRarity: Rare\nArc\nWarmonger Bow\n--------\nPhysical Damage: {low}-{low}\nAttacks per Second: 1.00\n--------\nItem Level: 80\n--------\n{mods}\n"
+        )
+    };
+    let e: Equipment = [(
+        EquipSlot::MainHand,
+        item_parser::parse(&bow(100, WEAK)).unwrap(),
+    )]
+    .into();
+    let a = run(&bow(95, STRONG), Some(&me()), &e);
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.losses[0], "무기 DPS 100 → 95");
+    assert!(a.advice.reasons.iter().all(|r| !r.contains("DPS")));
+}

@@ -1,0 +1,55 @@
+<script lang="ts">
+  import { api } from '#lib/api.ts';
+  import type { EquipSlot } from '#lib/bindings/EquipSlot.ts';
+  import type { Item } from '#lib/bindings/Item.ts';
+  import { equipChoices } from '#lib/labels.ts';
+
+  let { item, saved = false }: { item: Item; saved?: boolean } = $props();
+
+  type Note = { raw: string; text: string; bad?: boolean; undo?: { slot: EquipSlot; raw: string } };
+  let note = $state<Note | null>(null);
+  // A note belongs to the item it was about.
+  const shown = $derived(note?.raw === item.raw ? note : null);
+
+  async function run(work: () => Promise<Omit<Note, 'raw'>>) {
+    const raw = item.raw;
+    try {
+      note = { raw, ...(await work()) };
+    } catch (e) {
+      note = { raw, text: String(e), bad: true };
+    }
+  }
+  const equip = (slot: EquipSlot) =>
+    run(async () => {
+      const before = await api.equip(slot, item.raw);
+      // Pressing the button again must not lose the way back.
+      if (before === item.raw && shown?.undo?.slot === slot) return shown;
+      return before && before !== item.raw
+        ? { text: '등록한 장비를 바꿨습니다.', undo: { slot, raw: before } }
+        : { text: '앱에 등록했습니다. 게임 장비는 바뀌지 않습니다.' };
+    });
+  const undo = (u: { slot: EquipSlot; raw: string }) =>
+    run(async () => {
+      await api.equip(u.slot, u.raw);
+      return { text: '이전 장비로 되돌렸습니다.' };
+    });
+  const save = () =>
+    run(async () => {
+      await api.saveItem(item.raw);
+      return { text: '저장했습니다.' };
+    });
+</script>
+
+<div class="flex flex-wrap items-center gap-2">
+  {#if item.identified}
+    {#each equipChoices(item.class) as [slot, label] (slot)}
+      <button class="btn" onclick={() => equip(slot)}>{label}</button>
+    {/each}
+  {/if}
+  {#if !saved}<button class="btn" onclick={save}>아이템 저장</button>{/if}
+  {#if shown}<span class="text-[13px] {shown.bad ? 'text-negative' : 'text-muted'}" role="status">{shown.text}</span>{/if}
+  {#if shown?.undo}
+    {const last = $derived(shown.undo)}
+    <button class="btn" onclick={() => undo(last)}>되돌리기</button>
+  {/if}
+</div>

@@ -1,0 +1,32 @@
+{
+  "identifier": "main",
+  "description": "The main window. No clipboard, file, shell or network permission: the UI only calls the app's own commands.",
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-toggle-maximize",
+    "core:window:allow-minimize",
+    "core:window:allow-close",
+    "allow-analyze-text",
+    "allow-recent-items",
+    "allow-saved-items",
+    "allow-save-item",
+    "allow-delete-saved-item",
+    "allow-character-view",
+    "allow-build-types",
+    "allow-save-profile",
+    "allow-set-active-profile",
+    "allow-delete-profile",
+    "allow-equip",
+    "allow-unequip",
+    "allow-prices",
+    "allow-add-price",
+    "allow-delete-price",
+    "allow-settings-view",
+    "allow-save-settings",
+    "allow-delete-records"
+  ]
+}

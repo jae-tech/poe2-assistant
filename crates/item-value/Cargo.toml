@@ -1,0 +1,17 @@
+[package]
+name = "item-value"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+data-catalog.workspace = true
+domain.workspace = true
+serde.workspace = true
+ts-rs.workspace = true
+
+[dev-dependencies]
+item-parser.workspace = true

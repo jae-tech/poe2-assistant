@@ -1,0 +1,385 @@
+//! The only way the UI reaches the rest of the app. Input is checked here.
+
+use crate::session::{ListedItem, OverlayState, Session};
+use crate::settings::{Settings, SettingsView};
+use crate::{HotkeyStatus, overlay, register_hotkeys};
+use analysis::Analysis;
+use data_catalog::Catalog;
+use domain::{EquipSlot, Item, Profile};
+use market::{PriceKind, PriceObservation};
+use serde::{Deserialize, Serialize};
+use tauri::{AppHandle, Emitter, State};
+use ts_rs::TS;
+
+type Reply<T> = Result<T, String>;
+
+fn text(e: impl std::fmt::Display) -> String {
+    e.to_string()
+}
+
+/// Tells every window to ask again for what it shows.
+fn changed(app: &AppHandle) {
+    let _ = app.emit("data-changed", ());
+}
+
+const MAX_TEXT: usize = 60;
+
+fn short(value: &str, what: &str) -> Reply<String> {
+    let value = value.trim();
+    if value.chars().count() > MAX_TEXT {
+        return Err(format!("{what}은(는) {MAX_TEXT}자까지 쓸 수 있습니다."));
+    }
+    Ok(value.to_owned())
+}
+
+#[tauri::command]
+pub async fn analyze_text(
+    app: AppHandle,
+    session: State<'_, Session>,
+    raw: String,
+) -> Reply<Analysis> {
+    let analysis = session.analyze_and_remember(&raw).await?;
+    changed(&app);
+    Ok(analysis)
+}
+
+#[tauri::command]
+pub async fn overlay_state(session: State<'_, Session>) -> Reply<OverlayState> {
+    Ok(session.overlay_state().await)
+}
+
+#[tauri::command]
+pub async fn hide_overlay(app: AppHandle) -> Reply<()> {
+    overlay::hide(&app).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn recent_items(session: State<'_, Session>) -> Reply<Vec<ListedItem>> {
+    Ok(session.recent().await)
+}
+
+#[tauri::command]
+pub async fn saved_items(session: State<'_, Session>) -> Reply<Vec<ListedItem>> {
+    session.saved().await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn save_item(app: AppHandle, session: State<'_, Session>, raw: String) -> Reply<()> {
+    let item = item_parser::parse(&raw).map_err(text)?;
+    let key = market::item_key(&item);
+    session.store.save_item(&key, &raw).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_saved_item(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
+    session.store.delete_item(id).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SlotView {
+    slot: EquipSlot,
+    label: String,
+    item: Option<Item>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CharacterView {
+    profiles: Vec<Profile>,
+    active: Option<Profile>,
+    slots: Vec<SlotView>,
+}
+
+#[tauri::command]
+pub async fn character_view(session: State<'_, Session>) -> Reply<CharacterView> {
+    let (active, mut equipment) = session.character().await.map_err(text)?;
+    Ok(CharacterView {
+        profiles: session.store.profiles().await.map_err(text)?,
+        active,
+        slots: EquipSlot::ALL
+            .into_iter()
+            .map(|slot| SlotView {
+                slot,
+                label: slot.label_ko().to_owned(),
+                item: equipment.remove(&slot),
+            })
+            .collect(),
+    })
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BuildTypeInfo {
+    id: String,
+    label: String,
+}
+
+#[tauri::command]
+pub fn build_types() -> Vec<BuildTypeInfo> {
+    let types = &Catalog::embedded().rules.build_types;
+    types
+        .iter()
+        .map(|b| BuildTypeInfo {
+            id: b.id.clone(),
+            label: b.label.clone(),
+        })
+        .collect()
+}
+
+fn checked_profile(mut p: Profile) -> Reply<Profile> {
+    p.name = short(&p.name, "이름")?;
+    if p.name.is_empty() {
+        return Err("캐릭터 이름을 입력해 주세요.".into());
+    }
+    p.class_name = short(&p.class_name, "직업")?;
+    p.ascendancy = short(&p.ascendancy, "전직")?;
+    p.league = short(&p.league, "리그")?;
+    p.patch = short(&p.patch, "패치")?;
+    p.main_skill = short(&p.main_skill, "주력 스킬")?;
+    p.build_type = p
+        .build_type
+        .filter(|id| Catalog::embedded().rules.build_type(id).is_some());
+    if p.stats.level.is_some_and(|l| !(1..=100).contains(&l)) {
+        return Err("레벨은 1에서 100 사이로 입력해 주세요.".into());
+    }
+    if let (Some(total), Some(reserved)) = (p.stats.spirit, p.stats.spirit_reserved)
+        && reserved > total
+    {
+        return Err("정신력 점유량이 전체 정신력보다 많습니다.".into());
+    }
+    Ok(p)
+}
+
+/// A new profile becomes the active one.
+#[tauri::command]
+pub async fn save_profile(
+    app: AppHandle,
+    session: State<'_, Session>,
+    profile: Profile,
+) -> Reply<Profile> {
+    let is_new = profile.id == 0;
+    let saved = session
+        .store
+        .save_profile(checked_profile(profile)?)
+        .await
+        .map_err(text)?;
+    if is_new {
+        session
+            .store
+            .set_active_profile(saved.id)
+            .await
+            .map_err(text)?;
+    }
+    changed(&app);
+    Ok(saved)
+}
+
+#[tauri::command]
+pub async fn set_active_profile(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
+    session.store.set_active_profile(id).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_profile(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
+    session.store.delete_profile(id).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+/// Registers the item in the app and returns the text it replaced. Nothing
+/// happens in the game.
+#[tauri::command]
+pub async fn equip(
+    app: AppHandle,
+    session: State<'_, Session>,
+    slot: EquipSlot,
+    raw: String,
+) -> Reply<Option<String>> {
+    let item = item_parser::parse(&raw).map_err(text)?;
+    if !item.class.slots().contains(&slot) {
+        return Err(format!(
+            "{}은(는) {} 자리에 등록할 수 없습니다.",
+            item.class_text,
+            slot.label_ko()
+        ));
+    }
+    let profile = session.store.active_profile().await.map_err(text)?;
+    let profile = profile.ok_or("먼저 캐릭터를 등록해 주세요.")?;
+    let previous = session
+        .store
+        .set_equipment(profile.id, slot, Some(&raw))
+        .await
+        .map_err(text)?;
+    changed(&app);
+    Ok(previous)
+}
+
+/// Empties a slot and returns the text that was there.
+#[tauri::command]
+pub async fn unequip(
+    app: AppHandle,
+    session: State<'_, Session>,
+    slot: EquipSlot,
+) -> Reply<Option<String>> {
+    let Some(profile) = session.store.active_profile().await.map_err(text)? else {
+        return Ok(None);
+    };
+    let previous = session
+        .store
+        .set_equipment(profile.id, slot, None)
+        .await
+        .map_err(text)?;
+    changed(&app);
+    Ok(previous)
+}
+
+#[tauri::command]
+pub async fn prices(session: State<'_, Session>, item_key: String) -> Reply<Vec<PriceObservation>> {
+    session.store.prices(&item_key).await.map_err(text)
+}
+
+#[derive(Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct NewPrice {
+    item_key: String,
+    kind: PriceKind,
+    amount: f64,
+    currency: String,
+    league: String,
+}
+
+fn checked_price(p: NewPrice) -> Reply<PriceObservation> {
+    if !p.amount.is_finite() || p.amount <= 0.0 {
+        return Err("가격은 0보다 큰 숫자로 입력해 주세요.".into());
+    }
+    let currency = short(&p.currency, "화폐")?;
+    let league = short(&p.league, "리그")?;
+    if currency.is_empty() || league.is_empty() {
+        return Err("화폐와 리그를 모두 입력해 주세요.".into());
+    }
+    Ok(PriceObservation {
+        id: 0,
+        item_key: p.item_key,
+        kind: p.kind,
+        amount: p.amount,
+        currency,
+        league,
+        observed_at: 0,
+    })
+}
+
+#[tauri::command]
+pub async fn add_price(app: AppHandle, session: State<'_, Session>, price: NewPrice) -> Reply<()> {
+    let price = checked_price(price)?;
+    session.store.add_price(&price).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_price(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
+    session.store.delete_price(id).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+pub async fn load_settings(session: &Session) -> Settings {
+    let stored: Option<Settings> = session
+        .store
+        .setting(crate::settings::KEY)
+        .await
+        .ok()
+        .flatten();
+    stored.and_then(|s| s.checked().ok()).unwrap_or_default()
+}
+
+#[tauri::command]
+pub async fn settings_view(
+    session: State<'_, Session>,
+    hotkeys: State<'_, HotkeyStatus>,
+) -> Reply<SettingsView> {
+    let catalog = Catalog::embedded();
+    Ok(SettingsView {
+        settings: load_settings(&session).await,
+        taken_hotkeys: hotkeys.taken.lock().unwrap().clone(),
+        app_version: env!("CARGO_PKG_VERSION").to_owned(),
+        catalog_version: catalog.version.clone(),
+        rules_version: catalog.rules.version.clone(),
+    })
+}
+
+#[tauri::command]
+pub async fn save_settings(
+    app: AppHandle,
+    session: State<'_, Session>,
+    settings: Settings,
+) -> Reply<()> {
+    let settings = settings.checked()?;
+    session
+        .store
+        .set_setting(crate::settings::KEY, &settings)
+        .await
+        .map_err(text)?;
+    register_hotkeys(&app, &settings.hotkeys)?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn delete_records(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
+    session.store.delete_records().await.map_err(text)?;
+    session.forget();
+    changed(&app);
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn price(amount: f64, currency: &str) -> NewPrice {
+        NewPrice {
+            item_key: "k".into(),
+            kind: PriceKind::Asking,
+            amount,
+            currency: currency.into(),
+            league: "리그".into(),
+        }
+    }
+
+    #[test]
+    fn a_price_needs_a_positive_amount_and_a_currency() {
+        assert!(checked_price(price(1.5, "디바인")).is_ok());
+        assert!(checked_price(price(0.0, "디바인")).is_err());
+        assert!(checked_price(price(f64::NAN, "디바인")).is_err());
+        assert!(checked_price(price(1.0, "  ")).is_err());
+    }
+
+    #[test]
+    fn a_profile_needs_a_name_and_possible_numbers() {
+        let named = Profile {
+            name: " 나 ".into(),
+            ..Default::default()
+        };
+        assert_eq!(checked_profile(named.clone()).unwrap().name, "나");
+        assert!(checked_profile(Profile::default()).is_err());
+        let mut level = named.clone();
+        level.stats.level = Some(101);
+        assert!(checked_profile(level).is_err());
+        let mut spirit = named;
+        spirit.stats.spirit = Some(50);
+        spirit.stats.spirit_reserved = Some(60);
+        assert!(checked_profile(spirit).is_err());
+    }
+}

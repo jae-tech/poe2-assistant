@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-build-types"
+description = "Enables the build_types command without any pre-configured scope."
+commands.allow = ["build_types"]
+
+[[permission]]
+identifier = "deny-build-types"
+description = "Denies the build_types command without any pre-configured scope."
+commands.deny = ["build_types"]

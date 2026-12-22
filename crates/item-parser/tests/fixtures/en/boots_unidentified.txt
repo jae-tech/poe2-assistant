@@ -1,0 +1,12 @@
+Item Class: Boots
+Rarity: Rare
+Superior Test Sandals
+--------
+Quality: +8% (augmented)
+Energy Shield: 58 (augmented)
+--------
+Requires: 78 (unmet) Intelligence
+--------
+Item Level: 68
+--------
+Unidentified
