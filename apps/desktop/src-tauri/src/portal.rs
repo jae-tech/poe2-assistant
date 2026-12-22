@@ -2,16 +2,21 @@
 //! file, so those pages can call nothing in the app. Their browser data lives
 //! in its own folder; the app never reads cookies, forms or tokens.
 
+use crate::fit;
 use crate::game::Game;
 use crate::start::{self, HOME};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
-    AppHandle, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent,
+    AppHandle, LogicalSize, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
+    WindowEvent,
 };
 
 pub const LABEL: &str = "portal";
 const FOLDER: &str = "portal";
+/// Less on a small screen.
+const WIDTH: f64 = 1360.0;
+const HEIGHT: f64 = 940.0;
 
 fn url(text: &str) -> Url {
     text.parse().expect("a fixed address")
@@ -31,8 +36,11 @@ fn builder<'a>(
     Ok(
         WebviewWindowBuilder::new(app, label, WebviewUrl::External(address))
             .title("게임 시작")
-            .inner_size(1200.0, 860.0)
+            // Kakao's security center is 1220 wide whatever the window is.
+            .inner_size(WIDTH, HEIGHT)
+            .prevent_overflow_with_margin(LogicalSize::new(16.0, 16.0))
             .center()
+            .zoom_hotkeys_enabled(true)
             .visible(false)
             .data_directory(folder)
             .on_navigation(move |to| {
@@ -58,11 +66,12 @@ fn builder<'a>(
                 let window = builder(&on_popup, &label, url("about:blank")).and_then(|b| {
                     // The size a page asks for can cut off its buttons.
                     b.window_features(features)
-                        .inner_size(1000.0, 800.0)
+                        .inner_size(WIDTH, HEIGHT)
                         .build()
                 });
                 match window {
                     Ok(window) => {
+                        fit::watch(window.clone());
                         // A popup of a page the player is using is for them.
                         if on_popup
                             .get_webview_window(LABEL)
@@ -101,6 +110,7 @@ fn main_window(app: &AppHandle, address: Url) -> tauri::Result<WebviewWindow> {
         return Ok(window);
     }
     let window = builder(app, LABEL, address)?.build()?;
+    fit::watch(window.clone());
     let hidden = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {

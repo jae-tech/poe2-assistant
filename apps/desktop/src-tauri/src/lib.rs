@@ -7,6 +7,7 @@
 mod build;
 mod classes;
 mod commands;
+mod fit;
 mod game;
 mod hotkey;
 mod overlay;
