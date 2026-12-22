@@ -51,4 +51,21 @@ pub struct Profile {
     pub targets: Targets,
 }
 
+impl Profile {
+    /// A character of which only the name is known. Elemental resistances
+    /// aim for the game's usual limit.
+    pub fn named(name: &str) -> Self {
+        Self {
+            name: name.to_owned(),
+            targets: Targets {
+                fire_resistance: Some(75),
+                cold_resistance: Some(75),
+                lightning_resistance: Some(75),
+                chaos_resistance: None,
+            },
+            ..Self::default()
+        }
+    }
+}
+
 pub type Equipment = BTreeMap<EquipSlot, Item>;

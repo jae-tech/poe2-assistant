@@ -1,8 +1,9 @@
 //! The only way the UI reaches the rest of the app. Input is checked here.
 
+use crate::game::{Game, GameView};
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
-use crate::{HotkeyStatus, overlay, register_hotkeys};
+use crate::{HotkeyStatus, overlay, portal, register_hotkeys};
 use analysis::Analysis;
 use build_file::{BuildFile, SlotGuide, WANTS, Want, want};
 use data_catalog::Catalog;
@@ -24,7 +25,7 @@ fn changed(app: &AppHandle) {
 }
 
 /// The same, and Path of Building gets ready for the changed character.
-fn character_changed(app: &AppHandle) {
+pub fn character_changed(app: &AppHandle) {
     changed(app);
     let app = app.clone();
     tauri::async_runtime::spawn(async move { app.state::<Session>().prepare().await });
@@ -103,12 +104,23 @@ pub struct CharacterView {
     profiles: Vec<Profile>,
     active: Option<Profile>,
     slots: Vec<SlotView>,
+    /// The character the game's log named last, if the app follows it.
+    in_game: Option<String>,
+    /// That character was deleted here and stays hidden.
+    in_game_hidden: bool,
 }
 
 #[tauri::command]
 pub async fn character_view(session: State<'_, Session>) -> Reply<CharacterView> {
     let (active, mut equipment) = session.character().await.map_err(text)?;
+    let followed = session.followed().await.map_err(text)?;
+    let follows = load_settings(&session).await.follow_log;
+    let in_game = followed.current.filter(|_| follows);
     Ok(CharacterView {
+        in_game_hidden: in_game
+            .as_ref()
+            .is_some_and(|name| followed.hidden.contains(name)),
+        in_game,
         profiles: session.store.profiles().await.map_err(text)?,
         active,
         slots: EquipSlot::ALL
@@ -179,6 +191,10 @@ pub async fn save_profile(
         .save_profile(checked_profile(profile)?)
         .await
         .map_err(text)?;
+    session
+        .hide_from_log(&saved.name, false)
+        .await
+        .map_err(text)?;
     if is_new {
         session
             .store
@@ -199,9 +215,69 @@ pub async fn set_active_profile(app: AppHandle, session: State<'_, Session>, id:
 
 #[tauri::command]
 pub async fn delete_profile(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
+    let all = session.store.profiles().await.map_err(text)?;
     session.store.delete_profile(id).await.map_err(text)?;
+    if let Some(gone) = all.iter().find(|p| p.id == id) {
+        session
+            .hide_from_log(&gone.name, true)
+            .await
+            .map_err(text)?;
+    }
     character_changed(&app);
     Ok(())
+}
+
+/// Shows a deleted character again that the game's log still names. It is
+/// registered the next time the log is looked at, seconds later.
+#[tauri::command]
+pub async fn show_in_game_character(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
+    if let Some(name) = session.followed().await.map_err(text)?.current {
+        session.hide_from_log(&name, false).await.map_err(text)?;
+    }
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub fn game_view(game: State<'_, Game>) -> GameView {
+    game.view()
+}
+
+// The commands that open a window are async: on Windows, making one from a
+// command on the main thread would lock up.
+
+/// Goes through Kakao's official pages up to the game's start.
+#[tauri::command]
+pub async fn start_game(
+    app: AppHandle,
+    session: State<'_, Session>,
+    game: State<'_, Game>,
+) -> Reply<()> {
+    game.begin(&app, load_settings(&session).await.confirm_pc)
+}
+
+#[tauri::command]
+pub async fn cancel_start(app: AppHandle, game: State<'_, Game>) -> Reply<()> {
+    game.cancel(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn show_start(app: AppHandle, game: State<'_, Game>) -> Reply<()> {
+    game.show(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn open_sign_in(app: AppHandle, game: State<'_, Game>) -> Reply<()> {
+    game.cancel(&app);
+    portal::sign_in(&app).map_err(text)
+}
+
+#[tauri::command]
+pub async fn forget_sign_in(app: AppHandle, game: State<'_, Game>) -> Reply<()> {
+    game.cancel(&app);
+    portal::sign_out(&app).map_err(text)
 }
 
 /// Registers the item in the app and returns the text it replaced. Nothing
@@ -465,7 +541,14 @@ pub async fn save_settings(
 
 #[tauri::command]
 pub async fn delete_records(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
+    let all = session.store.profiles().await.map_err(text)?;
     session.store.delete_records().await.map_err(text)?;
+    for gone in all {
+        session
+            .hide_from_log(&gone.name, true)
+            .await
+            .map_err(text)?;
+    }
     session.forget();
     changed(&app);
     Ok(())

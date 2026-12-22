@@ -1,13 +1,5 @@
-/** Classes and ascendancies of patch 1.0, in the words of the Korean client. */
-export const ascendancies: Record<string, string[]> = {
-  워리어: ['타이탄', '워브링어', '스미스 오브 키타바'],
-  레인저: ['데드아이', '패스파인더'],
-  헌트리스: ['아마존', '리추얼리스트', '스피릿 워커'],
-  소서리스: ['스톰위버', '크로노맨서', '디사이플 오브 바라시타'],
-  위치: ['인퍼널리스트', '블러드 메이지', '리치', '심연의 리치'],
-  머서너리: ['택티션', '위치헌터', '젬링 리저네어'],
-  몽크: ['마셜 아티스트', '인보커', '애컬라이트 오브 차율라'],
-  드루이드: ['오라클', '샤먼'],
-  듀얼리스트: ['나이트', '마스터 앳 암즈'],
-  쉐도우: ['어쌔신', '인필트레이터']
-};
+import classes from './classes.json';
+
+/** Classes and ascendancies of patch 1.0, in the words of the Korean client.
+ *  The app reads the same file to understand the game's log. */
+export const ascendancies: Record<string, string[]> = classes;

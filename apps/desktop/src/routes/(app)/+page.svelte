@@ -6,6 +6,7 @@
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
   import { nextSteps } from '#lib/profile.ts';
+  import GameStart from '#lib/features/GameStart.svelte';
   import ItemRows from '#lib/features/ItemRows.svelte';
 
   let character = $state<CharacterView | null>(null);
@@ -40,17 +41,8 @@
 
 <main class="min-w-0 flex-1 overflow-y-auto">
   <div class="mx-auto flex max-w-[1080px] flex-col gap-6 p-6">
-    {#if character && !me}
-      <section class="plate">
-        <h1 class="title text-[22px]">캐릭터를 먼저 등록해 주세요</h1>
-        <p class="mt-1">레벨과 저항, 착용 장비를 알아야 새 아이템이 나은지 비교할 수 있습니다.</p>
-        <a class="btn btn-main mt-3 inline-block" href="/character">캐릭터 등록</a>
-      </section>
-    {:else if me}
-      <section>
-        <h1 class="title text-[28px] leading-tight">{me.name}</h1>
-        <p class="text-muted">{about || '레벨과 직업을 아직 입력하지 않았습니다.'}</p>
-      </section>
+    {#if character}<GameStart {character} {about} />{/if}
+    {#if me}
       {#if steps.length}
         <section class="plate">
           <h2 class="title mb-1 text-[17px]">다음 행동</h2>

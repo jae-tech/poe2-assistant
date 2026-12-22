@@ -9,6 +9,12 @@ pub struct Settings {
     pub hotkeys: Hotkeys,
     /// Background opacity of the overlay in percent. Text stays opaque.
     pub overlay_opacity: u32,
+    /// Also confirm Kakao's notice about reading PC data when starting.
+    pub confirm_pc: bool,
+    /// Show the character that the game's log names.
+    pub follow_log: bool,
+    /// Where the game is installed. Empty means where Kakao says it is.
+    pub game_folder: String,
 }
 
 pub const KEY: &str = "settings";
@@ -20,6 +26,9 @@ impl Default for Settings {
         Self {
             hotkeys: Hotkeys::default(),
             overlay_opacity: 94,
+            confirm_pc: false,
+            follow_log: true,
+            game_folder: String::new(),
         }
     }
 }
@@ -28,6 +37,12 @@ impl Settings {
     pub fn checked(mut self) -> Result<Self, String> {
         self.hotkeys.parse()?;
         self.overlay_opacity = self.overlay_opacity.clamp(MIN_OPACITY, 100);
+        // Windows puts quotes around a path copied from the explorer.
+        self.game_folder = self.game_folder.trim().trim_matches('"').to_owned();
+        // A network path would be asked for every few seconds.
+        if self.game_folder.starts_with("\\\\") {
+            return Err("게임 폴더는 이 PC 안의 폴더여야 합니다.".into());
+        }
         Ok(self)
     }
 }
@@ -55,5 +70,23 @@ mod tests {
             ..Default::default()
         };
         assert_eq!(s.checked().unwrap().overlay_opacity, MIN_OPACITY);
+    }
+
+    #[test]
+    fn settings_from_an_older_version_never_confirm_the_pc_notice() {
+        let old: Settings = serde_json::from_str(r#"{"overlayOpacity":80}"#).unwrap();
+        assert!(!old.confirm_pc);
+        assert!(old.follow_log);
+    }
+
+    #[test]
+    fn a_pasted_game_folder_loses_its_quotes() {
+        let with = |folder: &str| Settings {
+            game_folder: folder.into(),
+            ..Default::default()
+        };
+        let s = with(" \"C:\\Games\\POE2\" ").checked().unwrap();
+        assert_eq!(s.game_folder, "C:\\Games\\POE2");
+        assert!(with("\\\\server\\share").checked().is_err());
     }
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-in-game-character"
+description = "Enables the show_in_game_character command without any pre-configured scope."
+commands.allow = ["show_in_game_character"]
+
+[[permission]]
+identifier = "deny-show-in-game-character"
+description = "Denies the show_in_game_character command without any pre-configured scope."
+commands.deny = ["show_in_game_character"]

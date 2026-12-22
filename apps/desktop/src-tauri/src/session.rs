@@ -4,8 +4,9 @@
 use crate::build::{Build, Judge};
 use analysis::{Analysis, Context, analyze};
 use domain::{Equipment, Profile};
+use game_log::Seen;
 use persistence::{Store, StoreError, now};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use ts_rs::TS;
@@ -42,6 +43,18 @@ pub struct ListedItem {
     #[ts(type = "number")]
     pub at: i64,
     pub analysis: Analysis,
+}
+
+const FOLLOWED: &str = "gameLog";
+
+/// What the game's log has already changed here.
+#[derive(Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Followed {
+    /// The character the log named last.
+    pub current: Option<String>,
+    /// Characters the player deleted. The log does not bring them back.
+    pub hidden: Vec<String>,
 }
 
 const MAX_RECENT: usize = 20;
@@ -89,6 +102,56 @@ impl Session {
             .filter_map(|(slot, raw)| Some((slot, item_parser::parse(&raw).ok()?)))
             .collect();
         Ok((Some(profile), items))
+    }
+
+    pub async fn followed(&self) -> Result<Followed, StoreError> {
+        Ok(self.store.setting(FOLLOWED).await?.unwrap_or_default())
+    }
+
+    /// Makes the app show the character the game's log names: registers it
+    /// when it is new, keeps its class and level, and makes it active when the
+    /// player moved to it. True if something changed.
+    pub async fn follow(&self, seen: &Seen) -> Result<bool, StoreError> {
+        let mut followed = self.followed().await?;
+        let moved = followed.current.as_ref() != Some(&seen.name);
+        if moved {
+            followed.current = Some(seen.name.clone());
+            self.store.set_setting(FOLLOWED, &followed).await?;
+        }
+        if followed.hidden.contains(&seen.name) {
+            return Ok(moved);
+        }
+        let known = self.store.profiles().await?;
+        let known = known.into_iter().find(|p| p.name == seen.name);
+        let is_new = known.is_none();
+        let mut profile = known.unwrap_or_else(|| Profile::named(&seen.name));
+        let before = profile.clone();
+        let (class, ascendancy) = crate::classes::split(&seen.class);
+        // The line can be older than the ascendancy the player chose.
+        if !ascendancy.is_empty() || profile.class_name != class {
+            profile.ascendancy = ascendancy.to_owned();
+        }
+        profile.class_name = class.to_owned();
+        profile.stats.level = Some(seen.level);
+        if is_new || profile != before {
+            profile = self.store.save_profile(profile).await?;
+        } else if !moved {
+            return Ok(false);
+        }
+        if is_new || moved {
+            self.store.set_active_profile(profile.id).await?;
+        }
+        Ok(true)
+    }
+
+    /// Keeps a deleted character from coming back out of the log, or lets it.
+    pub async fn hide_from_log(&self, name: &str, hide: bool) -> Result<(), StoreError> {
+        let mut followed = self.followed().await?;
+        followed.hidden.retain(|h| h != name);
+        if hide {
+            followed.hidden.push(name.to_owned());
+        }
+        self.store.set_setting(FOLLOWED, &followed).await
     }
 
     /// The active character's build file.
@@ -272,6 +335,76 @@ mod tests {
     fn session() -> Session {
         let judge = Judge::new("nowhere".into(), || ());
         Session::new(block_on(Store::in_memory()).unwrap(), judge)
+    }
+
+    fn seen(name: &str, class: &str, level: u32) -> Seen {
+        Seen {
+            name: name.into(),
+            class: class.into(),
+            level,
+        }
+    }
+
+    fn active(s: &Session) -> Option<Profile> {
+        block_on(s.store.active_profile()).unwrap()
+    }
+
+    #[test]
+    fn a_character_in_the_log_needs_no_registering() {
+        let s = session();
+        assert!(block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap());
+        let me = active(&s).unwrap();
+        assert_eq!((me.name.as_str(), me.stats.level), ("Mine", Some(41)));
+        assert_eq!(
+            (me.class_name.as_str(), me.ascendancy.as_str()),
+            ("머서너리", "위치헌터")
+        );
+        assert!(!block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap());
+    }
+
+    #[test]
+    fn a_level_up_keeps_what_the_player_typed() {
+        let s = session();
+        let mut typed = Profile::named("Mine");
+        typed.stats.fire_resistance = Some(60);
+        typed.class_name = "워리어".into();
+        typed.ascendancy = "타이탄".into();
+        block_on(s.store.save_profile(typed)).unwrap();
+        block_on(s.follow(&seen("Mine", "워리어", 12))).unwrap();
+        let me = active(&s).unwrap();
+        assert_eq!(me.stats.fire_resistance, Some(60));
+        assert_eq!(me.ascendancy, "타이탄");
+        assert_eq!(me.stats.level, Some(12));
+        assert_eq!(block_on(s.store.profiles()).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn the_players_choice_stands_until_the_game_moves_on() {
+        let s = session();
+        block_on(s.follow(&seen("First", "위치", 5))).unwrap();
+        block_on(s.follow(&seen("Second", "몽크", 9))).unwrap();
+        assert_eq!(active(&s).unwrap().name, "Second");
+        let first = block_on(s.store.profiles()).unwrap()[0].id;
+        block_on(s.store.set_active_profile(first)).unwrap();
+        block_on(s.follow(&seen("Second", "몽크", 10))).unwrap();
+        assert_eq!(active(&s).unwrap().name, "First");
+        block_on(s.follow(&seen("First", "위치", 5))).unwrap();
+        block_on(s.follow(&seen("Second", "몽크", 10))).unwrap();
+        assert_eq!(active(&s).unwrap().name, "Second");
+    }
+
+    #[test]
+    fn a_deleted_character_stays_away_until_asked_back() {
+        let s = session();
+        let mine = seen("Mine", "위치", 5);
+        block_on(s.follow(&mine)).unwrap();
+        block_on(s.store.delete_profile(active(&s).unwrap().id)).unwrap();
+        block_on(s.hide_from_log("Mine", true)).unwrap();
+        assert!(!block_on(s.follow(&mine)).unwrap());
+        assert_eq!(active(&s), None);
+        block_on(s.hide_from_log("Mine", false)).unwrap();
+        assert!(block_on(s.follow(&mine)).unwrap());
+        assert_eq!(active(&s).unwrap().name, "Mine");
     }
 
     #[test]

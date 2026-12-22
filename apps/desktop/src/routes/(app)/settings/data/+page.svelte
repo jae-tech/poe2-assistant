@@ -26,13 +26,18 @@
       <li>클립보드는 단축키를 누를 때 한 번만 읽습니다. 계속 지켜보지 않습니다.</li>
       <li>캐릭터, 장비, 저장한 아이템, 기록한 가격은 이 PC에만 저장합니다.</li>
       <li>분석한 아이템은 직접 저장하지 않으면 앱을 닫을 때 사라집니다.</li>
-      <li>이 버전은 인터넷에 연결하지 않습니다.</li>
-      <li>게임 파일과 메모리, 로그인 정보는 읽지 않습니다.</li>
+      <li>
+        게임 기록 파일에서는 레벨업, 사망, 지역 출입을 알리는 줄만 해석합니다. 채팅을 포함한 나머지는 저장하지 않습니다.
+        <a class="text-accent underline underline-offset-4" href="/settings/game">끄기</a>
+      </li>
+      <li>인터넷은 게임을 시작하거나 로그인할 때 카카오 공식 페이지를 여는 데만 씁니다.</li>
+      <li>로그인은 카카오 페이지가 이 PC에 보관합니다. 앱은 비밀번호와 로그인 정보를 읽지 않습니다.</li>
+      <li>게임의 메모리와 통신은 건드리지 않습니다.</li>
     </ul>
   </section>
   <section>
     <h2 class="title mb-1 text-[15px]">기록 지우기</h2>
-    <p class="mb-2 text-[13px] text-muted">모든 캐릭터, 장비, 저장한 아이템, 가격 기록을 지웁니다. 되돌릴 수 없습니다.</p>
+    <p class="mb-2 text-[13px] text-muted">모든 캐릭터, 장비, 저장한 아이템, 가격 기록을 지웁니다. 되돌릴 수 없습니다. 카카오 로그인은 그대로 남습니다.</p>
     <div class="flex items-center gap-2">
       {#if confirming}
         <button class="btn" onclick={wipe}>모두 지우기</button>

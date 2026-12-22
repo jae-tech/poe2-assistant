@@ -1,0 +1,286 @@
+//! What the app knows about the game itself: whether it runs, how far a start
+//! has come, and which character the game's log names.
+
+use crate::commands::load_settings;
+use crate::session::Session;
+use crate::start::{Phase, Start, Tick};
+use crate::{portal, settings::Settings};
+use game_log::GameLog;
+use serde::Serialize;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
+use tauri::{AppHandle, Emitter, Manager, Url};
+use ts_rs::TS;
+
+/// The first is the Kakao client as seen on a real PC; the rest are guesses.
+const PROCESSES: &[&str] = &[
+    "PathOfExile_KG.exe",
+    "PathOfExile2_KG.exe",
+    "PathOfExile2.exe",
+    "PathOfExile.exe",
+    "PathOfExileSteam.exe",
+];
+const LOG_FILE: &str = "logs/KakaoClient.txt";
+const IDLE_PAUSE: Duration = Duration::from_secs(5);
+const START_PAUSE: Duration = Duration::from_secs(2);
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum StartStep {
+    SigningIn,
+    CheckingPc,
+    Starting,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum LogState {
+    /// Switched off, or not looked at yet.
+    #[default]
+    Off,
+    /// The game's folder is unknown or has no log.
+    Missing,
+    /// Read, but no character has levelled up in it.
+    NoCharacter,
+    Found,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GameView {
+    pub running: bool,
+    /// `None` while nothing is being started.
+    pub step: Option<StartStep>,
+    /// What the player should know or do.
+    pub notice: Option<String>,
+    pub log: LogState,
+}
+
+#[derive(Default)]
+struct Inner {
+    start: Option<Start>,
+    view: GameView,
+}
+
+#[derive(Default)]
+pub struct Game(Mutex<Inner>);
+
+impl Game {
+    pub fn view(&self) -> GameView {
+        self.0.lock().unwrap().view.clone()
+    }
+
+    /// Runs `change` and tells the windows if it changed what they show.
+    fn change<T>(&self, app: &AppHandle, change: impl FnOnce(&mut Inner) -> T) -> T {
+        let (out, changed) = {
+            let mut inner = self.0.lock().unwrap();
+            let before = inner.view.clone();
+            let out = change(&mut inner);
+            inner.view.step = inner.start.as_ref().map(|s| match s.phase() {
+                Phase::SigningIn => StartStep::SigningIn,
+                Phase::CheckingPc => StartStep::CheckingPc,
+                Phase::Starting => StartStep::Starting,
+            });
+            (out, inner.view != before)
+        };
+        if changed {
+            let _ = app.emit("game-changed", ());
+        }
+        out
+    }
+
+    /// One press of the start button.
+    pub fn begin(&self, app: &AppHandle, confirm_pc: bool) -> Result<(), String> {
+        if game_runs() {
+            return Err("게임이 이미 켜져 있습니다.".into());
+        }
+        let fresh = self.change(app, |g| {
+            if g.start.is_some() {
+                return false;
+            }
+            g.start = Some(Start::new(portal::LABEL, confirm_pc, Instant::now()));
+            g.view.notice = None;
+            true
+        });
+        if !fresh {
+            return Ok(());
+        }
+        portal::begin(app).map_err(|e| {
+            self.change(app, |g| g.start = None);
+            format!("시작 창을 열지 못했습니다: {e}")
+        })
+    }
+
+    pub fn cancel(&self, app: &AppHandle) {
+        self.change(app, |g| {
+            g.start = None;
+            g.view.notice = None;
+        });
+        portal::leave(app);
+    }
+
+    /// Shows the page the start is on.
+    pub fn show(&self, app: &AppHandle) {
+        let label = {
+            let inner = self.0.lock().unwrap();
+            inner.start.as_ref().map(|s| s.label().to_owned())
+        };
+        portal::show(app, label.as_deref().unwrap_or(portal::LABEL));
+    }
+
+    /// A page finished loading. Returns the script to run on it.
+    pub fn loaded(&self, app: &AppHandle, label: &str, url: &Url) -> Option<String> {
+        let loaded = self.change(app, |g| {
+            let loaded = g.start.as_mut()?.loaded(label, url, Instant::now());
+            g.view.notice = loaded
+                .needs_player
+                .then(|| "직접 확인할 것이 있습니다. 열린 창에서 이어서 진행해 주세요.".to_owned());
+            Some(loaded)
+        })?;
+        if loaded.needs_player {
+            portal::show(app, label);
+        }
+        loaded.script
+    }
+
+    pub fn starter_called(&self, app: &AppHandle) -> bool {
+        self.change(app, |g| {
+            g.start
+                .as_mut()
+                .is_some_and(|s| s.starter_called(Instant::now()))
+        })
+    }
+
+    /// A page wanted to go somewhere that is not an official Kakao page.
+    pub fn blocked(&self, app: &AppHandle, url: &Url) {
+        let place = url.host_str().unwrap_or(url.scheme()).to_owned();
+        self.change(app, |g| {
+            g.view.notice = Some(format!(
+                "공식 카카오 주소가 아니어서 열지 않았습니다: {place}"
+            ));
+        });
+    }
+
+    /// Looks at the game and moves a start along. True while one is going on.
+    fn tick(&self, app: &AppHandle) -> bool {
+        let running = game_runs();
+        let (show, done) = self.change(app, |g| {
+            g.view.running = running;
+            let Some(start) = &mut g.start else {
+                return (None, false);
+            };
+            if running {
+                g.start = None;
+                g.view.notice = None;
+                return (None, true);
+            }
+            let notice = match start.tick(Instant::now()) {
+                Tick::Wait => return (None, false),
+                Tick::Show(label) => {
+                    g.view.notice =
+                        Some("진행이 멈춰 있습니다. 열린 창에서 이어서 진행해 주세요.".to_owned());
+                    return (Some(label), false);
+                }
+                Tick::Late => {
+                    "게임이 아직 켜지지 않았습니다. 카카오게임즈 스타터 창을 확인해 주세요."
+                }
+                Tick::GaveUp => "10분 동안 게임이 켜지지 않아 멈췄습니다. 다시 시작해 주세요.",
+            };
+            g.start = None;
+            g.view.notice = Some(notice.to_owned());
+            (None, false)
+        });
+        if let Some(label) = show {
+            portal::show(app, &label);
+        }
+        if done {
+            portal::put_away(app);
+        }
+        self.0.lock().unwrap().start.is_some()
+    }
+}
+
+/// Looks at the names of running programs and at nothing else about them.
+fn game_runs() -> bool {
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
+    system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
+    system.processes().values().any(|p| {
+        let name = p.name().to_string_lossy();
+        PROCESSES.iter().any(|w| name.eq_ignore_ascii_case(w))
+    })
+}
+
+fn log_path(settings: &Settings) -> Option<PathBuf> {
+    let folder = if settings.game_folder.is_empty() {
+        installed_folder()?
+    } else {
+        PathBuf::from(&settings.game_folder)
+    };
+    Some(folder.join(LOG_FILE))
+}
+
+/// The Kakao client writes down where it was installed.
+#[cfg(windows)]
+fn installed_folder() -> Option<PathBuf> {
+    windows_registry::CURRENT_USER
+        .open("Software\\KakaoGames\\POE2")
+        .and_then(|key| key.get_string("InstallPath"))
+        .ok()
+        .map(PathBuf::from)
+}
+
+#[cfg(not(windows))]
+fn installed_folder() -> Option<PathBuf> {
+    None
+}
+
+/// Reads the log's new lines, if the player allows it, and keeps the
+/// character in the app the same as in the game.
+fn follow(app: &AppHandle, log: &mut Option<GameLog>) -> LogState {
+    let session = app.state::<Session>();
+    let settings = tauri::async_runtime::block_on(load_settings(&session));
+    if !settings.follow_log {
+        *log = None;
+        return LogState::Off;
+    }
+    let Some(path) = log_path(&settings) else {
+        return LogState::Missing;
+    };
+    if log.as_ref().is_none_or(|l| l.path() != path) {
+        *log = Some(GameLog::new(path));
+    }
+    let Some(log) = log else {
+        return LogState::Missing;
+    };
+    if log.catch_up().is_err() {
+        return LogState::Missing;
+    }
+    let Some(seen) = log.current() else {
+        return LogState::NoCharacter;
+    };
+    if let Ok(true) = tauri::async_runtime::block_on(session.follow(seen)) {
+        crate::commands::character_changed(app);
+    }
+    LogState::Found
+}
+
+/// Runs for as long as the app does.
+pub fn watch(app: AppHandle) {
+    std::thread::spawn(move || {
+        let mut log = None;
+        loop {
+            let state = follow(&app, &mut log);
+            let game = app.state::<Game>();
+            game.change(&app, |g| g.view.log = state);
+            let starting = game.tick(&app);
+            std::thread::sleep(if starting { START_PAUSE } else { IDLE_PAUSE });
+        }
+    });
+}

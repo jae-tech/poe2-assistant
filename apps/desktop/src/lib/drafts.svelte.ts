@@ -12,6 +12,14 @@ class Drafts {
   start(saved: Profile) {
     this.#forms[saved.id] ??= structuredClone(saved);
   }
+  /** Takes over what the game's log knows, whatever else is typed in. */
+  follow(saved: Profile) {
+    const form = this.#forms[saved.id];
+    if (!form) return;
+    form.name = saved.name;
+    form.className = saved.className;
+    form.stats.level = saved.stats.level;
+  }
   get(id: number): Profile | undefined {
     return this.#forms[id];
   }

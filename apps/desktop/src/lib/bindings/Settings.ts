@@ -5,4 +5,16 @@ export type Settings = { hotkeys: Hotkeys,
 /**
  * Background opacity of the overlay in percent. Text stays opaque.
  */
-overlayOpacity: number, };
+overlayOpacity: number, 
+/**
+ * Also confirm Kakao's notice about reading PC data when starting.
+ */
+confirmPc: boolean, 
+/**
+ * Show the character that the game's log names.
+ */
+followLog: boolean, 
+/**
+ * Where the game is installed. Empty means where Kakao says it is.
+ */
+gameFolder: string, };
