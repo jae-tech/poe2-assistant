@@ -22,7 +22,9 @@ fetch() {
   if [ "$(cat "$dir/.fetched" 2>/dev/null)" = "$ref $*" ]; then return; fi
   rm -rf "$dir"
   git init -q "$dir"
-  if [ $# -gt 0 ]; then git -C "$dir" sparse-checkout set --no-cone "$@"; fi
+  git -C "$dir" config core.autocrlf false
+  # Git Bash would turn a leading slash into a Windows path.
+  if [ $# -gt 0 ]; then (cd "$dir" && MSYS_NO_PATHCONV=1 git sparse-checkout set --no-cone "$@"); fi
   git -C "$dir" fetch -q --depth 1 --filter=blob:none "$repo" "$ref"
   # The blobs left out above are fetched from here during the checkout.
   git -C "$dir" remote add origin "$repo"
