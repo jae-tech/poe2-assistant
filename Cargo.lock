@@ -40,7 +40,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "analysis"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "build-fit",
  "data-catalog",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "build-file"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -391,7 +391,7 @@ dependencies = [
 
 [[package]]
 name = "build-fit"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -805,7 +805,7 @@ dependencies = [
 
 [[package]]
 name = "data-catalog"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "domain",
  "serde",
@@ -946,7 +946,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1999,7 +1999,7 @@ checksum = "007d6e6b91097094791302ccc6cd0588e0700ddac5c6829035bcd71eff4dc433"
 
 [[package]]
 name = "item-parser"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -2010,7 +2010,7 @@ dependencies = [
 
 [[package]]
 name = "item-value"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -2246,7 +2246,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "market"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "domain",
  "serde",
@@ -2740,7 +2740,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "persistence"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "domain",
  "market",
@@ -2866,7 +2866,7 @@ dependencies = [
 
 [[package]]
 name = "pob"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "build-file",
  "domain",
@@ -2879,7 +2879,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-companion"
-version = "0.1.1"
+version = "0.2.0"
 dependencies = [
  "analysis",
  "build-file",
