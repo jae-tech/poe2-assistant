@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { Analysis } from './bindings/Analysis';
+import type { BuildCheck } from './bindings/BuildCheck';
 import type { BuildTypeInfo } from './bindings/BuildTypeInfo';
+import type { BuildView } from './bindings/BuildView';
 import type { CharacterView } from './bindings/CharacterView';
 import type { EquipSlot } from './bindings/EquipSlot';
 import type { ListedItem } from './bindings/ListedItem';
@@ -27,6 +29,11 @@ export const api = {
   deleteProfile: (id: number) => invoke<void>('delete_profile', { id }),
   equip: (slot: EquipSlot, raw: string) => invoke<string | null>('equip', { slot, raw }),
   unequip: (slot: EquipSlot) => invoke<string | null>('unequip', { slot }),
+  buildView: () => invoke<BuildView | null>('build_view'),
+  buildCheck: () => invoke<BuildCheck | null>('build_check'),
+  importBuild: (data: string) => invoke<void>('import_build', { data }),
+  saveWants: (index: number, wants: string[]) => invoke<void>('save_wants', { index, wants }),
+  removeBuild: () => invoke<void>('remove_build'),
   prices: (itemKey: string) => invoke<PriceObservation[]>('prices', { itemKey }),
   addPrice: (price: NewPrice) => invoke<void>('add_price', { price }),
   deletePrice: (id: number) => invoke<void>('delete_price', { id }),

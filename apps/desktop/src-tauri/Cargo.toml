@@ -17,15 +17,19 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 analysis.workspace = true
+build-file.workspace = true
+build-fit.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
 item-parser.workspace = true
 market.workspace = true
 persistence.workspace = true
+pob.workspace = true
 serde.workspace = true
 tauri = { version = "2", features = [] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
+tokio = { workspace = true, features = ["sync", "time"] }
 ts-rs.workspace = true
 
 [target.'cfg(windows)'.dependencies]

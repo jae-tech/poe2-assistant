@@ -8,7 +8,16 @@ macro_rules! ko {
 }
 
 fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis {
-    analyze(raw, &Context { profile, equipment }, |_| Vec::new()).unwrap()
+    analyze(
+        raw,
+        &Context {
+            profile,
+            equipment,
+            guide: None,
+        },
+        |_| Vec::new(),
+    )
+    .unwrap()
 }
 
 fn ring(mods: &str) -> String {
@@ -182,4 +191,42 @@ fn a_lower_weapon_dps_is_a_loss() {
     assert_eq!(a.advice.action, Action::Wear);
     assert_eq!(a.advice.losses[0], "무기 DPS 100 → 95");
     assert!(a.advice.reasons.iter().all(|r| !r.contains("DPS")));
+}
+
+#[test]
+fn skill_damage_replaces_the_printed_weapon_numbers() {
+    use build_fit::{Guide, SkillDamage, SlotGuidance};
+    let worn = item_parser::parse(&ring("+10 to maximum Mana")).unwrap();
+    let equipment = Equipment::from([(EquipSlot::RingLeft, worn)]);
+    let profile = Profile {
+        name: "나".into(),
+        ..Default::default()
+    };
+    let judge = |after: f64| {
+        let guidance = SlotGuidance {
+            damage: vec![SkillDamage {
+                skill: "산산조각".into(),
+                boss: false,
+                before: 100.0,
+                after,
+            }],
+            ..Default::default()
+        };
+        let guide = Guide {
+            build_name: "시험".into(),
+            slots: [(EquipSlot::RingLeft, guidance)].into(),
+        };
+        let context = Context {
+            profile: Some(&profile),
+            equipment: &equipment,
+            guide: Some(&guide),
+        };
+        analyze(&ring("+12 to maximum Mana"), &context, |_| Vec::new())
+            .unwrap()
+            .advice
+    };
+    let better = judge(120.0);
+    assert_eq!(better.action, Action::Wear);
+    assert_eq!(better.reasons[0], "산산조각 피해 +20%");
+    assert!(judge(80.0).reasons[0].contains("낮습니다"));
 }

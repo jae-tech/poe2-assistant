@@ -2,6 +2,7 @@
 import type { DpsChange } from "./DpsChange";
 import type { EquipSlot } from "./EquipSlot";
 import type { Outlook } from "./Outlook";
+import type { SkillDamage } from "./SkillDamage";
 import type { StatDelta } from "./StatDelta";
 
 export type SlotComparison = { slot: EquipSlot, slotLabel: string, 
@@ -12,4 +13,12 @@ replaces: Array<string>, outlook: Outlook,
 /**
  * Weighted sum of the changes. Only for ordering, never shown as a price.
  */
-score: number, deltas: Array<StatDelta>, weaponDps: DpsChange | null, warnings: Array<string>, missing: Array<string>, };
+score: number, deltas: Array<StatDelta>, weaponDps: DpsChange | null, skillDamage: Array<SkillDamage>, 
+/**
+ * What the build file wants here, the most wanted first.
+ */
+wants: Array<string>, 
+/**
+ * The build file's note names this item.
+ */
+recommended: boolean, warnings: Array<string>, missing: Array<string>, };

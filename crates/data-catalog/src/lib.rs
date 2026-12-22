@@ -60,6 +60,13 @@ pub struct BuildType {
     pub id: String,
     pub label: String,
     pub weights: BTreeMap<String, f64>,
+    /// How much the shared baseline still counts beside `weights`.
+    #[serde(default = "whole")]
+    pub baseline: f64,
+}
+
+fn whole() -> f64 {
+    1.0
 }
 
 /// Holds when every group has at least one of its stats on the item.
@@ -98,7 +105,8 @@ impl Rules {
     pub fn weight(&self, build_type: Option<&BuildType>, stat: &str) -> f64 {
         let own = build_type.and_then(|b| b.weights.get(stat)).copied();
         let base = self.baseline.get(stat).copied();
-        own.unwrap_or(0.0).max(base.unwrap_or(0.0))
+        let share = build_type.map_or(1.0, |b| b.baseline);
+        own.unwrap_or(0.0).max(base.unwrap_or(0.0) * share)
     }
 }
 

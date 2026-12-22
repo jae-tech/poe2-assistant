@@ -4,11 +4,12 @@ use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::{HotkeyStatus, overlay, register_hotkeys};
 use analysis::Analysis;
+use build_file::{BuildFile, SlotGuide, WANTS, Want, want};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, State};
+use tauri::{AppHandle, Emitter, Manager, State};
 use ts_rs::TS;
 
 type Reply<T> = Result<T, String>;
@@ -20,6 +21,13 @@ fn text(e: impl std::fmt::Display) -> String {
 /// Tells every window to ask again for what it shows.
 fn changed(app: &AppHandle) {
     let _ = app.emit("data-changed", ());
+}
+
+/// The same, and Path of Building gets ready for the changed character.
+fn character_changed(app: &AppHandle) {
+    changed(app);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move { app.state::<Session>().prepare().await });
 }
 
 const MAX_TEXT: usize = 60;
@@ -178,21 +186,21 @@ pub async fn save_profile(
             .await
             .map_err(text)?;
     }
-    changed(&app);
+    character_changed(&app);
     Ok(saved)
 }
 
 #[tauri::command]
 pub async fn set_active_profile(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
     session.store.set_active_profile(id).await.map_err(text)?;
-    changed(&app);
+    character_changed(&app);
     Ok(())
 }
 
 #[tauri::command]
 pub async fn delete_profile(app: AppHandle, session: State<'_, Session>, id: i64) -> Reply<()> {
     session.store.delete_profile(id).await.map_err(text)?;
-    changed(&app);
+    character_changed(&app);
     Ok(())
 }
 
@@ -220,7 +228,7 @@ pub async fn equip(
         .set_equipment(profile.id, slot, Some(&raw))
         .await
         .map_err(text)?;
-    changed(&app);
+    character_changed(&app);
     Ok(previous)
 }
 
@@ -239,8 +247,127 @@ pub async fn unequip(
         .set_equipment(profile.id, slot, None)
         .await
         .map_err(text)?;
-    changed(&app);
+    character_changed(&app);
     Ok(previous)
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BuildView {
+    name: String,
+    author: Option<String>,
+    description: Option<String>,
+    guides: Vec<SlotGuide>,
+    /// Everything a slot can want, for the choices on the page.
+    wants: Vec<Want>,
+}
+
+/// `None` without a character or a build file.
+#[tauri::command]
+pub async fn build_view(session: State<'_, Session>) -> Reply<Option<BuildView>> {
+    let build = session.build().await.map_err(text)?;
+    Ok(build.map(|b| BuildView {
+        name: b.file.name,
+        author: b.file.author,
+        description: b.file.description,
+        guides: b.guides,
+        wants: WANTS.to_vec(),
+    }))
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BuildCheck {
+    /// The skills whose damage is compared.
+    skills: Vec<String>,
+    /// Passives and gems that Path of Building does not know.
+    unknown: Vec<String>,
+    /// Why nothing can be calculated.
+    problem: Option<String>,
+}
+
+/// Can take seconds, because Path of Building may have to start first.
+#[tauri::command]
+pub async fn build_check(session: State<'_, Session>) -> Reply<Option<BuildCheck>> {
+    let (profile, equipment) = session.character().await.map_err(text)?;
+    let build = session.build().await.map_err(text)?;
+    let (Some(profile), Some(build)) = (profile, build) else {
+        return Ok(None);
+    };
+    let checked = session.judge.check(&build, &profile, equipment).await;
+    Ok(Some(match checked {
+        Ok(c) => BuildCheck {
+            skills: c.skills,
+            unknown: c.unknown,
+            problem: None,
+        },
+        Err(problem) => BuildCheck {
+            skills: Vec::new(),
+            unknown: Vec::new(),
+            problem: Some(problem),
+        },
+    }))
+}
+
+async fn active_id(session: &Session) -> Reply<i64> {
+    let profile = session.store.active_profile().await.map_err(text)?;
+    Ok(profile.ok_or("먼저 캐릭터를 등록해 주세요.")?.id)
+}
+
+/// `data` is the content of a `.build` file the player picked.
+#[tauri::command]
+pub async fn import_build(app: AppHandle, session: State<'_, Session>, data: String) -> Reply<()> {
+    let guides = BuildFile::parse(&data).map_err(text)?.guides();
+    let id = active_id(&session).await?;
+    session
+        .store
+        .set_build(id, &data, &guides)
+        .await
+        .map_err(text)?;
+    character_changed(&app);
+    Ok(())
+}
+
+/// Corrects what one entry of the build file wants.
+#[tauri::command]
+pub async fn save_wants(
+    app: AppHandle,
+    session: State<'_, Session>,
+    index: usize,
+    wants: Vec<String>,
+) -> Reply<()> {
+    let id = active_id(&session).await?;
+    let stored = session.store.build(id).await.map_err(text)?;
+    let (data, mut guides): (String, Vec<SlotGuide>) = stored.ok_or("빌드 파일이 없습니다.")?;
+    let guide = guides.get_mut(index).ok_or("없는 항목입니다.")?;
+    guide.wants = checked_wants(wants);
+    session
+        .store
+        .set_build(id, &data, &guides)
+        .await
+        .map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+fn checked_wants(wants: Vec<String>) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for id in wants {
+        if want(&id).is_some() && !out.contains(&id) {
+            out.push(id);
+        }
+    }
+    out
+}
+
+#[tauri::command]
+pub async fn remove_build(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
+    let id = active_id(&session).await?;
+    session.store.delete_build(id).await.map_err(text)?;
+    changed(&app);
+    Ok(())
 }
 
 #[tauri::command]
@@ -364,6 +491,12 @@ mod tests {
         assert!(checked_price(price(0.0, "디바인")).is_err());
         assert!(checked_price(price(f64::NAN, "디바인")).is_err());
         assert!(checked_price(price(1.0, "  ")).is_err());
+    }
+
+    #[test]
+    fn wants_are_known_and_listed_once() {
+        let given = ["life", "nonsense", "life", "attackSpeed"].map(str::to_owned);
+        assert_eq!(checked_wants(given.to_vec()), ["life", "attackSpeed"]);
     }
 
     #[test]
