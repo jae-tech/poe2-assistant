@@ -26,6 +26,9 @@ const COMMANDS: &[&str] = &[
     "settings_view",
     "save_settings",
     "delete_records",
+    "update_view",
+    "check_update",
+    "install_update",
 ];
 
 fn main() {

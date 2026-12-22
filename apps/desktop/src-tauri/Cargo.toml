@@ -26,9 +26,11 @@ market.workspace = true
 persistence.workspace = true
 pob.workspace = true
 serde.workspace = true
-tauri = { version = "2", features = [] }
+serde_json.workspace = true
+tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-updater = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
 ts-rs.workspace = true
 

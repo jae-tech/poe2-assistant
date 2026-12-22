@@ -13,6 +13,7 @@ import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
 import type { SettingsView } from './bindings/SettingsView';
+import type { UpdateView } from './bindings/UpdateView';
 
 export const api = {
   analyzeText: (raw: string) => invoke<Analysis>('analyze_text', { raw }),
@@ -39,7 +40,10 @@ export const api = {
   deletePrice: (id: number) => invoke<void>('delete_price', { id }),
   settingsView: () => invoke<SettingsView>('settings_view'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
-  deleteRecords: () => invoke<void>('delete_records')
+  deleteRecords: () => invoke<void>('delete_records'),
+  updateView: () => invoke<UpdateView>('update_view'),
+  checkUpdate: () => invoke<void>('check_update'),
+  installUpdate: () => invoke<void>('install_update')
 };
 
 /** Runs `load` now and again whenever an event arrives. Use inside `onMount`. */

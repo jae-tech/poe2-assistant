@@ -10,6 +10,8 @@ mod hotkey;
 mod overlay;
 mod session;
 mod settings;
+mod tray;
+mod update;
 
 use build::Judge;
 use hotkey::{HotkeyAction, Hotkeys, PressGate};
@@ -19,6 +21,7 @@ use std::sync::Mutex;
 use tauri::{AppHandle, Emitter, Manager, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
+use update::Updates;
 
 #[derive(Default)]
 pub struct HotkeyStatus {
@@ -47,6 +50,7 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
     if !gate.press(action) {
         return;
     }
+    app.state::<Updates>().used();
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let done = match action {
@@ -106,6 +110,16 @@ fn engine_folder(app: &tauri::App) -> tauri::Result<PathBuf> {
     Ok(plain.unwrap_or(installed))
 }
 
+/// Brings the window back from the tray or from behind other windows.
+fn show_main(app: &AppHandle) {
+    app.state::<Updates>().used();
+    if let Some(w) = app.get_webview_window("main") {
+        let _ = w.show();
+        let _ = w.unminimize();
+        let _ = w.set_focus();
+    }
+}
+
 fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let folder = app.path().app_data_dir()?;
     std::fs::create_dir_all(&folder)?;
@@ -117,8 +131,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     app.manage(Session::new(store, judge));
     app.manage(HotkeyStatus::default());
+    app.manage(Updates::default());
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
+    tray::create(app.handle())?;
+    if !tauri::async_runtime::block_on(update::starts_quietly(&app.state::<Session>())) {
+        show_main(app.handle());
+    }
+    // A development build is older or newer than any release.
+    if !cfg!(debug_assertions) {
+        tauri::async_runtime::spawn(update::keep_current(app.handle().clone()));
+    }
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move { handle.state::<Session>().prepare().await });
     Ok(())
@@ -129,23 +152,19 @@ pub fn run() {
     // A second copy could not register the hotkeys.
     #[cfg(windows)]
     let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| {
-        if let Some(w) = app.get_webview_window("main") {
-            let _ = w.unminimize();
-            let _ = w.set_focus();
-        }
+        show_main(app);
     }));
     builder
         .plugin(tauri_plugin_clipboard_manager::init())
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .setup(setup)
         .on_window_event(|window, event| {
-            // The hidden overlay would otherwise keep the app running.
-            if window.label() == "main" && matches!(event, WindowEvent::CloseRequested { .. }) {
-                let app = window.app_handle().clone();
-                tauri::async_runtime::spawn(async move {
-                    let _ = overlay::hide(&app).await;
-                    app.exit(0);
-                });
+            // The hotkeys go on working from the tray, whose menu quits.
+            if let ("main", WindowEvent::CloseRequested { api, .. }) = (window.label(), event) {
+                api.prevent_close();
+                let _ = window.hide();
+                window.state::<Updates>().used();
             }
         })
         .invoke_handler(tauri::generate_handler![
@@ -174,6 +193,9 @@ pub fn run() {
             commands::settings_view,
             commands::save_settings,
             commands::delete_records,
+            commands::update_view,
+            commands::check_update,
+            commands::install_update,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

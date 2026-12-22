@@ -45,3 +45,68 @@ jobs:
         working-directory: apps/desktop
       - run: pnpm test
         working-directory: apps/desktop
+
+  # A version that has no release yet gets one. Installed apps update from it.
+  release:
+    needs: check
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    concurrency: release
+    defaults:
+      run:
+        shell: bash
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        run: |
+          version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already released."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.version.outputs.new
+        env:
+          KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::error::The repository secret TAURI_SIGNING_PRIVATE_KEY is missing. See docs/adr/0006-updates.md."
+            exit 1
+          fi
+      - if: steps.version.outputs.new
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - if: steps.version.outputs.new
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - if: steps.version.outputs.new
+        run: engine/build.sh
+      - if: steps.version.outputs.new
+        working-directory: apps/desktop
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ''
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm tauri build --config src-tauri/tauri.engine.conf.json --config src-tauri/tauri.release.conf.json
+      - if: steps.version.outputs.new
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          file="POE2-Companion_${VERSION}_x64-setup.exe"
+          mkdir out
+          cp target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe "out/$file"
+          cp target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe.sig "out/$file.sig"
+          node .github/scripts/latest.mjs "$VERSION" "out/$file.sig" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$file" > out/latest.json
+          jq -r .notes out/latest.json > notes.md
+          # The installer and latest.json become visible together.
+          gh release create "v$VERSION" "out/$file" out/latest.json \
+            --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
