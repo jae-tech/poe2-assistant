@@ -9,6 +9,8 @@
   let opacity = $state(94);
   let frame = $state<HTMLElement>();
   let showing = false;
+  // The recommendation can already be the same words.
+  const resale = $derived(a?.resale && a.resale.label !== a.advice.label ? a.resale : null);
 
   // The window opens only after the new verdict is drawn, so the last item's
   // is never seen.
@@ -41,11 +43,11 @@
     </p>
     {#if a.advice.reasons.length}<p class="mt-0.5 text-[13px]">{a.advice.reasons[0]}</p>{/if}
     {#if a.advice.losses.length}<p class="text-[13px] text-negative">나빠지는 점: {a.advice.losses.slice(0, 2).join(', ')}</p>{/if}
-    {#if a.resale || a.global}
+    {#if resale || a.global}
       <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-[13px]">
-        {#if a.resale}
+        {#if resale}
           <dt class="text-muted">판매 가치</dt>
-          <dd class={demandTone[a.resale.demand]}>{a.resale.label}</dd>
+          <dd class={demandTone[resale.demand]}>{resale.label}</dd>
         {/if}
         {#if a.global}
           <dt class="text-muted">시세</dt>
