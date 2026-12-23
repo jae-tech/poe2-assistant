@@ -20,6 +20,7 @@ analysis.workspace = true
 build-file.workspace = true
 build-fit.workspace = true
 campaign.workspace = true
+capture.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
 game-log.workspace = true
@@ -39,6 +40,7 @@ tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
 tokio = { workspace = true, features = ["sync", "time"] }
+trial.workspace = true
 ts-rs.workspace = true
 
 [target.'cfg(windows)'.dependencies]

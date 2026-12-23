@@ -14,6 +14,7 @@ pub enum HotkeyAction {
     Analyze,
     Compare,
     Trade,
+    Trial,
     Close,
     ClickThrough,
 }
@@ -25,6 +26,7 @@ pub struct Hotkeys {
     pub analyze: String,
     pub compare: String,
     pub trade: String,
+    pub trial: String,
     pub close: String,
     pub click_through: String,
 }
@@ -35,6 +37,7 @@ impl Default for Hotkeys {
             analyze: "Alt+A".into(),
             compare: "Alt+C".into(),
             trade: "Alt+D".into(),
+            trial: "Alt+S".into(),
             close: "Alt+X".into(),
             click_through: "Alt+V".into(),
         }
@@ -42,11 +45,12 @@ impl Default for Hotkeys {
 }
 
 impl Hotkeys {
-    pub fn entries(&self) -> [(HotkeyAction, &str); 5] {
+    pub fn entries(&self) -> [(HotkeyAction, &str); 6] {
         [
             (HotkeyAction::Analyze, &self.analyze),
             (HotkeyAction::Compare, &self.compare),
             (HotkeyAction::Trade, &self.trade),
+            (HotkeyAction::Trial, &self.trial),
             (HotkeyAction::Close, &self.close),
             (HotkeyAction::ClickThrough, &self.click_through),
         ]
@@ -63,6 +67,7 @@ impl Hotkeys {
         for (key, letters) in [
             (&mut self.trade, ["D", "T", "F"]),
             (&mut self.click_through, ["V", "Z", "N"]),
+            (&mut self.trial, ["S", "R", "N"]),
         ] {
             if is_used(&used, key) {
                 let free = letters
@@ -159,7 +164,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_valid() {
-        assert_eq!(Hotkeys::default().parse().unwrap().len(), 5);
+        assert_eq!(Hotkeys::default().parse().unwrap().len(), 6);
     }
 
     #[test]
@@ -194,6 +199,18 @@ mod tests {
         assert_eq!(
             (old.trade.as_str(), old.click_through.as_str()),
             ("Alt+V", "Alt+Shift+V")
+        );
+        assert!(old.parse().is_ok());
+    }
+
+    #[test]
+    fn an_older_choice_of_the_trial_key_stays() {
+        let old = r#"{"analyze":"Alt+S","compare":"Alt+C","trade":"Alt+D","close":"Alt+X","clickThrough":"Alt+V"}"#;
+        let mut old: Hotkeys = serde_json::from_str(old).unwrap();
+        old.make_room_for_new();
+        assert_eq!(
+            (old.analyze.as_str(), old.trial.as_str()),
+            ("Alt+S", "Alt+Shift+S")
         );
         assert!(old.parse().is_ok());
     }

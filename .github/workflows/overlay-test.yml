@@ -10,6 +10,7 @@ on:
       - apps/desktop/src/routes/overlay/**
       - apps/desktop/src-tauri/src/overlay.rs
       - apps/desktop/src-tauri/src/hotkey.rs
+      - apps/desktop/src-tauri/src/trial_screen.rs
       - apps/desktop/src-tauri/tauri.conf.json
 
 permissions:
@@ -18,7 +19,7 @@ permissions:
 jobs:
   overlay:
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -39,6 +40,9 @@ jobs:
           jq '{app: {windows: [.app.windows[] + {additionalBrowserArgs: "--remote-debugging-port=9222"}]}}' \
             apps/desktop/src-tauri/tauri.conf.json > "$RUNNER_TEMP/test.conf.json"
           cd apps/desktop && pnpm tauri build --debug --no-bundle --config "$RUNNER_TEMP/test.conf.json"
+      - name: Install Korean text recognition
+        shell: powershell
+        run: Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0'
       - name: The overlay over a window that stands in for the game
         shell: pwsh
         run: .github/scripts/overlay-test.ps1

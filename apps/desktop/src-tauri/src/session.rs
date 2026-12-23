@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
+use trial::{Added, Reading, Run};
 use ts_rs::TS;
 
 /// Read by the app only when the player presses a hotkey.
@@ -27,6 +28,8 @@ pub trait ReadClipboard {
 pub enum OverlayView {
     Summary,
     Compare,
+    /// The choices of the Trial of Chaos.
+    Trial,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -101,6 +104,11 @@ fn progress_key(profile: i64) -> String {
     format!("campaign.{profile}")
 }
 
+/// A trial can be played before the app knows any character.
+fn trial_key(profile: Option<i64>) -> String {
+    format!("trial.{}", profile.unwrap_or(0))
+}
+
 const MAX_RECENT: usize = 20;
 /// How long a result waits for Path of Building. What is not ready by then
 /// arrives later through a refresh.
@@ -124,6 +132,8 @@ pub struct Session {
     prices: Prices,
     recent: Mutex<Vec<Recent>>,
     shown: Mutex<Option<Shown>>,
+    /// Held while the running trial is changed.
+    trial: tokio::sync::Mutex<()>,
 }
 
 /// Brings class and level up to date. The log and the site are each behind at
@@ -143,6 +153,22 @@ fn update(profile: &mut Profile, seen: &Seen) {
     profile.stats.level = Some(seen.level.max(before));
 }
 
+fn trial_note(added: Added) -> &'static str {
+    match added {
+        Added::Joined => "",
+        Added::Nothing => {
+            "화면에서 선택지를 찾지 못했습니다. 선택지에 마우스를 올려 설명이 보일 때 다시 눌러 주세요."
+        }
+        Added::Replaced => {
+            "새 선택지로 바꿨습니다. 지난번에 고른 선택지가 기록되지 않았다면 가이드에서 추가해 주세요."
+        }
+        Added::InEffect => "이미 적용 중인 불이익입니다. 새 시련이라면 가이드에서 초기화해 주세요.",
+        Added::TooMany => {
+            "선택지를 4개 넘게 찾아 구분하지 못했습니다. 하나씩 마우스를 올리고 다시 눌러 주세요."
+        }
+    }
+}
+
 impl Session {
     pub fn new(store: Store, judge: Judge, prices: Prices) -> Self {
         Self {
@@ -151,6 +177,7 @@ impl Session {
             prices,
             recent: Mutex::default(),
             shown: Mutex::default(),
+            trial: tokio::sync::Mutex::default(),
         }
     }
 
@@ -322,6 +349,44 @@ impl Session {
     pub async fn save_progress(&self, profile: i64, progress: Progress) -> Result<(), StoreError> {
         let key = progress_key(profile);
         self.store.set_setting(&key, &progress).await
+    }
+
+    async fn trial_key(&self) -> Result<String, StoreError> {
+        let active = self.store.active_profile().await?;
+        Ok(trial_key(active.map(|p| p.id)))
+    }
+
+    /// The active character's running trial.
+    pub async fn trial(&self) -> Result<Run, StoreError> {
+        let stored: Option<Run> = self.store.setting(&self.trial_key().await?).await?;
+        Ok(stored.unwrap_or_default().checked())
+    }
+
+    pub async fn change_trial<T>(
+        &self,
+        change: impl FnOnce(&mut Run) -> T,
+    ) -> Result<T, StoreError> {
+        let _alone = self.trial.lock().await;
+        let mut run = self.trial().await?;
+        let out = change(&mut run);
+        let key = self.trial_key().await?;
+        self.store.set_setting(&key, &run.checked()).await?;
+        Ok(out)
+    }
+
+    /// Takes the choices one press has read, and shows them in the overlay.
+    pub async fn read_trial(&self, read: Result<Vec<Reading>, String>) {
+        let note = match read {
+            Err(e) => e,
+            Ok(read) => match self.change_trial(|run| run.add(&read)).await {
+                Err(e) => e.to_string(),
+                Ok(added) => trial_note(added).to_owned(),
+            },
+        };
+        *self.shown.lock().unwrap() = Some(Shown {
+            view: OverlayView::Trial,
+            raw: Err(note),
+        });
     }
 
     /// Ticks what the game's log says the characters here have received. True
@@ -607,6 +672,36 @@ mod tests {
         block_on(s.confirm(1, confirmed)).unwrap();
         assert_eq!(block_on(s.confirmed(1)).unwrap(), confirmed);
         assert_eq!(block_on(s.confirmed(2)).unwrap(), Confirmed::default());
+    }
+
+    #[test]
+    fn a_trial_is_kept_and_shown_in_the_overlay() {
+        let s = session();
+        let seen = |id: &str| Reading {
+            id: id.into(),
+            step: 1,
+            sure: true,
+        };
+        block_on(s.read_trial(Ok(vec![seen("drought")])));
+        let shown = block_on(s.overlay_state());
+        assert!(shown.view == OverlayView::Trial && shown.error.is_none());
+        block_on(s.read_trial(Ok(Vec::new())));
+        assert!(block_on(s.overlay_state()).error.is_some());
+        block_on(s.read_trial(Err("고장".into())));
+        assert_eq!(block_on(s.overlay_state()).error.unwrap(), "고장");
+        assert_eq!(block_on(s.trial()).unwrap().offered.len(), 1);
+        block_on(s.change_trial(|run| run.choose(0)))
+            .unwrap()
+            .unwrap();
+        assert_eq!(block_on(s.trial()).unwrap().step_of("drought"), Some(1));
+        // Another character plays another trial.
+        block_on(s.follow(&super::Seen {
+            name: "Mine".into(),
+            class: "위치헌터".into(),
+            level: 41,
+        }))
+        .unwrap();
+        assert_eq!(block_on(s.trial()).unwrap(), Run::default());
     }
 
     #[test]

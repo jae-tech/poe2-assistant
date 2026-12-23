@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-trial"
+description = "Enables the choose_trial command without any pre-configured scope."
+commands.allow = ["choose_trial"]
+
+[[permission]]
+identifier = "deny-choose-trial"
+description = "Denies the choose_trial command without any pre-configured scope."
+commands.deny = ["choose_trial"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-trial"
+description = "Enables the save_trial command without any pre-configured scope."
+commands.allow = ["save_trial"]
+
+[[permission]]
+identifier = "deny-save-trial"
+description = "Denies the save_trial command without any pre-configured scope."
+commands.deny = ["save_trial"]
