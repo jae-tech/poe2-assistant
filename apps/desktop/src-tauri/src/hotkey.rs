@@ -15,6 +15,7 @@ pub enum HotkeyAction {
     Compare,
     Trade,
     Close,
+    ClickThrough,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -25,6 +26,7 @@ pub struct Hotkeys {
     pub compare: String,
     pub trade: String,
     pub close: String,
+    pub click_through: String,
 }
 
 impl Default for Hotkeys {
@@ -34,28 +36,42 @@ impl Default for Hotkeys {
             compare: "Alt+C".into(),
             trade: "Alt+D".into(),
             close: "Alt+X".into(),
+            click_through: "Alt+V".into(),
         }
     }
 }
 
 impl Hotkeys {
-    pub fn entries(&self) -> [(HotkeyAction, &str); 4] {
+    pub fn entries(&self) -> [(HotkeyAction, &str); 5] {
         [
             (HotkeyAction::Analyze, &self.analyze),
             (HotkeyAction::Compare, &self.compare),
             (HotkeyAction::Trade, &self.trade),
             (HotkeyAction::Close, &self.close),
+            (HotkeyAction::ClickThrough, &self.click_through),
         ]
     }
 
-    /// Settings saved before the trade key existed may use its default for
-    /// something else. The player's own choice stays.
-    pub fn make_room_for_trade(&mut self) {
-        for key in ["Alt+Shift+D", "Alt+Shift+T", "Alt+Shift+F"] {
-            if self.parse().is_ok() {
-                return;
+    /// Settings saved before a key existed may use its default for something
+    /// else. The player's own choice stays and the newer key moves.
+    pub fn make_room_for_new(&mut self) {
+        let mut used = vec![
+            self.analyze.clone(),
+            self.compare.clone(),
+            self.close.clone(),
+        ];
+        for (key, letters) in [
+            (&mut self.trade, ["D", "T", "F"]),
+            (&mut self.click_through, ["V", "Z", "N"]),
+        ] {
+            if is_used(&used, key) {
+                let free = letters
+                    .iter()
+                    .map(|l| format!("Alt+Shift+{l}"))
+                    .find(|k| !is_used(&used, k));
+                *key = free.unwrap_or_default();
             }
-            self.trade = key.into();
+            used.push(key.clone());
         }
     }
 
@@ -72,6 +88,11 @@ impl Hotkeys {
             })
             .collect()
     }
+}
+
+fn is_used(used: &[String], key: &str) -> bool {
+    let id = |text: &str| parse_shortcut(text).ok().map(|s| s.id());
+    id(key).is_some_and(|key| used.iter().any(|u| id(u) == Some(key)))
 }
 
 /// A key without Alt, Ctrl or Shift would be taken away from the game, so
@@ -138,7 +159,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_valid() {
-        assert_eq!(Hotkeys::default().parse().unwrap().len(), 4);
+        assert_eq!(Hotkeys::default().parse().unwrap().len(), 5);
     }
 
     #[test]
@@ -157,10 +178,22 @@ mod tests {
         let old = r#"{"analyze":"Alt+D","compare":"Alt+C","close":"Alt+X"}"#;
         let mut old: Hotkeys = serde_json::from_str(old).unwrap();
         assert!(old.parse().is_err());
-        old.make_room_for_trade();
+        old.make_room_for_new();
         assert_eq!(
             (old.analyze.as_str(), old.trade.as_str()),
             ("Alt+D", "Alt+Shift+D")
+        );
+        assert!(old.parse().is_ok());
+    }
+
+    #[test]
+    fn an_older_choice_of_the_click_through_key_stays() {
+        let old = r#"{"analyze":"Alt+A","compare":"Alt+C","trade":"Alt+V","close":"Alt+X"}"#;
+        let mut old: Hotkeys = serde_json::from_str(old).unwrap();
+        old.make_room_for_new();
+        assert_eq!(
+            (old.trade.as_str(), old.click_through.as_str()),
+            ("Alt+V", "Alt+Shift+V")
         );
         assert!(old.parse().is_ok());
     }

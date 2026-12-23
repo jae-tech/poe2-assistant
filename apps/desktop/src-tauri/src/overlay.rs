@@ -2,12 +2,120 @@
 //! the game, and showing it leaves the keyboard focus where it was.
 
 use crate::session::Session;
+use crate::tray;
 use serde::{Deserialize, Serialize};
-use tauri::{AppHandle, Emitter, Manager, PhysicalPosition, WebviewWindow};
+use std::sync::atomic::{AtomicBool, Ordering};
+use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
+use ts_rs::TS;
 
 pub const LABEL: &str = "overlay";
 const POSITION_KEY: &str = "overlayPosition";
+const LAYOUT_KEY: &str = "overlayLayout";
 const MARGIN: i32 = 24;
+
+/// What the player chose on the overlay itself. It is stored apart from the
+/// settings, whose form would otherwise write back an older choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct OverlayLayout {
+    pub width: u32,
+    /// The window is as tall as its content, up to this.
+    pub max_height: u32,
+    /// It can be neither moved nor resized.
+    pub pinned: bool,
+}
+
+impl Default for OverlayLayout {
+    fn default() -> Self {
+        Self {
+            width: 380,
+            max_height: 680,
+            pinned: false,
+        }
+    }
+}
+
+impl OverlayLayout {
+    /// The same limits are in `src/lib/overlay.ts`.
+    fn checked(self) -> Self {
+        Self {
+            width: self.width.clamp(340, 640),
+            max_height: self.max_height.clamp(200, 1000),
+            ..self
+        }
+    }
+}
+
+/// Whether clicks go through the overlay to the game. It is off after every
+/// start of the app, so that starting again always brings the buttons back.
+#[derive(Default)]
+pub struct ClickThrough(AtomicBool);
+
+impl ClickThrough {
+    pub fn on(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+}
+
+pub async fn layout(session: &Session) -> OverlayLayout {
+    let stored: Option<OverlayLayout> = session.store.setting(LAYOUT_KEY).await.ok().flatten();
+    stored.unwrap_or_default().checked()
+}
+
+pub async fn save_layout(app: &AppHandle, layout: OverlayLayout) -> Result<(), String> {
+    app.state::<Session>()
+        .store
+        .set_setting(LAYOUT_KEY, &layout.checked())
+        .await
+        .map_err(|e| e.to_string())?;
+    app.emit_to(LABEL, "overlay-changed", ())
+        .map_err(|e| e.to_string())
+}
+
+pub fn set_click_through(app: &AppHandle, on: bool) -> tauri::Result<()> {
+    let Some(window) = app.get_webview_window(LABEL) else {
+        return Ok(());
+    };
+    window.set_ignore_cursor_events(on)?;
+    app.state::<ClickThrough>().0.store(on, Ordering::Relaxed);
+    tray::show_click_through(app, on);
+    // A click on the overlay's button gave it the keyboard. Hiding it hands
+    // the keyboard back to the window behind, which is the game.
+    if on && window.is_visible()? && window.is_focused()? {
+        window.hide()?;
+        show_without_focus(&window)?;
+    }
+    app.emit_to(LABEL, "overlay-changed", ())
+}
+
+/// The hotkey does nothing while there is no overlay to see the change on.
+pub fn toggle_click_through(app: &AppHandle) -> tauri::Result<()> {
+    match app.get_webview_window(LABEL) {
+        Some(window) if window.is_visible()? => {
+            set_click_through(app, !app.state::<ClickThrough>().on())
+        }
+        _ => Ok(()),
+    }
+}
+
+/// Back to the first place and size, with buttons that can be clicked.
+pub async fn reset(app: &AppHandle) -> Result<(), String> {
+    let store = &app.state::<Session>().store;
+    store
+        .set_setting(POSITION_KEY, &None::<Position>)
+        .await
+        .map_err(|e| e.to_string())?;
+    save_layout(app, OverlayLayout::default()).await?;
+    let place = async {
+        set_click_through(app, false)?;
+        if let Some(window) = app.get_webview_window(LABEL) {
+            arrange(app, &window).await?;
+        }
+        Ok(())
+    };
+    place.await.map_err(|e: tauri::Error| e.to_string())
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 struct Position {
@@ -55,19 +163,39 @@ fn area(m: &tauri::Monitor) -> Area {
     }
 }
 
-async fn target(app: &AppHandle, window: &WebviewWindow) -> Option<Position> {
-    let saved = app
+async fn target(app: &AppHandle, window: &WebviewWindow, width: u32) -> Option<Position> {
+    let saved: Option<Option<Position>> = app
         .state::<Session>()
         .store
         .setting(POSITION_KEY)
         .await
         .ok()
         .flatten();
+    let saved = saved.flatten();
     let monitors: Vec<Area> = window.available_monitors().ok()?.iter().map(area).collect();
     let main = window.primary_monitor().ok()?.as_ref().map(area);
     let main = main.or(monitors.first().copied())?;
-    let width = window.outer_size().ok()?.width as i32;
+    let width = (f64::from(width) * window.scale_factor().ok()?) as i32;
     Some(place(saved, &monitors, main, width))
+}
+
+/// Puts the window at its place in its width. The page sets the height.
+async fn arrange(app: &AppHandle, window: &WebviewWindow) -> tauri::Result<()> {
+    let width = layout(&app.state::<Session>()).await.width;
+    let height = window
+        .inner_size()?
+        .to_logical::<f64>(window.scale_factor()?);
+    if let Some(p) = target(app, window, width).await {
+        window.set_position(PhysicalPosition::new(p.x, p.y))?;
+    }
+    window.set_size(LogicalSize::new(f64::from(width), height.height))
+}
+
+fn show_without_focus(window: &WebviewWindow) -> tauri::Result<()> {
+    window.set_focusable(false)?;
+    window.show()?;
+    // A later click may focus it, so that Esc works there.
+    window.set_focusable(true)
 }
 
 pub async fn show(app: &AppHandle) -> tauri::Result<()> {
@@ -76,13 +204,8 @@ pub async fn show(app: &AppHandle) -> tauri::Result<()> {
     };
     app.emit_to(LABEL, "overlay-changed", ())?;
     if !window.is_visible()? {
-        if let Some(p) = target(app, &window).await {
-            window.set_position(PhysicalPosition::new(p.x, p.y))?;
-        }
-        window.show()?;
-        // Shown without taking focus. A later click may focus it, so that
-        // Esc works there.
-        window.set_focusable(true)?;
+        arrange(app, &window).await?;
+        show_without_focus(&window)?;
     }
     Ok(())
 }
@@ -137,6 +260,26 @@ mod tests {
             place(Some(p), &[MAIN], MAIN, 380),
             Position { x: 2156, y: 96 }
         );
+    }
+
+    #[test]
+    fn a_wider_overlay_still_starts_inside_the_screen() {
+        assert_eq!(place(None, &[MAIN], MAIN, 640), Position { x: 1896, y: 96 });
+    }
+
+    #[test]
+    fn a_stored_layout_stays_usable() {
+        let tiny: OverlayLayout = serde_json::from_str(r#"{"width":1,"maxHeight":99999}"#).unwrap();
+        let tiny = tiny.checked();
+        assert_eq!((tiny.width, tiny.max_height), (340, 1000));
+        assert!(!tiny.pinned);
+        let first = OverlayLayout::default();
+        assert_eq!(first.checked(), first);
+    }
+
+    #[test]
+    fn clicks_reach_the_overlay_after_a_start() {
+        assert!(!ClickThrough::default().on());
     }
 
     #[test]

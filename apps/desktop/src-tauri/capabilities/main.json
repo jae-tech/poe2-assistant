@@ -48,6 +48,7 @@
     "allow-delete-price",
     "allow-settings-view",
     "allow-save-settings",
+    "allow-reset-overlay",
     "allow-delete-records",
     "allow-update-view",
     "allow-check-update",

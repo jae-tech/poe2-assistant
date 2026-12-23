@@ -1,8 +1,9 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { LogicalSize } from '@tauri-apps/api/dpi';
+  import { LogicalSize, PhysicalPosition } from '@tauri-apps/api/dpi';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { api, live } from '#lib/api.ts';
+  import type { OverlayLayout } from '#lib/bindings/OverlayLayout.ts';
   import type { OverlayState } from '#lib/bindings/OverlayState.ts';
   import Advice from '#lib/features/Advice.svelte';
   import CompareTable from '#lib/features/CompareTable.svelte';
@@ -11,21 +12,28 @@
   import ModList from '#lib/features/ModList.svelte';
   import { price } from '#lib/format.ts';
   import { outlookLabel } from '#lib/labels.ts';
+  import { resized } from '#lib/overlay.ts';
 
   let shown = $state<OverlayState | null>(null);
   let opacity = $state(94);
   let closeKey = $state('');
+  let throughKey = $state('');
+  let clickThrough = $state(false);
+  let layout = $state.raw<OverlayLayout>({ width: 380, maxHeight: 680, pinned: false });
 
   onMount(() => {
     // The window is transparent; only the frame below paints.
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
     const load = async () => {
-      const [state, view] = await Promise.all([api.overlayState(), api.settingsView()]);
+      const [state, view, win] = await Promise.all([api.overlayState(), api.settingsView(), api.overlayWindow()]);
       shown = state;
       opacity = view.settings.overlayOpacity;
-      const { close } = view.settings.hotkeys;
-      closeKey = view.takenHotkeys.includes(close) ? '' : close;
+      const works = (key: string) => (view.takenHotkeys.includes(key) ? '' : key);
+      closeKey = works(view.settings.hotkeys.close);
+      throughKey = works(view.settings.hotkeys.clickThrough);
+      clickThrough = win.clickThrough;
+      if (!pull) layout = win.layout;
     };
     const stops = [live(load), live(load, 'overlay-changed')];
     return () => stops.forEach((stop) => stop());
@@ -33,13 +41,45 @@
 
   // The window is as tall as its content, so it covers no more of the game
   // than it needs. Longer content scrolls.
-  const WIDTH = 380;
-  const MAX_HEIGHT = 680;
   const FRAME = 58; // bar, padding and border around the content
   let content = $state(0);
+  const height = $derived(Math.min(layout.maxHeight, content + FRAME));
   $effect(() => {
-    if (content > 0) void getCurrentWindow().setSize(new LogicalSize(WIDTH, Math.min(MAX_HEIGHT, content + FRAME)));
+    if (content > 0) void getCurrentWindow().setSize(new LogicalSize(layout.width, height));
   });
+
+  // The corners are pulled here and not by the system, whose resize border
+  // would also work on a pinned window. The left one is there because the
+  // overlay starts at the right edge of the screen.
+  type Side = 'left' | 'right';
+  let pull: { side: Side; x: number; y: number; from: OverlayLayout; shown: number; at?: PhysicalPosition; scale: number } | null = null;
+  async function startPull(e: PointerEvent & { currentTarget: HTMLElement }, side: Side) {
+    if (e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const started = (pull = { side, x: e.screenX, y: e.screenY, from: layout, shown: height, scale: 1 });
+    if (side === 'right') return;
+    const [at, scale] = await Promise.all([getCurrentWindow().outerPosition(), getCurrentWindow().scaleFactor()]);
+    Object.assign(started, { at, scale });
+  }
+  function movePull(e: PointerEvent) {
+    if (!pull) return;
+    const { side, x, y, from, shown, at, scale } = pull;
+    if (side === 'left' && !at) return;
+    const dx = side === 'left' ? x - e.screenX : e.screenX - x;
+    layout = resized(from, shown, content + FRAME, dx, e.screenY - y);
+    // The right edge stays where it is.
+    if (at) void getCurrentWindow().setPosition(new PhysicalPosition(Math.round(at.x - (layout.width - from.width) * scale), at.y));
+  }
+  function endPull() {
+    if (!pull) return;
+    pull = null;
+    void api.saveOverlayLayout(layout);
+  }
+
+  function pin() {
+    layout = { ...layout, pinned: !layout.pinned };
+    void api.saveOverlayLayout(layout);
+  }
 
   const a = $derived(shown?.analysis ?? null);
   const best = $derived(a?.fit.slots[0]);
@@ -48,12 +88,26 @@
 
 <svelte:window onkeydown={(e) => e.key === 'Escape' && api.hideOverlay()} />
 
-<div class="flex h-screen flex-col border border-bronze" style="background: color-mix(in srgb, var(--color-base) {opacity}%, transparent)">
-  <div class="flex h-8 shrink-0 cursor-move items-center border-b border-line pl-3 text-[12px] text-muted" data-tauri-drag-region>
-    <span class="pointer-events-none">끌어서 옮기기</span>
-    <button class="ml-auto h-full px-3 hover:bg-active hover:text-text" onclick={() => api.hideOverlay()}>
-      닫기{closeKey && ` (${closeKey})`}
-    </button>
+<div class="relative flex h-screen flex-col border border-bronze" style="background: color-mix(in srgb, var(--color-base) {opacity}%, transparent)">
+  <div
+    class="flex h-8 shrink-0 items-center border-b border-line pl-3 text-[12px] whitespace-nowrap text-muted {layout.pinned || clickThrough ? '' : 'cursor-move'}"
+    data-tauri-drag-region={layout.pinned || clickThrough ? undefined : ''}
+  >
+    {#if clickThrough}
+      <span class="text-accent" role="status">클릭 통과 중</span>
+      <span class="ml-auto px-3">{throughKey ? `${throughKey}로 해제` : '트레이 메뉴에서 해제'}{closeKey && `, ${closeKey}로 닫기`}</span>
+    {:else}
+      <span class="pointer-events-none">{layout.pinned ? '위치 고정됨' : '끌어서 옮기기'}</span>
+      <button class="ml-auto h-full px-2 hover:bg-active hover:text-text {layout.pinned ? 'text-accent' : ''}" aria-pressed={layout.pinned} onclick={pin}>고정</button>
+      <button
+        class="h-full px-2 hover:bg-active hover:text-text"
+        title="클릭이 게임에 전달됩니다. {throughKey ? `${throughKey} 또는 트레이 메뉴` : '트레이 메뉴'}에서 해제하세요."
+        onclick={() => api.startClickThrough()}>클릭 통과</button
+      >
+      <button class="h-full pr-3 pl-2 hover:bg-active hover:text-text" onclick={() => api.hideOverlay()}>
+        닫기{closeKey && ` (${closeKey})`}
+      </button>
+    {/if}
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto p-3">
    <div class="flex flex-col gap-3" bind:offsetHeight={content}>
@@ -102,4 +156,19 @@
     {/if}
    </div>
   </div>
+  {#if !layout.pinned && !clickThrough}
+    {#each ['left', 'right'] as const as side (side)}
+    <div
+      class="absolute bottom-0 size-4 touch-none {side === 'left' ? 'left-0 cursor-nesw-resize' : 'right-0 cursor-nwse-resize'}"
+      style="background: linear-gradient({side === 'left' ? 225 : 135}deg, transparent 50%, var(--color-bronze) 50%)"
+      title="끌어서 크기 조절"
+      data-side={side}
+      role="presentation"
+      onpointerdown={(e) => startPull(e, side)}
+      onpointermove={movePull}
+      onpointerup={endPull}
+      onpointercancel={endPull}
+    ></div>
+    {/each}
+  {/if}
 </div>
