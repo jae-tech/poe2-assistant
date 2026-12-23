@@ -56,7 +56,8 @@ export const api = {
   deleteRecords: () => invoke<void>('delete_records'),
   updateView: () => invoke<UpdateView>('update_view'),
   checkUpdate: () => invoke<void>('check_update'),
-  installUpdate: () => invoke<void>('install_update')
+  installUpdate: () => invoke<void>('install_update'),
+  setAutoUpdate: (enabled: boolean) => invoke<void>('set_auto_update', { enabled })
 };
 
 /** Runs `load` now and again whenever an event arrives. Use inside `onMount`. */

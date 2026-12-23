@@ -19,6 +19,8 @@ const TICK: Duration = Duration::from_secs(30);
 const IDLE: Duration = Duration::from_secs(10 * 60);
 const ANSWER: Duration = Duration::from_secs(30);
 const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
+/// Whether the app updates by itself.
+const AUTOMATIC_KEY: &str = "autoUpdate";
 /// The version that was installed unasked and must start in the tray.
 const QUIET_START_KEY: &str = "quietStartVersion";
 
@@ -46,6 +48,8 @@ pub struct UpdateView {
     pub version: Option<String>,
     /// What that version changes, one entry per line of its release notes.
     pub changes: Vec<String>,
+    /// Checks and installs without being asked.
+    pub automatic: bool,
 }
 
 struct Ready {
@@ -57,6 +61,8 @@ struct State {
     view: UpdateView,
     ready: Option<Arc<Ready>>,
     last_use: Instant,
+    last_check: Option<Instant>,
+    automatic: bool,
 }
 
 pub struct Updates(Mutex<State>);
@@ -67,13 +73,19 @@ impl Default for Updates {
             view: UpdateView::default(),
             ready: None,
             last_use: Instant::now(),
+            last_check: None,
+            automatic: true,
         }))
     }
 }
 
 impl Updates {
     pub fn view(&self) -> UpdateView {
-        self.0.lock().unwrap().view.clone()
+        let state = self.0.lock().unwrap();
+        UpdateView {
+            automatic: state.automatic,
+            ..state.view.clone()
+        }
     }
 
     /// The player just did something with the app.
@@ -91,6 +103,7 @@ impl Updates {
             return false;
         }
         state.view.status = UpdateStatus::Checking;
+        state.last_check = Some(Instant::now());
         true
     }
 
@@ -111,6 +124,10 @@ pub enum After {
 
 fn may_install_unasked(window_open: bool, unused_for: Duration) -> bool {
     !window_open && unused_for >= IDLE
+}
+
+fn check_is_due(automatic: bool, last_check: Option<Duration>) -> bool {
+    automatic && last_check.is_none_or(|ago| ago >= CHECK_EVERY)
 }
 
 fn changes(notes: Option<&str>) -> Vec<String> {
@@ -160,6 +177,7 @@ fn view_of(update: &Update, status: UpdateStatus) -> UpdateView {
         status,
         version: Some(update.version.clone()),
         changes: changes(update.body.as_deref()),
+        ..UpdateView::default()
     }
 }
 
@@ -184,7 +202,7 @@ async fn look(app: &AppHandle) -> Result<Option<Ready>, Box<dyn std::error::Erro
 /// there is nothing to install or the installer did not start.
 pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
     let ready = app.state::<Updates>().ready();
-    let ready = ready.ok_or("받아 둔 새 버전이 없습니다.")?;
+    let ready = ready.ok_or("설치할 새 버전이 없습니다.")?;
     let quiet = (after == After::Tray).then(|| ready.update.version.clone());
     let store = &app.state::<Session>().store;
     let _ = store.set_setting(QUIET_START_KEY, &quiet).await;
@@ -210,7 +228,24 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
         state.ready = None;
         state.view.status = UpdateStatus::Failed;
     });
-    Err("업데이트를 설치하지 못했습니다. 잠시 뒤 다시 시도해 주세요.".to_owned())
+    Err("업데이트를 설치하지 못했습니다. 잠시 후 다시 시도해 주세요.".to_owned())
+}
+
+/// Off means that nothing is looked for, downloaded or installed until the
+/// player asks for it.
+pub async fn set_automatic(app: &AppHandle, automatic: bool) -> Result<(), String> {
+    let store = &app.state::<Session>().store;
+    let saved = store.set_setting(AUTOMATIC_KEY, &automatic).await;
+    saved.map_err(|e| e.to_string())?;
+    set(app, |state| state.automatic = automatic);
+    Ok(())
+}
+
+/// The player's choice from an earlier run.
+pub async fn load_automatic(session: &Session, updates: &Updates) {
+    if let Ok(Some(automatic)) = session.store.setting(AUTOMATIC_KEY).await {
+        updates.0.lock().unwrap().automatic = automatic;
+    }
 }
 
 /// Whether this start follows an update nobody asked for. True only once.
@@ -234,23 +269,26 @@ fn window_open(app: &AppHandle) -> bool {
     windows.values().any(|w| w.is_visible().unwrap_or(true))
 }
 
-/// Checks from time to time, and installs what is ready while the app is idle.
+/// While automatic updates are on, checks from time to time and installs what
+/// is ready once the app is idle.
 pub async fn keep_current(app: AppHandle) {
     tokio::time::sleep(FIRST_CHECK).await;
     loop {
-        check(&app).await;
-        let checked = Instant::now();
-        while checked.elapsed() < CHECK_EVERY {
-            tokio::time::sleep(TICK).await;
-            let (ready, unused_for) = {
-                let updates = app.state::<Updates>();
-                let state = updates.0.lock().unwrap();
-                (state.ready.is_some(), state.last_use.elapsed())
-            };
-            if ready && may_install_unasked(window_open(&app), unused_for) {
-                let _ = install(&app, After::Tray).await;
-            }
+        let (due, install_ready) = {
+            let updates = app.state::<Updates>();
+            let state = updates.0.lock().unwrap();
+            let idle = may_install_unasked(window_open(&app), state.last_use.elapsed());
+            (
+                check_is_due(state.automatic, state.last_check.map(|t| t.elapsed())),
+                state.automatic && state.ready.is_some() && idle,
+            )
+        };
+        if install_ready {
+            let _ = install(&app, After::Tray).await;
+        } else if due {
+            check(&app).await;
         }
+        tokio::time::sleep(TICK).await;
     }
 }
 
@@ -263,6 +301,29 @@ mod tests {
         assert!(may_install_unasked(false, IDLE));
         assert!(!may_install_unasked(true, IDLE));
         assert!(!may_install_unasked(false, IDLE - Duration::from_secs(1)));
+    }
+
+    #[test]
+    fn the_app_looks_by_itself_only_when_that_is_on() {
+        assert!(check_is_due(true, None));
+        assert!(check_is_due(true, Some(CHECK_EVERY)));
+        assert!(!check_is_due(true, Some(TICK)));
+        assert!(!check_is_due(false, None));
+        assert!(!check_is_due(false, Some(CHECK_EVERY)));
+    }
+
+    #[test]
+    fn turning_automatic_updates_off_is_remembered() {
+        use tauri::async_runtime::block_on;
+        let store = block_on(persistence::Store::in_memory()).unwrap();
+        let judge = crate::build::Judge::new("nowhere".into(), || ());
+        let session = Session::new(store, judge);
+        let updates = Updates::default();
+        block_on(load_automatic(&session, &updates));
+        assert!(updates.view().automatic);
+        block_on(session.store.set_setting(AUTOMATIC_KEY, &false)).unwrap();
+        block_on(load_automatic(&session, &updates));
+        assert!(!updates.view().automatic);
     }
 
     #[test]

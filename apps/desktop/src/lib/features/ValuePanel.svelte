@@ -3,7 +3,7 @@
 
   let { value }: { value: ItemValueResult } = $props();
 
-  const parts = { quality: '옵션 등급', effective: '쓸모 있는 옵션', synergy: '옵션 궁합', base: '아이템 레벨' } as const;
+  const parts = { quality: '옵션 등급', effective: '유용한 옵션', synergy: '옵션 시너지', base: '아이템 레벨' } as const;
 </script>
 
 {#if value.status === 'withheld'}
@@ -25,7 +25,7 @@
     {/each}
   </dl>
   {#if value.builds.length}
-    <p class="mt-2 text-[13px]"><span class="text-muted">어울리는 빌드</span> {value.builds.slice(0, 2).map((b) => b.label).join(', ')}</p>
+    <p class="mt-2 text-[13px]"><span class="text-muted">어울리는 빌드:</span> {value.builds.slice(0, 2).map((b) => b.label).join(', ')}</p>
   {/if}
-  <p class="mt-2 text-[12px] text-muted">아직 검증 중인 점수이며 가격이 아닙니다.</p>
+  <p class="mt-2 text-[12px] text-muted">시험 중인 점수이며 실제 시세와는 관계없습니다.</p>
 {/if}

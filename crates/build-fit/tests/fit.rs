@@ -203,7 +203,7 @@ fn losing_spirit_below_the_reservation_warns() {
     let armour = |n: &str, m: &str| item("Body Armours", n, m);
     let e = worn([(EquipSlot::Body, armour("Old", "+30 to Spirit"))]);
     let r = fit(&armour("New", "+90 to maximum Life"), &profile(), &e);
-    assert!(r.slots[0].warnings[0].starts_with("정신력 100 → 70, 점유 90"));
+    assert!(r.slots[0].warnings[0].starts_with("정신력 100 → 70, 점유량 90"));
 }
 
 #[test]
@@ -234,7 +234,7 @@ fn a_swap_that_disables_other_gear_warns() {
     let r = fit(&item("Belts", "New", "+90 to maximum Life"), &profile(), &e);
     assert_eq!(
         r.slots[0].warnings,
-        ["힘 100 → 80, Crusher에 필요한 90보다 적습니다"]
+        ["힘 100 → 80, Crusher 요구 수치 90에 미달"]
     );
 }
 
@@ -363,5 +363,5 @@ fn calculated_damage_is_not_counted_twice() {
         vec![],
     );
     assert_eq!(split.outlook, Outlook::Similar);
-    assert!(split.warnings.iter().any(|w| w.contains("늘기도")));
+    assert!(split.warnings.iter().any(|w| w.contains("늘거나")));
 }

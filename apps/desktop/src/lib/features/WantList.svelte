@@ -19,7 +19,7 @@
   }
 </script>
 
-<ol class="flex flex-wrap items-center gap-1.5" aria-label="{name}에서 원하는 옵션, 중요한 순서">
+<ol class="flex flex-wrap items-center gap-1.5" aria-label="{name} 추천 옵션, 중요한 순서">
   {#each guide.wants as id, i (id)}
     <li class="flex items-center border border-line bg-well text-[13px]">
       <span class="py-1 pl-2"><span class="mr-1 text-muted">{i + 1}</span>{label(id)}</span>
@@ -29,12 +29,12 @@
       <button class="px-1.5 py-1 text-muted hover:text-negative" aria-label="{label(id)} 빼기" title="빼기" onclick={() => onchange(guide.wants.filter((w) => w !== id))}>×</button>
     </li>
   {:else}
-    <li class="text-[13px] text-muted">정한 옵션이 없어 빌드 유형으로 판단합니다.</li>
+    <li class="text-[13px] text-muted">지정한 옵션이 없어 빌드 유형을 기준으로 평가합니다.</li>
   {/each}
   <li>
     <select
       class="field w-auto! py-1! text-[13px]"
-      aria-label="{name}에 옵션 더하기"
+      aria-label="{name}에 옵션 추가"
       value=""
       onchange={(e) => {
         const id = e.currentTarget.value;
@@ -42,7 +42,7 @@
         if (id) onchange([...guide.wants, id]);
       }}
     >
-      <option value="">옵션 더하기</option>
+      <option value="">옵션 추가</option>
       {#each others as w (w.id)}<option value={w.id}>{w.label}</option>{/each}
     </select>
   </li>

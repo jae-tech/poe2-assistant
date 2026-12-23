@@ -7,7 +7,7 @@
 
   let { data, league = '' }: { data: Analysis; league?: string } = $props();
 
-  const kinds: Record<PriceKind, string> = { asking: '판매 호가', sold: '거래된 가격' };
+  const kinds: Record<PriceKind, string> = { asking: '판매 희망가', sold: '실제 거래가' };
   let open = $state(false);
   let kind = $state<PriceKind>('asking');
   let amount = $state<number | null>(null);
@@ -35,8 +35,8 @@
 </script>
 
 {#if data.market.status === 'unknown'}
-  <p class="title text-[20px] text-muted">시세 미확인</p>
-  <p class="mt-1 text-[13px]">거래소에서 본 가격을 적어 두면 여기에 표시합니다.</p>
+  <p class="title text-[20px] text-muted">시세 정보 없음</p>
+  <p class="mt-1 text-[13px]">거래소에서 확인한 가격을 기록하면 여기에 표시됩니다.</p>
 {:else}
   {#each data.market.summaries as s (s.kind + s.currency + s.league)}
     <div class="mb-2">
@@ -80,7 +80,7 @@
     {#each list as p (p.id)}
       <p class="flex items-center gap-2">
         {num(p.amount)} {p.currency}, {when(p.observedAt)}
-        <button class="btn btn-quiet ml-auto px-2 py-0" onclick={() => api.deletePrice(p.id)}>지우기</button>
+        <button class="btn btn-quiet ml-auto px-2 py-0" onclick={() => api.deletePrice(p.id)}>삭제</button>
       </p>
     {/each}
   </details>

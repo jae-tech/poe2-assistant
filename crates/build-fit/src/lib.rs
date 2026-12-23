@@ -300,12 +300,12 @@ fn taken_off<'a>(
     }
     off.push(other);
     let why = if off_hand.class == ItemClass::Quiver {
-        "화살통은 활과만 낄 수 있어"
+        "화살통은 활과 함께만 착용할 수 있어"
     } else {
         "양손 무기라서"
     };
     let note = format!(
-        "{why} {} 장비도 빼야 합니다. 패시브에 따라 예외가 있을 수 있습니다.",
+        "{why} {} 장비도 해제해야 합니다. 패시브에 따라 예외가 있을 수 있습니다.",
         other.title()
     );
     (off, Some(note))
@@ -418,22 +418,22 @@ fn compare(
         score += weight * mean;
         if changes.iter().any(|c| *c >= DISAGREEMENT) && changes.iter().any(|c| *c <= -DISAGREEMENT)
         {
-            warnings.push("스킬이나 적에 따라 피해가 늘기도 하고 줄기도 합니다.".to_owned());
+            warnings.push("스킬이나 적에 따라 피해가 늘거나 줄어듭니다.".to_owned());
         }
     } else if let (Some(d), true) = (&weapon_dps, attacks) {
         score += DPS_WEIGHT * (d.after / d.before - 1.0);
     }
     for (whose, lines) in [
         ("", &guided.ignored),
-        ("착용 장비에서 ", &guided.ignored_worn),
+        ("착용 중인 장비에서 ", &guided.ignored_worn),
     ] {
         if calculated && !lines.is_empty() {
             let lines = lines.join(", ");
-            warnings.push(format!("{whose}피해 계산에 넣지 못한 옵션: {lines}"));
+            warnings.push(format!("{whose}피해 계산에서 제외된 옵션: {lines}"));
         }
     }
     if let (Some(problem), true) = (&guided.problem, worn.is_some()) {
-        warnings.push(format!("{problem} 옵션만으로 비교했습니다."));
+        warnings.push(format!("{problem} 이번에는 옵션만 비교했습니다."));
     }
     let change =
         |id: &str| after.get(id).copied().unwrap_or(0.0) - before.get(id).copied().unwrap_or(0.0);
@@ -452,12 +452,12 @@ fn compare(
     }
     let different_weapon = worn.is_some_and(|w| w.class.is_weapon() && w.class != candidate.class);
     if different_weapon {
-        warnings.push("무기 종류가 달라 쓰던 스킬을 못 쓸 수 있습니다.".to_owned());
+        warnings.push("무기 종류가 달라 지금 쓰는 스킬을 사용하지 못할 수 있습니다.".to_owned());
     }
     let unique =
         candidate.rarity == Rarity::Unique || off.iter().any(|i| i.rarity == Rarity::Unique);
     if unique && !calculated {
-        warnings.push("고유 아이템의 특수 효과는 계산하지 않았습니다.".to_owned());
+        warnings.push("고유 아이템의 특수 효과는 계산에 포함되지 않았습니다.".to_owned());
     }
 
     let outlook = if worn.is_some_and(|w| w.raw.trim() == candidate.raw.trim()) {
@@ -553,11 +553,11 @@ fn check_targets(
                 if after < f64::from(reserved) {
                     missed = true;
                     warnings.push(format!(
-                        "정신력 {total} → {after:.0}, 점유 {reserved}보다 적어 일부 스킬이 꺼집니다"
+                        "정신력 {total} → {after:.0}, 점유량 {reserved}보다 적어 일부 스킬이 비활성화됩니다"
                     ));
                 }
             }
-            _ => missing.push("정신력과 점유량".to_owned()),
+            _ => missing.push("정신력과 정신력 점유량".to_owned()),
         }
     }
     missed
@@ -587,7 +587,7 @@ fn check_other_gear(
                 && now >= r.value
             {
                 warnings.push(format!(
-                    "{label} {now} → {after:.0}, {}에 필요한 {}보다 적습니다",
+                    "{label} {now} → {after:.0}, {} 요구 수치 {}에 미달",
                     item.title(),
                     r.value
                 ));
@@ -617,7 +617,7 @@ fn check_wear(
     if item.class.slots().is_empty() {
         return (
             Wearable::Unknown,
-            vec!["착용하는 아이템이 아닙니다.".to_owned()],
+            vec!["착용할 수 있는 아이템이 아닙니다.".to_owned()],
         );
     }
     let lost = sum(off, catalog);
@@ -639,7 +639,7 @@ fn check_wear(
             None => {
                 from_text = true;
                 if need.unmet {
-                    short.push(format!("{label} {} 필요 (복사할 때 부족)", need.value));
+                    short.push(format!("{label} {} 필요 (현재 부족)", need.value));
                 }
             }
         }
@@ -647,7 +647,7 @@ fn check_wear(
     if !short.is_empty() {
         return (Wearable::No, short);
     }
-    let note = "입력하지 않은 능력치는 복사한 글의 부족 표시로 판단했습니다.";
+    let note = "입력하지 않은 능력치는 복사한 아이템 정보의 요구 사항 표시로 판단했습니다.";
     (
         Wearable::Yes,
         if from_text {

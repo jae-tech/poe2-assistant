@@ -82,7 +82,7 @@
   <AccountRead />
 
   {#if inGame}
-    <p class="text-[13px] text-muted">이름, 직업, 레벨은 자동으로 바뀝니다. 능력치와 저항은 게임 기록과 계정 페이지에 없어서 직접 적어야 합니다.</p>
+    <p class="text-[13px] text-muted">이름, 직업, 레벨은 자동으로 갱신됩니다. 능력치와 저항은 자동으로 불러올 수 없어 직접 입력해야 합니다.</p>
   {/if}
   <fieldset class="grid grid-cols-3 gap-3">
     <label class="label">이름<input class="field" maxlength="60" required readonly={inGame} bind:value={form.name} /></label>
@@ -94,16 +94,16 @@
     <label class="label col-span-3">
       빌드 유형
       <select class="field" bind:value={form.buildType}>
-        <option value={null}>정하지 않음</option>
+        <option value={null}>선택 안 함</option>
         {#each types as t (t.id)}<option value={t.id}>{t.label}</option>{/each}
       </select>
-      <span class="text-[12px]">어떤 옵션을 좋게 볼지 정합니다.</span>
+      <span class="text-[12px]">아이템을 평가할 때 어떤 옵션을 중요하게 볼지 정합니다.</span>
     </label>
   </fieldset>
 
   <fieldset>
     <legend class="title mb-1 text-[15px]">능력치</legend>
-    <p class="mb-3 text-[13px] text-muted">게임 캐릭터 창에 보이는 값을 적어 주세요. 비워 둔 값은 추측하지 않고 '추가 정보 필요'로 표시합니다.</p>
+    <p class="mb-3 text-[13px] text-muted">게임의 캐릭터 창에 표시된 값을 입력하세요. 필요한 값이 비어 있으면 '추가 정보 필요'로 표시됩니다.</p>
     <div class="grid grid-cols-3 gap-3">
       {#each numbers as [key, label] (key)}
         <label class="label">{label}<input class="field" type="number" min="0" readonly={inGame && key === 'level'} bind:value={form.stats[key]} /></label>
@@ -115,14 +115,14 @@
     <legend class="title mb-2 text-[15px]">저항</legend>
     <table class="w-full">
       <thead class="text-left text-[13px] text-muted">
-        <tr><th class="w-24 pb-1 font-normal"></th><th class="pb-1 font-normal">지금 (%)</th><th class="pb-1 pl-3 font-normal">목표 (%)</th></tr>
+        <tr><th class="w-24 pb-1 font-normal"></th><th class="pb-1 font-normal">현재 (%)</th><th class="pb-1 pl-3 font-normal">목표 (%)</th></tr>
       </thead>
       <tbody>
         {#each resistances as [key, label] (key)}
           <tr>
             <th class="text-left font-normal">{label}</th>
-            <td class="py-1"><input class="field" type="number" aria-label="{label} 저항 지금" bind:value={form.stats[key]} /></td>
-            <td class="py-1 pl-3"><input class="field" type="number" aria-label="{label} 저항 목표" bind:value={form.targets[key]} /></td>
+            <td class="py-1"><input class="field" type="number" aria-label="현재 {label} 저항" bind:value={form.stats[key]} /></td>
+            <td class="py-1 pl-3"><input class="field" type="number" aria-label="목표 {label} 저항" bind:value={form.targets[key]} /></td>
           </tr>
         {/each}
       </tbody>
@@ -133,17 +133,17 @@
   <div class="flex items-center gap-3">
     <button class="btn btn-main">{id === 0 ? '캐릭터 등록' : '저장'}</button>
     {#if changed}
-      <button class="btn btn-quiet" type="button" onclick={() => drafts.reset(saved)}>입력 취소</button>
-      <span class="text-[13px] text-accent" role="status">저장하지 않은 변경이 있습니다.</span>
+      <button class="btn btn-quiet" type="button" onclick={() => drafts.reset(saved)}>변경 취소</button>
+      <span class="text-[13px] text-accent" role="status">저장하지 않은 변경 사항이 있습니다.</span>
     {:else if note}<span class="text-[13px] text-muted" role="status">{note}</span>{/if}
     {#if id !== 0}
       <span class="ml-auto flex items-center gap-2 text-[13px]">
         {#if confirming}
-          장비 등록까지 함께 지워집니다.
-          <button class="btn" type="button" onclick={remove}>지우기</button>
+          등록한 장비도 함께 삭제됩니다.
+          <button class="btn" type="button" onclick={remove}>삭제</button>
           <button class="btn btn-quiet" type="button" onclick={() => (confirming = false)}>취소</button>
         {:else}
-          <button class="btn btn-quiet" type="button" onclick={() => (confirming = true)}>캐릭터 지우기</button>
+          <button class="btn btn-quiet" type="button" onclick={() => (confirming = true)}>캐릭터 삭제</button>
         {/if}
       </span>
     {/if}

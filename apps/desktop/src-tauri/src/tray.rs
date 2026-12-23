@@ -16,7 +16,7 @@ fn entry(view: &UpdateView) -> (String, bool) {
         UpdateStatus::Unknown => ("업데이트 확인".to_owned(), true),
         UpdateStatus::Latest => ("업데이트 확인 (최신 버전입니다)".to_owned(), true),
         UpdateStatus::Checking => ("업데이트 확인 중".to_owned(), false),
-        UpdateStatus::Downloading => (format!("{version} 받는 중"), false),
+        UpdateStatus::Downloading => (format!("{version} 다운로드 중"), false),
         UpdateStatus::Ready => (format!("지금 {version} 설치하고 다시 시작"), true),
         UpdateStatus::Failed => ("업데이트 실패, 다시 시도".to_owned(), true),
     }
@@ -74,7 +74,9 @@ fn quit_app(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _ = overlay::hide(&app).await;
-        let _ = update::install(&app, After::Quit).await;
+        if app.state::<Updates>().view().automatic {
+            let _ = update::install(&app, After::Quit).await;
+        }
         app.exit(0);
     });
 }

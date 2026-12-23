@@ -25,8 +25,8 @@
       // Pressing the button again must not lose the way back.
       if (before === item.raw && shown?.undo?.slot === slot) return shown;
       return before && before !== item.raw
-        ? { text: '등록한 장비를 바꿨습니다.', undo: { slot, raw: before } }
-        : { text: '앱에 등록했습니다. 게임 장비는 바뀌지 않습니다.' };
+        ? { text: '등록한 장비를 변경했습니다.', undo: { slot, raw: before } }
+        : { text: '앱에 등록했습니다. 게임 속 장비는 바뀌지 않습니다.' };
     });
   const undo = (u: { slot: EquipSlot; raw: string }) =>
     run(async () => {

@@ -46,6 +46,7 @@
     "allow-delete-records",
     "allow-update-view",
     "allow-check-update",
-    "allow-install-update"
+    "allow-install-update",
+    "allow-set-auto-update"
   ]
 }

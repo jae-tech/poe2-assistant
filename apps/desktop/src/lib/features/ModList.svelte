@@ -16,7 +16,7 @@
           <td class="w-11 py-1.5 text-[12px] text-muted">{j === 0 ? originLabel[m.origin] : ''}</td>
           <td class="py-1.5 pr-3">
             {line.text}
-            {#if line.stat === null}<span class="ml-1 text-[12px] text-muted">(해석 못 함)</span>{/if}
+            {#if line.stat === null}<span class="ml-1 text-[12px] text-muted">(인식 못 함)</span>{/if}
           </td>
           <td class="w-14 py-1.5 text-right text-[12px] whitespace-nowrap text-muted">
             {j === 0 && m.tier !== null ? `${m.tier}등급` : ''}
@@ -26,8 +26,8 @@
               <span
                 class="relative block h-1 bg-line"
                 role="img"
-                aria-label="범위 안에서 {Math.round(roll * 100)}%"
-                title="나올 수 있는 범위 안에서 {Math.round(roll * 100)}%"
+                aria-label="옵션 수치 범위의 {Math.round(roll * 100)}% 지점"
+                title="옵션 수치 범위의 {Math.round(roll * 100)}% 지점"
               >
                 <span class="absolute -top-[3px] h-2.5 w-[3px] -translate-x-1/2 bg-accent" style="left: {roll * 100}%"></span>
               </span>
@@ -43,7 +43,7 @@
 </table>
 {#if item.unknownLines.length}
   <div class="mt-3 border-t border-line pt-2 text-[13px] text-muted">
-    <p>읽지 못한 줄</p>
+    <p>인식하지 못한 내용</p>
     {#each item.unknownLines as l, i (i)}<p class="text-text">{l}</p>{/each}
   </div>
 {/if}

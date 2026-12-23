@@ -28,7 +28,7 @@
       <Icon name={p.icon} />
       {p.label}
       {#if p.href === '/updates' && updates.news}
-        <span class="absolute top-2 right-3.5 size-2 bg-accent"><span class="sr-only">새 소식 있음</span></span>
+        <span class="absolute top-2 right-3.5 size-2 bg-accent"><span class="sr-only">새 버전 있음</span></span>
       {/if}
     </a>
   {/each}

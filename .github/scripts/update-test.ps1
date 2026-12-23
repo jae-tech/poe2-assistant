@@ -1,6 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $name = 'poe2-companion'
-$server = Start-Process python -ArgumentList '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "$env:RUNNER_TEMP\site" -PassThru
+$log = "$env:RUNNER_TEMP\requests.txt"
+$server = Start-Process python -ArgumentList '-u', '-m', 'http.server', '8123', '--bind', '127.0.0.1', '--directory', "$env:RUNNER_TEMP\site" -RedirectStandardError $log -PassThru
 
 function Wait-Until([string]$what, [int]$seconds, [scriptblock]$test) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -21,11 +22,44 @@ function Main-Window { [Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion') 
 function Window-Open { $w = Main-Window; $w -ne [IntPtr]::Zero -and [Win.Api]::IsWindowVisible($w) }
 function App { Get-Process $name -ErrorAction SilentlyContinue | Select-Object -First 1 }
 
+function Version { if (Test-Path $exe) { (Get-Item $exe).VersionInfo.ProductVersion } }
+function Checks { @(Select-String -Path $log -Pattern 'latest.json').Count }
+# Presses things on the update page, over the web view's debugging port.
+function Page([string]$do) {
+  node .github/scripts/update-page.mjs $do
+  if ($LASTEXITCODE) { throw "the update page could not: $do" }
+}
+
 Start-Process "$env:RUNNER_TEMP\old.exe" -ArgumentList '/S' -Wait
 $exe = (Get-ChildItem "$env:LOCALAPPDATA" -Recurse -Depth 2 -Filter "$name.exe" -ErrorAction SilentlyContinue)[0].FullName
 $before = (Get-Item $exe).VersionInfo.ProductVersion
 Write-Host "installed $before at $exe"
 
+# By hand, with automatic updates turned off.
+$old = Start-Process $exe -PassThru
+Wait-Until 'the window opens' 60 { Window-Open }
+Page 'turn-off'
+Stop-Process $old
+$old.WaitForExit()
+$checks = Checks
+$old = Start-Process $exe -PassThru
+Wait-Until 'the window opens again' 60 { Window-Open }
+Start-Sleep 45
+if ((Checks) -ne $checks) { throw 'it looked for a new version although that is off' }
+Write-Host 'ok: nothing is looked for while automatic updates are off'
+Page 'check'
+Start-Sleep 5
+if ($old.HasExited) { throw 'checking alone installed the new version' }
+Page 'install'
+Wait-Until 'the button installs the new version' 120 { (Version) -eq '99.0.0' }
+Wait-Until 'the new version opens its window' 60 { $a = App; $a -and $a.Id -ne $old.Id -and (Window-Open) }
+
+# By itself, from the tray, as on a first start.
+Stop-Process (App)
+Start-Sleep 5
+Remove-Item "$env:APPDATA\dev.jaetech.poe2companion" -Recurse -Force
+Start-Process "$env:RUNNER_TEMP\old.exe" -ArgumentList '/S' -Wait
+if ((Version) -ne $before) { throw 'the old version was not installed again' }
 $old = Start-Process $exe -PassThru
 Wait-Until 'the window opens' 60 { Window-Open }
 $WM_CLOSE = 0x10
@@ -36,7 +70,7 @@ if ($old.HasExited) { throw 'closing the window ended the app' }
 Write-Host 'ok: the app stays in the tray'
 
 # The app waits until nobody has used it for ten minutes.
-Wait-Until 'the new version is installed' 900 { (Test-Path $exe) -and (Get-Item $exe).VersionInfo.ProductVersion -eq '99.0.0' }
+Wait-Until 'the new version is installed' 900 { (Version) -eq '99.0.0' }
 if (((Get-Date) - $old.StartTime).TotalMinutes -lt 10) { throw 'it did not wait until the app was idle' }
 Wait-Until 'the new version runs' 60 { $a = App; $a -and $a.Id -ne $old.Id }
 Start-Sleep 10

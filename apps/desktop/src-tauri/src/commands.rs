@@ -38,7 +38,9 @@ const MAX_TEXT: usize = 60;
 fn short(value: &str, what: &str) -> Reply<String> {
     let value = value.trim();
     if value.chars().count() > MAX_TEXT {
-        return Err(format!("{what}은(는) {MAX_TEXT}자까지 쓸 수 있습니다."));
+        return Err(format!(
+            "{what} 항목은 {MAX_TEXT}자까지 입력할 수 있습니다."
+        ));
     }
     Ok(value.to_owned())
 }
@@ -170,7 +172,7 @@ fn checked_profile(mut p: Profile) -> Reply<Profile> {
         .build_type
         .filter(|id| Catalog::embedded().rules.build_type(id).is_some());
     if p.stats.level.is_some_and(|l| !(1..=100).contains(&l)) {
-        return Err("레벨은 1에서 100 사이로 입력해 주세요.".into());
+        return Err("레벨은 1~100 사이로 입력해 주세요.".into());
     }
     if let (Some(total), Some(reserved)) = (p.stats.spirit, p.stats.spirit_reserved)
         && reserved > total
@@ -328,7 +330,7 @@ pub async fn equip(
     let item = item_parser::parse(&raw).map_err(text)?;
     if !item.class.slots().contains(&slot) {
         return Err(format!(
-            "{}은(는) {} 자리에 등록할 수 없습니다.",
+            "{} 아이템은 {} 부위에 등록할 수 없습니다.",
             item.class_text,
             slot.label_ko()
         ));
@@ -452,8 +454,9 @@ pub async fn save_wants(
 ) -> Reply<()> {
     let id = active_id(&session).await?;
     let stored = session.store.build(id).await.map_err(text)?;
-    let (data, mut guides): (String, Vec<SlotGuide>) = stored.ok_or("빌드 파일이 없습니다.")?;
-    let guide = guides.get_mut(index).ok_or("없는 항목입니다.")?;
+    let (data, mut guides): (String, Vec<SlotGuide>) =
+        stored.ok_or("등록한 빌드 파일이 없습니다.")?;
+    let guide = guides.get_mut(index).ok_or("항목을 찾을 수 없습니다.")?;
     guide.wants = checked_wants(wants);
     session
         .store
@@ -600,6 +603,11 @@ pub fn update_view(updates: State<'_, Updates>) -> UpdateView {
 pub async fn check_update(app: AppHandle) -> Reply<()> {
     update::check(&app).await;
     Ok(())
+}
+
+#[tauri::command]
+pub async fn set_auto_update(app: AppHandle, enabled: bool) -> Reply<()> {
+    update::set_automatic(&app, enabled).await
 }
 
 /// Restarts the app on success.

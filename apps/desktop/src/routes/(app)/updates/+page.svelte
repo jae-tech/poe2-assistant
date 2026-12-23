@@ -12,10 +12,11 @@
   const busy = $derived(view?.status === 'checking' || view?.status === 'downloading');
   const status = $derived.by(() => {
     switch (view?.status) {
-      case 'checking': return '새 버전이 있는지 확인하고 있습니다.';
-      case 'downloading': return `${view.version} 버전을 받고 있습니다.`;
+      case 'checking': return '새 버전을 확인하는 중입니다.';
+      case 'downloading': return `${view.version} 버전을 다운로드하는 중입니다.`;
       case 'latest': return '최신 버전입니다.';
       case 'failed': return '업데이트하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+      case 'unknown': return view.automatic ? '' : '아직 확인하지 않았습니다.';
       default: return '';
     }
   });
@@ -30,6 +31,17 @@
     }
     installing = false;
   }
+
+  async function setAutomatic(e: Event & { currentTarget: HTMLInputElement }) {
+    const box = e.currentTarget;
+    error = '';
+    try {
+      await api.setAutoUpdate(box.checked);
+    } catch (err) {
+      box.checked = !box.checked;
+      error = String(err);
+    }
+  }
 </script>
 
 {#snippet list(changes: string[])}
@@ -43,24 +55,37 @@
     <section>
       <h1 class="title text-[22px]">업데이트</h1>
       <div class="mt-1 flex flex-wrap items-center gap-3">
-        <p>지금 버전 {version}</p>
+        <p>현재 버전 {version}</p>
         {#if status}<p class="text-[13px] text-muted" role="status">{status}</p>{/if}
         {#if view?.status !== 'ready'}
           <button class="btn ml-auto" disabled={busy} onclick={() => api.checkUpdate()}>업데이트 확인</button>
         {/if}
       </div>
+      {#if view}
+        <label class="mt-4 flex items-start gap-3">
+          <input class="mt-1 accent-accent" type="checkbox" checked={view.automatic} onchange={setAutomatic} />
+          <span>
+            자동 업데이트
+            <span class="block text-[13px] text-muted">
+              새 버전을 자동으로 다운로드하고, 앱을 사용하지 않을 때나 종료할 때 설치합니다. 끄면 '업데이트 확인'을 눌러 직접 다운로드하고 설치해야 합니다.
+            </span>
+          </span>
+        </label>
+      {/if}
       {#if error}<p class="mt-2 text-negative" role="alert">{error}</p>{/if}
     </section>
 
     {#if view?.status === 'ready'}
       <section class="plate">
-        <h2 class="title mb-1 text-[17px]">{view.version} 버전이 준비됐습니다</h2>
+        <h2 class="title mb-1 text-[17px]">{view.version} 버전을 설치할 수 있습니다</h2>
         {@render list(view.changes)}
         <div class="mt-3 flex flex-wrap items-center gap-3">
           <button class="btn btn-main" disabled={installing} onclick={install}>
-            {installing ? '설치하는 중' : '지금 설치하고 다시 시작'}
+            {installing ? '설치하는 중…' : '지금 설치하고 다시 시작'}
           </button>
-          <p class="text-[13px] text-muted">그대로 두면 앱을 쓰지 않을 때나 종료할 때 설치합니다.</p>
+          {#if view.automatic}
+            <p class="text-[13px] text-muted">지금 설치하지 않아도 앱을 사용하지 않을 때나 종료할 때 자동으로 설치됩니다.</p>
+          {/if}
         </div>
       </section>
     {/if}
@@ -69,7 +94,7 @@
       <section class="border-t border-line pt-4">
         <h2 class="mb-2 flex items-baseline gap-3">
           <span class="title text-[17px] {i === 0 ? 'text-accent' : ''}">{c.version}</span>
-          <span class="text-[13px] text-muted">{c.date.replaceAll('-', '. ')}{i === 0 ? ', 지금 쓰는 버전' : ''}</span>
+          <span class="text-[13px] text-muted">{c.date.replaceAll('-', '. ')}{i === 0 ? ', 현재 버전' : ''}</span>
         </h2>
         {@render list(c.changes)}
       </section>

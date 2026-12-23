@@ -79,7 +79,13 @@ fn a_good_item_worse_than_the_worn_one_is_for_sale_without_a_price() {
     let better = STRONG.replace("+118(100-119)", "+178(100-179)");
     let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(&better)));
     assert_eq!(a.advice.action, Action::SellReview);
-    assert!(a.advice.reasons.last().unwrap().starts_with("시세 미확인"));
+    assert!(
+        a.advice
+            .reasons
+            .last()
+            .unwrap()
+            .starts_with("시세 정보가 없으니")
+    );
 }
 
 #[test]
@@ -111,7 +117,7 @@ fn a_unique_item_stays_undecided_with_the_price_unknown() {
         a.advice
             .reasons
             .iter()
-            .any(|r| r.starts_with("시세 미확인"))
+            .any(|r| r.starts_with("시세 정보가 없으니"))
     );
 }
 
@@ -228,5 +234,5 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
     let better = judge(120.0);
     assert_eq!(better.action, Action::Wear);
     assert_eq!(better.reasons[0], "산산조각 피해 +20%");
-    assert!(judge(80.0).reasons[0].contains("낮습니다"));
+    assert!(judge(80.0).reasons[0].contains("나쁩니다"));
 }

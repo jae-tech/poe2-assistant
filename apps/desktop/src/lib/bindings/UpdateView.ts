@@ -9,4 +9,8 @@ version: string | null,
 /**
  * What that version changes, one entry per line of its release notes.
  */
-changes: Array<string>, };
+changes: Array<string>, 
+/**
+ * Checks and installs without being asked.
+ */
+automatic: boolean, };

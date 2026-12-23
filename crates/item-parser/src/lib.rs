@@ -19,9 +19,9 @@ const MAX_CHARS: usize = 20_000;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum ParseError {
-    #[error("아이템 글이 아닙니다. 게임에서 아이템에 마우스를 올리고 Ctrl+C로 복사해 주세요.")]
+    #[error("아이템 정보가 아닙니다. 게임에서 아이템에 마우스를 올리고 Ctrl+C로 복사해 주세요.")]
     NotAnItem,
-    #[error("글이 너무 길어 아이템으로 읽지 않았습니다.")]
+    #[error("내용이 너무 길어 아이템으로 인식하지 못했습니다.")]
     TooLong,
 }
 

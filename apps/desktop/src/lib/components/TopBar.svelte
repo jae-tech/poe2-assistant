@@ -18,7 +18,7 @@
       {#if view.profiles.length > 1}
         <select
           class="field w-auto py-1"
-          aria-label="활성 캐릭터"
+          aria-label="사용 중인 캐릭터"
           value={view.active.id}
           onchange={(e) => api.setActiveProfile(Number(e.currentTarget.value))}
         >

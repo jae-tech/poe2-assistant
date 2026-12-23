@@ -18,7 +18,7 @@ const MAX_BYTES: usize = 2_000_000;
 pub enum BuildFileError {
     #[error("빌드 파일이 너무 큽니다.")]
     TooLarge,
-    #[error("게임의 빌드 파일(.build)이 아닙니다.")]
+    #[error("게임에서 만든 빌드 파일(.build)이 아닙니다.")]
     NotABuild,
 }
 

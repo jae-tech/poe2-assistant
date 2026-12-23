@@ -45,7 +45,7 @@
     {#if me}
       {#if steps.length}
         <section class="plate">
-          <h2 class="title mb-1 text-[17px]">다음 행동</h2>
+          <h2 class="title mb-1 text-[17px]">지금 할 일</h2>
           <ul class="space-y-1">
             {#each steps as s (s.text)}
               <li><a class="underline decoration-bronze underline-offset-4 hover:text-accent" href={s.href}>{s.text}</a></li>
@@ -64,40 +64,40 @@
                   <td class="py-1.5">{label}</td>
                   <td class="text-right {short ? 'text-negative' : ''}">{now === null ? '입력 안 함' : `${now}%`}</td>
                   <td class="w-32 text-right text-[13px] text-muted">
-                    {target === null ? '목표 없음' : short ? `목표까지 ${target - now!}%` : `목표 ${target}%`}
+                    {target === null ? '목표 없음' : short ? `${target - now!}% 부족` : `목표 ${target}%`}
                   </td>
                 </tr>
               {/each}
             </tbody>
           </table>
-          <a class="mt-2 inline-block text-[13px] text-accent underline underline-offset-4" href="/character">능력치와 목표 고치기</a>
+          <a class="mt-2 inline-block text-[13px] text-accent underline underline-offset-4" href="/character">능력치와 목표 수정</a>
         </section>
         <section class="panel">
           <h2 class="title mb-2 text-[15px]">착용 장비</h2>
           {#if empty.length}
-            <p>아직 등록하지 않은 자리: {empty.map((s) => s.label).join(', ')}</p>
+            <p>장비를 등록하지 않은 부위: {empty.map((s) => s.label).join(', ')}</p>
           {:else}
-            <p>모든 자리에 장비를 등록했습니다.</p>
+            <p>모든 부위의 장비를 등록했습니다.</p>
           {/if}
-          <a class="mt-2 inline-block text-[13px] text-accent underline underline-offset-4" href="/character/gear">장비 보기</a>
+          <a class="mt-2 inline-block text-[13px] text-accent underline underline-offset-4" href="/character/gear">장비 관리</a>
         </section>
       </div>
     {/if}
 
     <section>
-      <h2 class="title mb-2 text-[17px]">최근 분석</h2>
+      <h2 class="title mb-2 text-[17px]">최근 분석한 아이템</h2>
       {#if recent.length}
         <div class="border border-line bg-panel"><ItemRows items={recent.slice(0, 6)} /></div>
       {:else if settings}
         <p class="text-muted">
-          게임에서 아이템에 마우스를 올려 Ctrl+C로 복사한 뒤 <kbd class="border border-bronze px-1.5 text-text">{settings.settings.hotkeys.analyze}</kbd>를
-          누르세요. 결과가 게임 위에 뜹니다.
+          게임에서 아이템에 마우스를 올리고 Ctrl+C로 복사한 다음 <kbd class="border border-bronze px-1.5 text-text">{settings.settings.hotkeys.analyze}</kbd> 키를
+          누르세요. 분석 결과가 게임 화면 위에 나타납니다.
         </p>
       {/if}
       {#if settings?.takenHotkeys.length}
         <p class="mt-2 text-[13px] text-negative">
-          {settings.takenHotkeys.join(', ')} 단축키를 다른 프로그램이 쓰고 있습니다.
-          <a class="underline" href="/settings">단축키 바꾸기</a>
+          {settings.takenHotkeys.join(', ')} 단축키는 다른 프로그램에서 사용 중입니다.
+          <a class="underline" href="/settings">단축키 변경</a>
         </p>
       {/if}
     </section>
