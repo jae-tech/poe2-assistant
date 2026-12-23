@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { blankProfile, nextSteps, sameProfile } from './profile';
+import { blankProfile, nextSteps, sameProfile, withCalculated } from './profile';
 
 const ready = () => {
   const p = blankProfile();
@@ -56,4 +56,16 @@ it('keeps a place for a missed quest reward', () => {
   const steps = nextSteps(p, ['주무기'], false, [quest]);
   expect(steps).toHaveLength(3);
   expect(steps[2]).toEqual({ text: '아직 받지 않은 퀘스트 보상 1개 (1막 프레이쏜: 정신력 +30)', href: '/guide' });
+});
+
+it('a typed resistance wins over the calculated one', () => {
+  const p = ready();
+  p.stats.fireResistance = 0;
+  p.stats.coldResistance = null;
+  const resistances = { fire: 40, cold: 41, lightning: 42, chaos: 43 };
+  const { stats } = withCalculated(p, { resistances, sources: [], notes: [] });
+  expect(stats.fireResistance).toBe(0);
+  expect(stats.coldResistance).toBe(41);
+  expect(p.stats.coldResistance).toBeNull();
+  expect(withCalculated(p, null).stats.coldResistance).toBeNull();
 });

@@ -220,3 +220,46 @@ fn passives_taken_on_the_way_do_not_hide_the_area_of_a_reward() {
     history.push(reward("무기 세트 패시브 스킬 포인트 +2"));
     assert!(found(&history).rewards.contains("a1-crowbell"));
 }
+
+#[test]
+fn every_act_behind_the_character_costs_resistance() {
+    let none = Progress::default();
+    for (level, act, penalty) in [(1, 1, 0), (16, 2, -10), (60, 5, -40), (90, 7, -60)] {
+        let got = resistances(level, &none);
+        assert_eq!((got.act, got.penalty), (act, penalty), "{level}");
+        assert!(!got.act_known);
+    }
+    // The log knows better than the level, and a reward proves an act.
+    let made = Happening::Made { act: 3, level: 34 };
+    let mut p = Progress::default();
+    assert!(p.learn(&found(&[made])));
+    let got = resistances(60, &p);
+    assert_eq!((got.act, got.act_known, got.penalty), (3, true, -20));
+    p.rewards.insert("a4-mists".into());
+    assert_eq!(resistances(60, &p).act, 4);
+}
+
+#[test]
+fn resistances_from_quests_count_once_the_character_has_them() {
+    let mut p = having(None, &["a1-beira", "a4-tawhoa"]);
+    let got = resistances(48, &p);
+    assert_eq!((got.rewards.cold, got.rewards.lightning), (10, 0));
+    // Not ticked, or ticked without a word about the choice.
+    let left = ["번개 저항 +10%", "화염 저항 +10%"];
+    let choices = ["번개 저항 +5%", "냉기 저항 +5%", "화염 저항 +5%"];
+    assert_eq!(got.left_out, [&left[..], &choices[..]].concat());
+
+    let log = found(&[
+        area("죽음의 전당"),
+        reward("번개 저항 +5%"),
+        reward("힘 +5"),
+    ]);
+    assert!(p.learn(&log));
+    assert!(!p.learn(&log));
+    let got = resistances(48, &p);
+    assert_eq!((got.rewards.lightning, got.rewards.fire), (5, 0));
+    assert!(!got.left_out.contains(&"화염 저항 +5%".to_owned()));
+    // The player takes it back.
+    p.rewards.remove("a4-tawhoa");
+    assert_eq!(resistances(48, &p).rewards.lightning, 0);
+}

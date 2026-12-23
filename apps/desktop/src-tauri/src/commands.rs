@@ -3,7 +3,7 @@
 use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
 use crate::overlay::{ClickThrough, OverlayLayout};
-use crate::session::{ListedItem, OverlayState, Session};
+use crate::session::{Calculated, ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::startup;
 use crate::update::{self, After, UpdateView, Updates};
@@ -16,6 +16,7 @@ use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager, State};
 use trial::{Build as TrialBuild, Known, Run, Trial, Verdict};
 use ts_rs::TS;
@@ -160,7 +161,10 @@ pub struct SlotView {
 #[ts(export)]
 pub struct CharacterView {
     profiles: Vec<Profile>,
+    /// With the player's own numbers only.
     active: Option<Profile>,
+    /// For the active character.
+    calculated: Option<Calculated>,
     slots: Vec<SlotView>,
     /// The character the game's log named last, if the app follows it.
     in_game: Option<String>,
@@ -171,6 +175,12 @@ pub struct CharacterView {
 #[tauri::command]
 pub async fn character_view(session: State<'_, Session>) -> Reply<CharacterView> {
     let (active, mut equipment) = session.character().await.map_err(text)?;
+    let calculated = match &active {
+        // What is not ready comes with the next refresh.
+        Some(p) => session.calculated(p, &equipment, Instant::now()).await,
+        None => Ok(Calculated::default()),
+    };
+    let calculated = calculated.map_err(text)?;
     let followed = session.followed().await.map_err(text)?;
     let follows = load_settings(&session).await.follow_log;
     let in_game = followed.current.filter(|_| follows);
@@ -180,6 +190,7 @@ pub async fn character_view(session: State<'_, Session>) -> Reply<CharacterView>
             .is_some_and(|name| followed.hidden.contains(name)),
         in_game,
         profiles: session.store.profiles().await.map_err(text)?,
+        calculated: active.is_some().then_some(calculated),
         active,
         slots: EquipSlot::ALL
             .into_iter()
@@ -498,7 +509,10 @@ pub struct Roadmap {
 /// What to change next. `None` without a build file or a level.
 #[tauri::command]
 pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
-    let (profile, equipment) = session.character().await.map_err(text)?;
+    let (profile, equipment) = session
+        .whole_character(Instant::now())
+        .await
+        .map_err(text)?;
     let build = session.build().await.map_err(text)?;
     let (Some(profile), Some(build)) = (profile, build) else {
         return Ok(None);
@@ -706,7 +720,10 @@ pub struct TrialView {
 /// The running Trial of Chaos and how its choices compare.
 #[tauri::command]
 pub async fn trial_view(session: State<'_, Session>) -> Reply<TrialView> {
-    let (profile, equipment) = session.character().await.map_err(text)?;
+    let (profile, equipment) = session
+        .whole_character(Instant::now())
+        .await
+        .map_err(text)?;
     let build = TrialBuild::of(profile.as_ref(), &equipment);
     let run = session.trial().await.map_err(text)?;
     let data = Trial::embedded();

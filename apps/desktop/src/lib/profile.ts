@@ -1,6 +1,7 @@
 import type { Profile } from './bindings/Profile.ts';
 import type { Targets } from './bindings/Targets.ts';
 import type { Step } from './bindings/Step.ts';
+import type { Calculated } from './bindings/Calculated.ts';
 import { entered } from './format.ts';
 
 export const blankProfile = (): Profile => ({
@@ -25,6 +26,19 @@ export const resistances: [keyof Targets, string][] = [
   ['lightningResistance', '번개'],
   ['chaosResistance', '카오스']
 ];
+
+/** The calculated resistance for a box of the form. */
+export function calculatedFor(key: keyof Targets, c: Calculated | null): number | null {
+  const r = c?.resistances;
+  if (!r) return null;
+  return { fireResistance: r.fire, coldResistance: r.cold, lightningResistance: r.lightning, chaosResistance: r.chaos }[key];
+}
+
+/** The character as the app judges it: a typed number wins over a calculated one. */
+export function withCalculated(p: Profile, c: Calculated | null): Profile {
+  const filled = resistances.map(([key]) => [key, p.stats[key] ?? calculatedFor(key, c)]);
+  return { ...p, stats: { ...p.stats, ...Object.fromEntries(filled) } };
+}
 
 const numbers = <T extends object>(o: T) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [k, entered(v)])) as T;

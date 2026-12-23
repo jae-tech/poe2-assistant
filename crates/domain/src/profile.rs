@@ -21,6 +21,27 @@ pub struct CharacterStats {
     pub chaos_resistance: Option<i32>,
 }
 
+/// All resistances of a character, not cut off at the maximum.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Resistances {
+    pub fire: i32,
+    pub cold: i32,
+    pub lightning: i32,
+    pub chaos: i32,
+}
+
+impl CharacterStats {
+    /// Takes the calculated number wherever the player typed none.
+    pub fn fill(&mut self, r: Resistances) {
+        self.fire_resistance.get_or_insert(r.fire);
+        self.cold_resistance.get_or_insert(r.cold);
+        self.lightning_resistance.get_or_insert(r.lightning);
+        self.chaos_resistance.get_or_insert(r.chaos);
+    }
+}
+
 /// The resistances the player wants to keep. `None` means no target.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase", default)]

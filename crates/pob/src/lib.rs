@@ -9,12 +9,12 @@ mod process;
 mod tree;
 mod words;
 
-use domain::{EquipSlot, Item, Rarity};
+use domain::{EquipSlot, Item, Rarity, Resistances};
 pub use glossary::{Glossary, GlossaryError, Summary};
 use process::Process;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use tree::TreePassive;
@@ -79,11 +79,43 @@ pub struct Loadout<'a> {
     pub equipment: &'a BTreeMap<EquipSlot, Item>,
 }
 
+/// A character by what is known of it, not by what a build file plans.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Character {
+    pub level: u32,
+    /// What the campaign takes from the elemental resistances, as a negative
+    /// number.
+    pub penalty: i32,
+    pub rewards: Resistances,
+    pub passives: BTreeSet<String>,
+    pub equipment: BTreeMap<EquipSlot, Item>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Resisted {
+    pub resistances: Resistances,
+    /// Worn items that are left out as a whole.
+    pub unknown_items: Vec<EquipSlot>,
+    /// Lines about resistances that are left out, as copied.
+    pub ignored: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ResistAnswer {
+    #[serde(flatten)]
+    resistances: Resistances,
+    ignored_slots: Vec<String>,
+    ignored_lines: BTreeMap<String, Vec<String>>,
+}
+
 #[derive(Default)]
 struct State {
     process: Option<Process>,
     /// The request that was last loaded, and what came of it.
     loaded: Option<(Value, Result<Loaded>)>,
+    /// The program has worked on something else since then.
+    displaced: bool,
     swaps: BTreeMap<(EquipSlot, String), Result<Swap>>,
 }
 
@@ -232,6 +264,49 @@ impl Calculator {
         swap
     }
 
+    /// The resistances without any skill. Blocks like `swap`, but does not
+    /// remember the answer.
+    pub fn resistances(&self, character: &Character) -> Result<Resisted> {
+        let words = self.words()?;
+        let mut out = Resisted::default();
+        let mut texts = BTreeMap::new();
+        for (slot, item) in &character.equipment {
+            // Flasks and charms only work for a moment.
+            if slot.is_flask() {
+                continue;
+            }
+            match words.item_text(item) {
+                Ok(text) => drop(texts.insert(slot_name(*slot), (*slot, text))),
+                Err(_) => out.unknown_items.push(*slot),
+            }
+        }
+        let items: BTreeMap<_, _> = texts.iter().map(|(name, (_, t))| (name, &t.text)).collect();
+        let r = character.rewards;
+        let request = json!({
+            "op": "resistances",
+            "level": character.level,
+            "penalty": character.penalty,
+            "rewards": { "Fire": r.fire, "Cold": r.cold, "Lightning": r.lightning, "Chaos": r.chaos },
+            "passives": character.passives,
+            "items": items,
+        });
+        let mut state = self.state();
+        state.displaced = true;
+        let answer: ResistAnswer = self.ask(&mut state, &request)?;
+        out.resistances = answer.resistances;
+        for (name, (slot, text)) in &texts {
+            if answer.ignored_slots.iter().any(|s| s == name) {
+                out.unknown_items.push(*slot);
+                continue;
+            }
+            let lines = answer.ignored_lines.get(*name);
+            let lines = as_copied(text, lines.map_or(&[], Vec::as_slice));
+            let about = |l: &String| l.contains("저항") || l.contains("Resistance");
+            out.ignored.extend(lines.into_iter().filter(about));
+        }
+        Ok(out)
+    }
+
     fn calculate(
         &self,
         state: &mut State,
@@ -284,13 +359,14 @@ impl Calculator {
         {
             // After a crash the program is started again, but not over and
             // over for a loadout it cannot take.
-            if state.process.is_some() || result.is_err() {
+            if state.process.is_some() && !state.displaced || result.is_err() {
                 return result.clone();
             }
         } else {
             state.swaps.clear();
         }
         let result: Result<Loaded> = self.ask(state, &request);
+        state.displaced = false;
         state.loaded = Some((request, result.clone()));
         result
     }

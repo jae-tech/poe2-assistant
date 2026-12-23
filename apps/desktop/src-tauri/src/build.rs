@@ -4,7 +4,10 @@ use analysis::PlannedGem;
 use build_file::{BuildFile, BuildFileError, BuildGem, BuildSkill, SlotGuide, guide_at, want};
 use build_fit::{Guide, SkillDamage, SlotGuidance, overall};
 use domain::{EquipSlot, Equipment, Item, ItemClass, Profile};
-use pob::{Calculator, Enemy, EngineError, Glossary, Loadout, PassiveLabel, Summary, Swap};
+use pob::{
+    Calculator, Character, Enemy, EngineError, Glossary, Loadout, PassiveLabel, Resisted, Summary,
+    Swap,
+};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -45,10 +48,15 @@ struct Running {
     late: bool,
 }
 
+/// The last character whose resistances were asked for. `None` for an answer
+/// that is still being calculated.
+type Resists = Option<(Character, Option<Result<Resisted, String>>)>;
+
 pub struct Judge {
     calculator: Arc<Calculator>,
     glossary: PathBuf,
     running: Arc<Mutex<Running>>,
+    resists: Arc<Mutex<Resists>>,
     /// Called when results are ready that somebody stopped waiting for.
     ready: Arc<dyn Fn() + Send + Sync>,
 }
@@ -62,6 +70,7 @@ impl Judge {
             calculator: Arc::new(Calculator::new(engine).with_glossary(glossary.clone())),
             glossary,
             running: Arc::default(),
+            resists: Arc::default(),
             ready: Arc::new(ready),
         }
     }
@@ -82,6 +91,8 @@ impl Judge {
     /// Keeps a copy of the glossary the player chose, or removes it.
     pub async fn set_glossary(&self, data: Option<String>) -> Result<(), String> {
         let (calculator, file) = (self.calculator.clone(), self.glossary.clone());
+        // Other lines of the items may be understood from now on.
+        let resists = self.resists.clone();
         spawn_blocking(move || {
             match data {
                 Some(data) => {
@@ -100,6 +111,7 @@ impl Judge {
                 },
             }
             calculator.read_words_again();
+            *resists.lock().unwrap() = None;
             Ok(())
         })
         .await
@@ -183,6 +195,48 @@ impl Judge {
         .await
         .map_err(|e| e.to_string())?
         .map_err(|e: EngineError| e.to_string())
+    }
+
+    /// `None` when it is not done before `deadline`. It goes on in the
+    /// background then, and `ready` is called at the end.
+    pub async fn resistances(
+        &self,
+        character: Character,
+        deadline: Instant,
+    ) -> Option<Result<Resisted, String>> {
+        {
+            let mut resists = self.resists.lock().unwrap();
+            if let Some((known, answer)) = &*resists
+                && *known == character
+            {
+                return answer.clone();
+            }
+            *resists = Some((character.clone(), None));
+        }
+        let (calculator, resists) = (self.calculator.clone(), self.resists.clone());
+        let ready = self.ready.clone();
+        let work = spawn(async move {
+            let asked = character.clone();
+            let answer = spawn_blocking(move || calculator.resistances(&asked)).await;
+            let answer = match answer {
+                Ok(done) => done.map_err(|e| e.to_string()),
+                Err(e) => Err(e.to_string()),
+            };
+            {
+                let mut resists = resists.lock().unwrap();
+                if let Some((known, kept)) = &mut *resists
+                    && *known == character
+                {
+                    *kept = Some(answer.clone());
+                }
+            }
+            ready();
+            answer
+        });
+        tokio::time::timeout_at(deadline.into(), work)
+            .await
+            .ok()?
+            .ok()
     }
 
     /// Everything the build file says about the slots `item` fits. Damage

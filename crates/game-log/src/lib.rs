@@ -34,12 +34,18 @@ enum Event<'a> {
     Happened(Option<&'a str>, Happening),
 }
 
+/// What comes after the sixth act.
+pub const ENDGAME: u32 = 7;
+/// The area level of the lowest maps. A hideout that is called a map is lower.
+const FIRST_MAP: u32 = 65;
+
 /// What the log tells about one character's way through the campaign.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Happening {
     /// Came to an area, by the name the game shows.
     Area(String),
-    /// The game made a campaign area: the act and the area's level.
+    /// The game made an area of the campaign: the act and the area's level. A
+    /// map counts as the act [`ENDGAME`].
     Made {
         act: u32,
         level: u32,
@@ -107,6 +113,16 @@ impl<'a> Event<'a> {
             Happening::Area(name.to_owned())
         } else if let Some(made) = text.strip_prefix("Generating level ") {
             let (level, rest) = made.split_once(" area \"")?;
+            let level = level.parse().ok()?;
+            if rest.starts_with("Map") && level >= FIRST_MAP {
+                return Some(Self::Happened(
+                    None,
+                    Happening::Made {
+                        act: ENDGAME,
+                        level,
+                    },
+                ));
+            }
             let (act, place) = rest.strip_prefix('G')?.split_once('_')?;
             // Towns share their level with areas that give something.
             if place.starts_with("town") {
@@ -114,7 +130,7 @@ impl<'a> Event<'a> {
             }
             Happening::Made {
                 act: act.parse().ok()?,
-                level: level.parse().ok()?,
+                level,
             }
         } else {
             let (taken, rest) = match text.strip_prefix("Successfully allocated ") {
@@ -415,6 +431,26 @@ mod tests {
             Happening::Reward("냉기 저항 +10%".into()),
         ];
         assert_eq!(log.histories()["Mine"], expected);
+    }
+
+    #[test]
+    fn a_map_is_the_endgame_and_a_hideout_is_not() {
+        let (mut file, mut log) = Written::new();
+        file.level("Mine", 66);
+        client(
+            &mut file,
+            "Generating level 46 area \"MapHideoutShoreline_Claimable\" with seed 7",
+        );
+        client(
+            &mut file,
+            "Generating level 65 area \"MapAcademy\" with seed 7",
+        );
+        log.catch_up().unwrap();
+        let made = Happening::Made {
+            act: ENDGAME,
+            level: 65,
+        };
+        assert_eq!(log.histories()["Mine"], [Happening::Level(66), made]);
     }
 
     #[test]
