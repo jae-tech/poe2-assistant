@@ -12,16 +12,22 @@ use tauri::{AppHandle, Emitter, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
 use ts_rs::TS;
 
+/// Shorter only in the build that update-test installs.
+const MINUTE: Duration = Duration::from_secs(if cfg!(feature = "short-waits") {
+    12
+} else {
+    60
+});
 const FIRST_CHECK: Duration = Duration::from_secs(5);
 /// Short, so that a release is noticed within minutes. GitHub starts to refuse
 /// at dozens of requests a minute.
-const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
+const CHECK_EVERY: Duration = MINUTE.saturating_mul(5);
 /// The installer is a large download, so one that did not start is not
 /// fetched again right away.
 const AFTER_FAILED_INSTALL: Duration = Duration::from_secs(3 * 60 * 60);
 const TICK: Duration = Duration::from_secs(30);
 /// Without a use for this long, a restart is not noticed.
-const IDLE: Duration = Duration::from_secs(10 * 60);
+const IDLE: Duration = MINUTE.saturating_mul(10);
 const ANSWER: Duration = Duration::from_secs(30);
 const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
 /// Whether the app updates by itself.

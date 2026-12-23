@@ -3,10 +3,17 @@
 name: update-test
 on:
   workflow_dispatch:
+  # Only builds, so that pull requests find the libraries in main's cache.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/update-test.yml
+      - Cargo.lock
   pull_request:
     paths:
       - .github/workflows/update-test.yml
-      - .github/scripts/**
+      - .github/scripts/latest.mjs
+      - .github/scripts/update-*
       - apps/desktop/src-tauri/src/update.rs
       - apps/desktop/src-tauri/src/tray.rs
       - apps/desktop/src-tauri/src/lib.rs
@@ -34,6 +41,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
         working-directory: apps/desktop
       - name: Build this version and the next one
@@ -53,7 +62,7 @@ jobs:
             app: {windows: [.app.windows[] + {additionalBrowserArgs: "--remote-debugging-port=9222"}]}
           }' apps/desktop/src-tauri/tauri.conf.json > "$RUNNER_TEMP/test.conf.json"
           build() {
-            (cd apps/desktop && pnpm tauri build --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/test.conf.json")
+            (cd apps/desktop && pnpm tauri build --features short-waits --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/test.conf.json")
           }
           old=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
           new=99.0.0
@@ -66,5 +75,6 @@ jobs:
           node .github/scripts/latest.mjs "$new" target/release/bundle/nsis/*_"$new"_x64-setup.exe.sig \
             http://127.0.0.1:8123/new.exe > "$RUNNER_TEMP/site/latest.json"
       - name: The installed app replaces itself from the tray
+        if: github.event_name != 'push'
         shell: pwsh
         run: .github/scripts/update-test.ps1

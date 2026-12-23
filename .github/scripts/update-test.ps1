@@ -97,9 +97,10 @@ function Notices {
 }
 Wait-Until 'a notification names the new version' 120 { "$(Notices)" -match '99\.0\.0' }
 
-# The app waits until nobody has used it for ten minutes.
-Wait-Until 'the new version is installed' 900 { (Version) -eq '99.0.0' }
-if (((Get-Date) - $old.StartTime).TotalMinutes -lt 10) { throw 'it did not wait until the app was idle' }
+# The app waits until nobody has used it for ten minutes, which the feature
+# short-waits in update.rs makes two.
+Wait-Until 'the new version is installed' 300 { (Version) -eq '99.0.0' }
+if (((Get-Date) - $old.StartTime).TotalMinutes -lt 2) { throw 'it did not wait until the app was idle' }
 Wait-Until 'the new version runs' 60 { $a = App; $a -and $a.Id -ne $old.Id }
 Start-Sleep 10
 $new = App

@@ -26,6 +26,10 @@ jobs:
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev
       - uses: Swatinem/rust-cache@v2
+        with:
+          # Pull requests read main's cache. Saving their own, about 1 GB each,
+          # pushed main's out of the 10 GB a repository gets.
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
         working-directory: apps/desktop
       - run: pnpm build
@@ -46,19 +50,19 @@ jobs:
       - run: pnpm test
         working-directory: apps/desktop
 
-  # A version that has no release yet gets one. Installed apps update from it.
-  release:
-    needs: check
+  # A version that has no release yet gets one. Its installer is built while the
+  # checks run, and nothing is published unless they pass.
+  build:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: windows-latest
-    permissions:
-      contents: write
-    concurrency: release
     defaults:
       run:
         shell: bash
     env:
       GH_TOKEN: ${{ github.token }}
+    outputs:
+      new: ${{ steps.version.outputs.new }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
       - id: version
@@ -86,6 +90,10 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - if: steps.version.outputs.new
+        uses: Swatinem/rust-cache@v2
       - if: steps.version.outputs.new
         run: engine/build.sh
       - if: steps.version.outputs.new
@@ -103,10 +111,39 @@ jobs:
           file="POE2-Companion_${VERSION}_x64-setup.exe"
           mkdir out
           cp target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe "out/$file"
-          cp target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe.sig "out/$file.sig"
-          node .github/scripts/latest.mjs "$VERSION" "out/$file.sig" \
+          node .github/scripts/latest.mjs "$VERSION" target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe.sig \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$file" > out/latest.json
-          jq -r .notes out/latest.json | sed 's/^[^-]/### &/' > notes.md
+          jq -r .notes out/latest.json | sed 's/^[^-]/### &/' > out/notes.md
+      - if: steps.version.outputs.new
+        uses: actions/upload-artifact@v4
+        with:
+          name: release
+          path: out
+          compression-level: 0
+          retention-days: 7
+
+  release:
+    needs: [check, build]
+    if: needs.build.outputs.new
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: release
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: release
+          path: out
+      - run: |
+          # Another push may have released it during the build.
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "v$VERSION is already released."
+            exit
+          fi
           # The installer and latest.json become visible together.
-          gh release create "v$VERSION" "out/$file" out/latest.json \
-            --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md
+          gh release create "v$VERSION" "out/POE2-Companion_${VERSION}_x64-setup.exe" out/latest.json \
+            --target "$GITHUB_SHA" --title "$VERSION" --notes-file out/notes.md
