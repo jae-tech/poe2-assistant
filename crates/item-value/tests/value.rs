@@ -135,7 +135,7 @@ fn a_modifier_some_build_wants_is_not_called_useless() {
     let crossbow = include_str!("../../item-parser/tests/fixtures/ko/crossbow_rare_alloy.txt");
     match judge(crossbow) {
         ItemValueResult::Scored { concerns, .. } => {
-            assert_eq!(concerns[0], "쓰임이 적은 옵션: 처치 시 마나");
+            assert_eq!(concerns[0], "활용도가 낮은 옵션: 처치 시 마나");
         }
         r => panic!("{r:?}"),
     }

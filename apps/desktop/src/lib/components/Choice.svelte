@@ -21,7 +21,7 @@
   <label class="label">
     {label}
     <select class="field" {disabled} value={free ? OTHER : value} onchange={(e) => pick(e.currentTarget.value)}>
-      <option value="">정하지 않음</option>
+      <option value="">선택 안 함</option>
       {#each options as o (o)}<option value={o}>{o}</option>{/each}
       <option value={OTHER}>직접 입력</option>
     </select>

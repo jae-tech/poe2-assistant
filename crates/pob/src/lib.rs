@@ -23,9 +23,9 @@ pub enum EngineError {
     Missing,
     #[error("PoB2 계산이 응답하지 않습니다.")]
     NoAnswer,
-    #[error("PoB2가 계산하지 못했습니다.")]
+    #[error("PoB2에서 계산하지 못했습니다.")]
     Failed(String),
-    #[error("PoB2가 모르는 아이템 종류입니다: {0}")]
+    #[error("PoB2에서 지원하지 않는 아이템 종류입니다: {0}")]
     UnknownBase(String),
 }
 

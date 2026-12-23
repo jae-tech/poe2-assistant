@@ -350,7 +350,7 @@ impl Session {
         let text = clipboard.read_text();
         let raw = match text {
             None => {
-                Err("클립보드에 글이 없습니다. 아이템을 Ctrl+C로 먼저 복사해 주세요.".to_owned())
+                Err("클립보드에 복사된 아이템이 없습니다. 게임에서 아이템을 Ctrl+C로 먼저 복사해 주세요.".to_owned())
             }
             Some(text) => self.analyze_and_remember(&text).await.map(|_| text),
         };

@@ -70,7 +70,7 @@ impl Judge {
         let level = profile
             .stats
             .level
-            .ok_or("캐릭터 레벨을 입력하면 스킬 피해를 계산합니다.")?;
+            .ok_or("캐릭터 레벨을 입력하면 스킬 피해를 계산할 수 있습니다.")?;
         let calculator = self.calculator.clone();
         let passives = build.file.at_level(level);
         spawn_blocking(move || {
@@ -108,7 +108,8 @@ impl Judge {
         };
         let Some(level) = profile.stats.level else {
             for slot in slots {
-                let problem = "캐릭터 레벨을 몰라 빌드 파일을 쓰지 못했습니다.".to_owned();
+                let problem =
+                    "캐릭터 레벨을 입력하지 않아 빌드 파일을 적용하지 못했습니다.".to_owned();
                 let guidance = SlotGuidance {
                     problem: Some(problem),
                     ..SlotGuidance::default()
@@ -131,7 +132,7 @@ impl Judge {
                 // Nothing worn there, so nothing to compare with.
                 Some(None) => {}
                 None => {
-                    guidance.problem = Some("스킬 피해를 아직 계산하고 있습니다.".to_owned());
+                    guidance.problem = Some("스킬 피해를 계산하는 중입니다.".to_owned());
                 }
             }
             out.slots.insert(*slot, guidance);
@@ -145,7 +146,7 @@ impl Judge {
                 if equipment.contains_key(&EquipSlot::MainHand) {
                     "이 빌드의 스킬 피해를 계산하지 못했습니다."
                 } else {
-                    "주무기를 등록하면 스킬 피해도 계산합니다."
+                    "주무기를 등록하면 스킬 피해도 계산할 수 있습니다."
                 }
                 .to_owned(),
             );

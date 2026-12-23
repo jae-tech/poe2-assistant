@@ -51,7 +51,7 @@ impl Hotkeys {
             .map(|(action, text)| {
                 let shortcut = parse_shortcut(text)?;
                 if !seen.insert(shortcut.id()) {
-                    return Err(format!("{text} 단축키가 두 기능에 겹칩니다."));
+                    return Err(format!("{text} 단축키가 두 기능에 중복되어 있습니다."));
                 }
                 Ok((action, shortcut))
             })
@@ -64,7 +64,7 @@ impl Hotkeys {
 fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
     let shortcut: Shortcut = text
         .parse()
-        .map_err(|_| format!("{text}은(는) 쓸 수 없는 단축키입니다."))?;
+        .map_err(|_| format!("{text} 단축키는 사용할 수 없습니다."))?;
     let function_key = matches!(
         shortcut.key,
         Code::F1
@@ -82,7 +82,7 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
     );
     if shortcut.mods.is_empty() && !function_key {
         return Err(format!(
-            "{text}에는 Alt, Ctrl, Shift 중 하나를 함께 써 주세요."
+            "{text} 단축키는 Alt, Ctrl, Shift 중 하나와 함께 지정해 주세요."
         ));
     }
     Ok(shortcut)
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn two_actions_cannot_share_a_key() {
-        assert!(keys("Alt+C").parse().unwrap_err().contains("겹칩니다"));
+        assert!(keys("Alt+C").parse().unwrap_err().contains("중복"));
     }
 
     #[test]

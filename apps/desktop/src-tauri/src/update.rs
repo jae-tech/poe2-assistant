@@ -202,7 +202,7 @@ async fn look(app: &AppHandle) -> Result<Option<Ready>, Box<dyn std::error::Erro
 /// there is nothing to install or the installer did not start.
 pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
     let ready = app.state::<Updates>().ready();
-    let ready = ready.ok_or("받아 둔 새 버전이 없습니다.")?;
+    let ready = ready.ok_or("설치할 새 버전이 없습니다.")?;
     let quiet = (after == After::Tray).then(|| ready.update.version.clone());
     let store = &app.state::<Session>().store;
     let _ = store.set_setting(QUIET_START_KEY, &quiet).await;
@@ -228,7 +228,7 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
         state.ready = None;
         state.view.status = UpdateStatus::Failed;
     });
-    Err("업데이트를 설치하지 못했습니다. 잠시 뒤 다시 시도해 주세요.".to_owned())
+    Err("업데이트를 설치하지 못했습니다. 잠시 후 다시 시도해 주세요.".to_owned())
 }
 
 /// Off means that nothing is looked for, downloaded or installed until the

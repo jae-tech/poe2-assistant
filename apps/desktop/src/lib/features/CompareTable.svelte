@@ -25,10 +25,10 @@
     {#each slot.skillDamage as d (d.skill + d.boss)}
       {const percent = $derived(d.before > 0 ? (d.after / d.before - 1) * 100 : null)}
       <tr class="border-t border-line font-semibold">
-        <td class="py-1.5">{d.skill} 피해<span class="ml-1 text-[12px] font-normal text-muted">{d.boss ? '최상위 보스' : '일반 적'}</span></td>
+        <td class="py-1.5">{d.skill} 피해<span class="ml-1 text-[12px] font-normal text-muted">{d.boss ? '최상위 보스' : '일반 몬스터'}</span></td>
         <td class="text-right">{whole(d.before)}</td>
         <td class="text-right">{whole(d.after)}</td>
-        <td class="text-right {percent === null || signed(percent) === '0' ? '' : tone(percent)}">{percent === null ? '새로 생김' : signed(percent) + '%'}</td>
+        <td class="text-right {percent === null || signed(percent) === '0' ? '' : tone(percent)}">{percent === null ? '신규' : signed(percent) + '%'}</td>
       </tr>
     {/each}
     {#if slot.weaponDps}
@@ -53,10 +53,10 @@
   </tbody>
 </table>
 {#if slot.skillDamage.length}
-  <p class="mt-1 text-[12px] text-muted">스킬 피해는 PoB2로 계산한 초당 피해입니다. 두 장비의 차이를 보는 용도입니다.</p>
+  <p class="mt-1 text-[12px] text-muted">스킬 피해는 PoB2로 계산한 초당 피해(DPS)이며, 두 장비를 비교하는 용도로만 참고하세요.</p>
 {/if}
 {#if rest.length}
   <button class="mt-1 text-[13px] text-accent underline underline-offset-4" onclick={() => (all = true)}>
-    나머지 {rest.length}개 보기{worse ? ` (줄어드는 것 ${worse}개)` : ''}
+    나머지 {rest.length}개 보기{worse ? ` (감소 ${worse}개)` : ''}
   </button>
 {/if}

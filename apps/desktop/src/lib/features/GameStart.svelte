@@ -31,13 +31,13 @@
       <div class="min-w-0 flex-1">
         {#if me}
           <h1 class="title text-[28px] leading-tight">{me.name}</h1>
-          <p class="text-muted">{about || '레벨과 직업을 아직 입력하지 않았습니다.'}</p>
+          <p class="text-muted">{about || '레벨과 직업을 입력하지 않았습니다.'}</p>
         {:else}
-          <h1 class="title text-[22px]">아직 캐릭터가 없습니다</h1>
+          <h1 class="title text-[22px]">등록된 캐릭터가 없습니다</h1>
           <p class="text-muted">{missingCharacter(game.log, hidden)}</p>
           <p class="mt-1 flex gap-4 text-[13px]">
             {#if hidden}
-              <button class="text-accent underline underline-offset-4" onclick={() => run(api.showInGameCharacter)}>{hidden} 다시 보기</button>
+              <button class="text-accent underline underline-offset-4" onclick={() => run(api.showInGameCharacter)}>{hidden} 다시 등록</button>
             {:else if game.log === 'missing' || game.log === 'off'}
               <a class="text-accent underline underline-offset-4" href="/settings/game">설정 열기</a>
             {/if}
@@ -49,7 +49,7 @@
         <p class="text-positive">게임 실행 중</p>
       {:else}
         <button class="btn btn-main px-8 py-2.5 text-[16px]" disabled={game.step !== null} onclick={() => run(api.startGame)}>
-          {game.step ? '시작하는 중' : '게임 시작'}
+          {game.step ? '시작하는 중…' : '게임 시작'}
         </button>
       {/if}
     </div>

@@ -99,24 +99,25 @@ fn advise(
     let best = fit.slots.first();
     let outlook = best.map_or(Outlook::Unknown, |s| s.outlook);
     let price_note = match market {
-        MarketPriceResult::Unknown => "시세 미확인. 거래소에서 직접 확인하세요".to_owned(),
-        MarketPriceResult::Observed { .. } => "직접 기록한 가격이 있습니다".to_owned(),
+        MarketPriceResult::Unknown => "시세 정보가 없으니 거래소에서 확인해 보세요".to_owned(),
+        MarketPriceResult::Observed { .. } => "기록해 둔 가격이 있습니다".to_owned(),
     };
 
     let named = best
         .filter(|s| s.recommended)
-        .map(|_| "빌드 파일의 메모에 이름이 있는 아이템입니다".to_owned());
+        .map(|_| "빌드 파일에서 추천하는 아이템입니다".to_owned());
     let not_better = match outlook {
-        Outlook::Worse => Some("등록한 장비보다 낮습니다".to_owned()),
-        Outlook::Similar => Some("등록한 장비와 비슷합니다".to_owned()),
+        Outlook::Worse => Some("지금 장비보다 나쁩니다".to_owned()),
+        Outlook::Similar => Some("지금 장비와 비슷합니다".to_owned()),
         _ => None,
     };
 
     if let (Some(slot), Outlook::Same) = (best, outlook) {
-        return advice(
-            Action::Keep,
-            vec![format!("{}에 등록한 장비입니다", slot.slot_label)],
-        );
+        let reason = format!("{} 부위에 등록한 장비입니다", slot.slot_label);
+        return Advice {
+            label: "착용 중".to_owned(),
+            ..advice(Action::Keep, vec![reason])
+        };
     }
     if let (Some(slot), Outlook::Better | Outlook::Mixed) = (best, outlook) {
         let (mut reasons, losses) = changes(slot);
@@ -167,7 +168,7 @@ fn advise(
         }
         Grade::A | Grade::B if craftable => advice(
             Action::CraftReview,
-            std::iter::once(format!("좋은 옵션에 빈 자리 {open}개"))
+            std::iter::once(format!("옵션이 좋고 {open}개를 더 붙일 수 있습니다"))
                 .chain(best_strengths)
                 .collect(),
         ),
@@ -181,7 +182,7 @@ fn advise(
         _ => {
             let missing = || {
                 best.filter(|s| !s.missing.is_empty())
-                    .map(|s| format!("비교하려면 필요: {}", s.missing.join(", ")))
+                    .map(|s| format!("비교에 필요한 정보: {}", s.missing.join(", ")))
             };
             let mut reasons: Vec<String> = not_better.or_else(missing).into_iter().collect();
             reasons.extend(named);
@@ -193,11 +194,11 @@ fn advise(
 
 fn advice(action: Action, mut reasons: Vec<String>) -> Advice {
     let label = match action {
-        Action::Wear => "착용",
-        Action::SellReview => "판매 검토",
-        Action::Keep => "보관",
-        Action::CraftReview => "제작 검토",
-        Action::Discard => "분해·상점 후보",
+        Action::Wear => "착용 추천",
+        Action::SellReview => "판매해 볼 만함",
+        Action::Keep => "보관 추천",
+        Action::CraftReview => "제작해 볼 만함",
+        Action::Discard => "분해 또는 상점 판매",
         Action::Undecided => "판단 보류",
     };
     reasons.retain(|r| !r.is_empty());

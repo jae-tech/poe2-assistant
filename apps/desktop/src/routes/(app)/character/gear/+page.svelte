@@ -45,14 +45,14 @@
 <div class="mx-auto max-w-[860px] p-6">
   <h1 class="title text-[22px]">착용 장비</h1>
   <p class="mb-4 text-[13px] text-muted">
-    게임에서 끼고 있는 장비를 Ctrl+C로 복사해 등록하세요. 앱에만 기록되고 게임 장비는 바뀌지 않습니다.
+    게임에서 착용 중인 장비를 Ctrl+C로 복사해 등록하세요. 앱에만 저장되며 게임 속 장비는 바뀌지 않습니다.
   </p>
   {#if view && !view.active}
     <p>먼저 <a class="text-accent underline underline-offset-4" href="/character">캐릭터를 등록</a>해 주세요.</p>
   {:else if view}
     {#if changed}
       <p class="mb-3 flex items-center gap-3" role="status">
-        {changed.label} 장비를 바꿨습니다.
+        {changed.label} 장비를 변경했습니다.
         <button class="btn" onclick={undo}>되돌리기</button>
       </p>
     {/if}
@@ -67,15 +67,15 @@
                 <span class="ml-1 text-[13px] text-muted">{s.item.name ? s.item.base : ''}</span>
                 <p class="text-[13px]">{s.item.mods.flatMap((m) => m.lines.map((l) => l.text)).join(', ')}</p>
               {:else}
-                <span class="text-muted">비어 있음</span>
+                <span class="text-muted">등록한 장비 없음</span>
               {/if}
             </div>
-            <button class="btn" onclick={() => edit(s.slot)}>{s.item ? '바꾸기' : '등록'}</button>
-            {#if s.item}<button class="btn btn-quiet" onclick={() => empty(s.slot)}>비우기</button>{/if}
+            <button class="btn" onclick={() => edit(s.slot)}>{s.item ? '변경' : '등록'}</button>
+            {#if s.item}<button class="btn btn-quiet" onclick={() => empty(s.slot)}>등록 해제</button>{/if}
           </div>
           {#if editing === s.slot}
             <form class="mt-2 flex flex-col items-start gap-2" onsubmit={register}>
-              <textarea class="field font-mono text-[13px]" rows="6" aria-label="{s.label} 아이템 글" placeholder="복사한 아이템 글을 붙여넣으세요" bind:value={raw}></textarea>
+              <textarea class="field font-mono text-[13px]" rows="6" aria-label="{s.label} 아이템 정보" placeholder="복사한 아이템 정보를 붙여넣으세요" bind:value={raw}></textarea>
               {#if error}<p class="text-[13px] text-negative" role="alert">{error}</p>{/if}
               <div class="flex gap-2">
                 <button class="btn btn-main" disabled={!raw.trim()}>등록</button>

@@ -24,18 +24,18 @@
     <div class="flex items-center gap-3">
       <p class="min-w-0 flex-1 text-[13px] text-muted">
         {#if account.reading}
-          로그인한 계정에서 캐릭터와 장비를 읽고 있습니다.
+          계정에서 캐릭터와 장비를 불러오는 중입니다.
         {:else if account.readAt}
-          {when.format(account.readAt * 1000)}에 캐릭터 {account.characters}개를 읽었습니다.
+          {when.format(account.readAt * 1000)}에 캐릭터 {account.characters}개를 불러왔습니다.
         {:else}
-          카카오 로그인으로 내 캐릭터와 입고 있는 장비를 불러옵니다.
+          카카오 계정으로 로그인하면 내 캐릭터와 착용 중인 장비를 불러옵니다.
         {/if}
       </p>
       {#if account.reading}
         <button class="btn btn-quiet" type="button" onclick={() => run(api.showAccount)}>창 보기</button>
         <button class="btn btn-quiet" type="button" onclick={() => run(api.cancelAccount)}>취소</button>
       {:else}
-        <button class="btn" type="button" onclick={() => run(api.readAccount)}>{account.readAt ? '새로 읽기' : '계정에서 불러오기'}</button>
+        <button class="btn" type="button" onclick={() => run(api.readAccount)}>{account.readAt ? '다시 불러오기' : '계정에서 불러오기'}</button>
       {/if}
     </div>
     {#if account.notice}<p class="text-[13px] text-accent" role="status">{account.notice}</p>{/if}

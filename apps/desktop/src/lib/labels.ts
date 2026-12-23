@@ -25,9 +25,9 @@ export const originLabel: Record<ModOrigin, string> = {
 
 export const outlookLabel: Record<Outlook, string> = {
   better: '지금 장비보다 좋음',
-  mixed: '좋아지지만 목표 미달',
+  mixed: '더 좋지만 목표에 미달',
   similar: '지금 장비와 비슷함',
-  worse: '지금 장비보다 낮음',
+  worse: '지금 장비보다 나쁨',
   same: '착용 중인 장비',
   unknown: '추가 정보 필요'
 };

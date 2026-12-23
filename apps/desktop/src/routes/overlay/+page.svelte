@@ -61,12 +61,12 @@
       <Advice data={a} />
       {#if shown?.view !== 'compare'}
       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">
-        <dt class="text-muted">자체 가치</dt>
-        <dd>{a.value.status === 'scored' ? `${a.value.grade.toUpperCase()} (${Math.round(a.value.score)}점, 검증 중)` : '점수 없음'}</dd>
-        <dt class="text-muted">내 장비</dt>
-        <dd>{best ? outlookLabel[best.outlook] : '비교 안 함'}</dd>
+        <dt class="text-muted">아이템 점수</dt>
+        <dd>{a.value.status === 'scored' ? `${a.value.grade.toUpperCase()} (${Math.round(a.value.score)}점, 시험 중)` : '점수 없음'}</dd>
+        <dt class="text-muted">장비 비교</dt>
+        <dd>{best ? outlookLabel[best.outlook] : '비교할 수 없음'}</dd>
         <dt class="text-muted">시세</dt>
-        <dd>{a.market.status === 'unknown' ? '미확인' : `직접 기록한 가격 있음`}</dd>
+        <dd>{a.market.status === 'unknown' ? '정보 없음' : '기록한 가격 있음'}</dd>
       </dl>
       {/if}
       {#key a.itemKey + shown?.view}
@@ -83,7 +83,7 @@
         {/each}
         {#if shown?.view === 'compare'}
           {#each a.fit.slots.filter((s) => !s.replaces.length) as s (s.slot)}
-            <p class="text-[13px] text-muted">{s.slotLabel} 자리에는 등록한 장비가 없습니다.</p>
+            <p class="text-[13px] text-muted">{s.slotLabel}: 등록한 장비가 없습니다.</p>
           {/each}
         {/if}
         <details>

@@ -41,7 +41,7 @@ impl Settings {
         self.game_folder = self.game_folder.trim().trim_matches('"').to_owned();
         // A network path would be asked for every few seconds.
         if self.game_folder.starts_with("\\\\") {
-            return Err("게임 폴더는 이 PC 안의 폴더여야 합니다.".into());
+            return Err("게임 폴더는 이 PC에 있는 폴더로 지정해 주세요.".into());
         }
         Ok(self)
     }

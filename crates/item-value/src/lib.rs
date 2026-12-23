@@ -86,12 +86,12 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
         return withheld("미확인 아이템입니다.");
     }
     if item.class == ItemClass::Other {
-        return withheld("아직 감정할 수 없는 종류입니다.");
+        return withheld("아직 점수를 매길 수 없는 종류입니다.");
     }
     match item.rarity {
         Rarity::Rare => {}
-        Rarity::Unique => return withheld("고유 아이템의 효과는 아직 점수로 바꾸지 않습니다."),
-        _ => return withheld("희귀 장비만 점수를 냅니다."),
+        Rarity::Unique => return withheld("고유 아이템은 아직 점수를 매기지 않습니다."),
+        _ => return withheld("희귀 장비만 점수를 매깁니다."),
     }
 
     let affixes: Vec<&Mod> = item.explicit_mods().collect();
@@ -99,14 +99,14 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
     let known = lines.clone().filter(|l| l.stat.is_some()).count();
     let unknown = lines.count() - known + loose_unknown(item);
     if known == 0 {
-        return withheld("인식한 옵션이 없습니다.");
+        return withheld("인식할 수 있는 옵션이 없습니다.");
     }
     if unknown as f64 / (known + unknown) as f64 > MAX_UNKNOWN_SHARE {
-        return withheld("인식하지 못한 옵션이 많아 점수를 내지 않았습니다.");
+        return withheld("인식하지 못한 옵션이 많아 점수를 매기지 않았습니다.");
     }
     let qualities: Vec<f64> = affixes.iter().filter_map(|m| quality(m)).collect();
     if qualities.len() * 2 < affixes.len() {
-        return withheld("옵션 등급과 범위가 없는 글이라 점수를 내지 않았습니다.");
+        return withheld("복사한 정보에 옵션 등급과 범위가 없어 점수를 매기지 않았습니다.");
     }
 
     let rules = &catalog.rules;
@@ -248,10 +248,10 @@ fn strengths(
     good.sort_by(|a, b| b.1.total_cmp(&a.1));
     let lines = good.iter().map(|(m, _)| match m.tier {
         Some(t) => format!("{} {t}등급", names(m, catalog)),
-        None => format!("{} 높은 수치", names(m, catalog)),
+        None => format!("{} 수치 높음", names(m, catalog)),
     });
     lines
-        .chain(synergies.iter().map(|s| format!("궁합: {s}")))
+        .chain(synergies.iter().map(|s| format!("시너지: {s}")))
         .collect()
 }
 
@@ -271,14 +271,14 @@ fn concerns(affixes: &[&Mod], unknown: usize, catalog: &Catalog) -> Vec<String> 
         .map(|m| names(m, catalog))
         .collect();
     if !weak.is_empty() {
-        out.push(format!("쓰임이 적은 옵션: {}", weak.join(", ")));
+        out.push(format!("활용도가 낮은 옵션: {}", weak.join(", ")));
     }
     let low = affixes
         .iter()
         .filter(|m| quality(m).is_some_and(|q| q < 0.4))
         .count();
     if low > 0 {
-        out.push(format!("낮은 등급 옵션 {low}개"));
+        out.push(format!("등급이 낮은 옵션 {low}개"));
     }
     if unknown > 0 {
         out.push(format!("인식하지 못한 옵션 {unknown}개"));

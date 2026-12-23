@@ -98,7 +98,7 @@ impl Game {
     /// One press of the start button.
     pub fn begin(&self, app: &AppHandle, confirm_pc: bool) -> Result<(), String> {
         if game_runs() {
-            return Err("게임이 이미 켜져 있습니다.".into());
+            return Err("게임이 이미 실행 중입니다.".into());
         }
         let fresh = self.change(app, |g| {
             if g.start.is_some() {
@@ -140,7 +140,7 @@ impl Game {
             let loaded = g.start.as_mut()?.loaded(label, url, Instant::now());
             g.view.notice = loaded
                 .needs_player
-                .then(|| "직접 확인할 것이 있습니다. 열린 창에서 이어서 진행해 주세요.".to_owned());
+                .then(|| "직접 확인이 필요합니다. 열린 창에서 계속 진행해 주세요.".to_owned());
             Some(loaded)
         })?;
         if loaded.needs_player {
@@ -160,7 +160,7 @@ impl Game {
     /// A page wanted to go somewhere that is not an official Kakao page.
     pub fn blocked(&self, app: &AppHandle, place: &str) {
         self.change(app, |g| {
-            g.view.notice = Some(format!("공식 주소가 아니어서 열지 않았습니다: {place}"));
+            g.view.notice = Some(format!("공식 주소가 아니어서 차단했습니다: {place}"));
         });
     }
 
@@ -181,13 +181,13 @@ impl Game {
                 Tick::Wait => return (None, false),
                 Tick::Show(label) => {
                     g.view.notice =
-                        Some("진행이 멈춰 있습니다. 열린 창에서 이어서 진행해 주세요.".to_owned());
+                        Some("진행이 멈췄습니다. 열린 창에서 계속 진행해 주세요.".to_owned());
                     return (Some(label), false);
                 }
                 Tick::Late => {
-                    "게임이 아직 켜지지 않았습니다. 카카오게임즈 스타터 창을 확인해 주세요."
+                    "게임이 아직 실행되지 않았습니다. 카카오게임즈 스타터 창을 확인해 주세요."
                 }
-                Tick::GaveUp => "10분 동안 게임이 켜지지 않아 멈췄습니다. 다시 시작해 주세요.",
+                Tick::GaveUp => "10분 안에 게임이 실행되지 않아 취소했습니다. 다시 시도해 주세요.",
             };
             g.start = None;
             g.view.notice = Some(notice.to_owned());

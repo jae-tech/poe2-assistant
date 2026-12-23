@@ -49,9 +49,9 @@
 {/snippet}
 
 <SectionNav label="아이템" links={[]}>
-  <a class="btn mx-4 text-center" href="/items?paste">글 붙여넣기</a>
-  {@render list('최근 (앱을 종료하거나 업데이트하면 지워짐)', recent, '아직 없습니다.')}
-  {@render list('저장한 아이템', saved, '아직 없습니다.')}
+  <a class="btn mx-4 text-center" href="/items?paste">아이템 붙여넣기</a>
+  {@render list('최근 분석 (앱을 종료하면 사라짐)', recent, '분석한 아이템이 없습니다.')}
+  {@render list('저장한 아이템', saved, '저장한 아이템이 없습니다.')}
 </SectionNav>
 
 <main class="min-w-0 flex-1 overflow-y-auto">
@@ -59,7 +59,7 @@
     <ItemReport data={current.analysis} {league} saved={savedEntry !== null} />
     {#if savedEntry}
       <div class="mx-auto max-w-[1080px] px-6 pb-6">
-        <button class="btn btn-quiet" onclick={() => api.deleteSavedItem(savedEntry.id!)}>저장 목록에서 지우기</button>
+        <button class="btn btn-quiet" onclick={() => api.deleteSavedItem(savedEntry.id!)}>저장 목록에서 삭제</button>
       </div>
     {/if}
   {:else if loaded}

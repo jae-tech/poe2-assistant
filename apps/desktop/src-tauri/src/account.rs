@@ -140,7 +140,7 @@ impl Account {
             let Some(window) = portal::account_window(app) else {
                 // The player closed it.
                 return if self.is_on(turn) {
-                    Err("계정 창을 닫아서 캐릭터를 읽지 못했습니다.".into())
+                    Err("계정 창이 닫혀 캐릭터를 불러오지 못했습니다.".into())
                 } else {
                     Ok(())
                 };
@@ -154,24 +154,26 @@ impl Account {
                 Some(Answer::Done { read }) => return self.keep(app, turn, &read),
                 Some(Answer::Failed { error }) => {
                     let why = error.unwrap_or_default();
-                    return Err(format!("사이트에서 캐릭터를 받지 못했습니다. {why}"));
+                    return Err(format!(
+                        "공식 사이트에서 캐릭터를 불러오지 못했습니다. {why}"
+                    ));
                 }
                 Some(Answer::Elsewhere | Answer::Waiting) | None => {}
             }
             if !shown && began.elapsed() >= ALONE {
                 if !asked {
-                    return Err("계정에서 캐릭터를 다시 읽으려면 로그인이 필요합니다.".into());
+                    return Err("캐릭터를 다시 불러오려면 로그인해 주세요.".into());
                 }
                 shown = true;
                 self.inner.lock().unwrap().notice = Some(
-                    "열린 창에서 로그인이나 확인을 마쳐 주세요. 끝나면 창이 저절로 닫힙니다."
+                    "열린 창에서 로그인이나 확인을 완료해 주세요. 완료되면 창이 자동으로 닫힙니다."
                         .into(),
                 );
                 changed(app);
                 portal::show(app, portal::ACCOUNT);
             }
             if began.elapsed() >= GIVE_UP {
-                return Err("10분 동안 로그인이 끝나지 않아 멈췄습니다.".into());
+                return Err("10분 안에 로그인이 완료되지 않아 취소했습니다.".into());
             }
         }
         Ok(())
@@ -182,14 +184,14 @@ impl Account {
             return Ok(());
         }
         if read.characters.is_empty() {
-            return Err("이 계정에는 POE2 캐릭터가 없다고 나옵니다.".into());
+            return Err("이 계정에서 POE2 캐릭터를 찾지 못했습니다.".into());
         }
         let session = app.state::<Session>();
         let kept = tauri::async_runtime::block_on(async {
             let follows = load_settings(&session).await.follow_log;
             session.adopt(read, follows).await
         });
-        kept.map_err(|e| format!("읽은 캐릭터를 저장하지 못했습니다: {e}"))?;
+        kept.map_err(|e| format!("불러온 캐릭터를 저장하지 못했습니다: {e}"))?;
         character_changed(app);
         Ok(())
     }
@@ -209,7 +211,7 @@ impl Account {
 
     pub fn blocked(&self, app: &AppHandle, place: &str) {
         self.inner.lock().unwrap().notice =
-            Some(format!("공식 주소가 아니어서 열지 않았습니다: {place}"));
+            Some(format!("공식 주소가 아니어서 차단했습니다: {place}"));
         changed(app);
     }
 }
