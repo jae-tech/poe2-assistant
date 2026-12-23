@@ -1,9 +1,10 @@
 //! The modifier dictionary and the scoring rules, embedded at build time.
 //!
-//! Both files are written by hand. `koEvidence` says how sure each Korean
+//! The files are written by hand. `koEvidence` says how sure each Korean
 //! wording is; it is not a statement about the game's current patch.
 
 pub mod flasks;
+pub mod jewels;
 
 use domain::{Item, ItemClass, Locale};
 use serde::Deserialize;
@@ -124,6 +125,8 @@ struct StatFile {
 pub struct Catalog {
     pub version: String,
     pub rules: Rules,
+    /// How jewels are judged, by stat.
+    jewels: BTreeMap<String, jewels::Use>,
     stats: Vec<StatDef>,
     by_id: HashMap<String, usize>,
     by_template: HashMap<(Locale, String), Template>,
@@ -196,14 +199,17 @@ impl Catalog {
         CATALOG.get_or_init(|| {
             Catalog::from_json(
                 include_str!("../data/stats.json"),
+                include_str!("../data/jewel-stats.json"),
                 include_str!("../data/rules.json"),
             )
             .expect("embedded catalog data is valid")
         })
     }
 
-    pub fn from_json(stats: &str, rules: &str) -> Result<Self, serde_json::Error> {
-        let file: StatFile = serde_json::from_str(stats)?;
+    pub fn from_json(stats: &str, jewels: &str, rules: &str) -> Result<Self, serde_json::Error> {
+        let mut file: StatFile = serde_json::from_str(stats)?;
+        let jewels: jewels::File = serde_json::from_str(jewels)?;
+        file.stats.extend(jewels.stats);
         let mut by_id = HashMap::new();
         let mut by_template = HashMap::new();
         for (i, s) in file.stats.iter().enumerate() {
@@ -217,6 +223,7 @@ impl Catalog {
         Ok(Self {
             version: file.version,
             rules: serde_json::from_str(rules)?,
+            jewels: jewels.uses,
             stats: file.stats,
             by_id,
             by_template,
@@ -229,6 +236,11 @@ impl Catalog {
 
     pub fn stat(&self, id: &str) -> Option<&StatDef> {
         self.by_id.get(id).map(|&i| &self.stats[i])
+    }
+
+    /// `None` for a stat that jewels do not have, or that says nothing.
+    pub fn on_jewel(&self, stat: &str) -> Option<&jewels::Use> {
+        self.jewels.get(stat)
     }
 
     /// Looks up a line whose numbers were replaced by `#`.
@@ -251,10 +263,12 @@ impl Catalog {
     }
 
     /// What wearing the item adds, by stat. Lines already contained in the
-    /// printed item numbers are left out; two-number lines count their mean.
+    /// printed item numbers are left out, and so are those that depend on the
+    /// passives around a jewel; two-number lines count their mean.
     pub fn totals(&self, item: &Item) -> BTreeMap<String, f64> {
         let mut out = BTreeMap::new();
-        for line in item.mods.iter().flat_map(|m| &m.lines).filter(|l| !l.local) {
+        let lines = item.mods.iter().flat_map(|m| &m.lines);
+        for line in lines.filter(|l| !l.local && l.per_passive.is_none()) {
             let Some(def) = line.stat.as_deref().and_then(|id| self.stat(id)) else {
                 continue;
             };
@@ -302,7 +316,9 @@ mod tests {
                     .iter()
                     .flat_map(|s| s.all.iter().flatten()),
             )
-            .chain(c.stats().iter().flat_map(|s| &s.grants));
+            .chain(c.stats().iter().flat_map(|s| &s.grants))
+            .chain(c.jewels.keys())
+            .chain(c.jewels.values().flat_map(|u| u.like.keys()));
         for id in named {
             assert!(c.stat(id).is_some(), "unknown stat {id}");
         }

@@ -3,6 +3,7 @@
   import { api, live } from '#lib/api.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { EquipSlot } from '#lib/bindings/EquipSlot.ts';
+  import { isJewel, shownSlots } from '#lib/labels.ts';
 
   let view = $state<CharacterView | null>(null);
   let editing = $state<EquipSlot | null>(null);
@@ -57,7 +58,7 @@
       </p>
     {/if}
     <div class="border border-line bg-panel">
-      {#each view.slots as s (s.slot)}
+      {#each shownSlots(view.slots) as s (s.slot)}
         <section class="border-t border-line px-4 py-2.5 first:border-0">
           <div class="flex items-baseline gap-3">
             <h2 class="w-24 shrink-0 text-[13px] text-muted">{s.label}</h2>
@@ -67,7 +68,7 @@
                 <span class="ml-1 text-[13px] text-muted">{s.item.name ? s.item.base : ''}</span>
                 <p class="text-[13px]">{s.item.mods.flatMap((m) => m.lines.map((l) => l.text)).join(', ')}</p>
               {:else}
-                <span class="text-muted">등록한 장비 없음</span>
+                <span class="text-muted">{isJewel(s.slot) ? '등록한 주얼 없음' : '등록한 장비 없음'}</span>
               {/if}
             </div>
             <button class="btn" onclick={() => edit(s.slot)}>{s.item ? '변경' : '등록'}</button>

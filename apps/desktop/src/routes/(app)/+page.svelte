@@ -7,6 +7,7 @@
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
   import type { Roadmap } from '#lib/bindings/Roadmap.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
+  import { isJewel } from '#lib/labels.ts';
   import { nextSteps } from '#lib/profile.ts';
   import GameStart from '#lib/features/GameStart.svelte';
   import ItemRows from '#lib/features/ItemRows.svelte';
@@ -33,7 +34,7 @@
   );
 
   const me = $derived(character?.active ?? null);
-  const empty = $derived((character?.slots ?? []).filter((s) => !s.item));
+  const empty = $derived((character?.slots ?? []).filter((s) => !s.item && !isJewel(s.slot)));
   const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label), build !== null, campaign?.steps) : []);
   const resistances = $derived(
     me

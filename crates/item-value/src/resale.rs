@@ -112,6 +112,13 @@ pub fn resale(item: &Item) -> Option<Resale> {
         return Some(verdict(Demand::Unknown, vec![], "미확인 아이템입니다"));
     }
 
+    // What such a jewel is worth depends on the passives around it.
+    let mut lines = item.mods.iter().flat_map(|m| &m.lines);
+    if lines.any(|l| l.per_passive.is_some()) {
+        let reason = "반경에 따라 가치가 달라지니 거래소에서 확인해 보세요";
+        return Some(verdict(Demand::Unknown, vec![], reason));
+    }
+
     let mut hits: Vec<Hit> = group.wants.iter().filter_map(|w| hit(item, w)).collect();
     hits.sort_by_key(|h| std::cmp::Reverse(h.points));
     // One buyer wants one kind of damage, so an attack modifier does not add
@@ -255,9 +262,11 @@ mod tests {
             Dagger,
             Claw,
             Talisman,
+            Trap,
             Wand,
             Staff,
             Sceptre,
+            Jewel,
         ] {
             let n = groups()
                 .iter()

@@ -1,8 +1,10 @@
 //! Shared types. No parsing, scoring, storage or network code lives here.
 
+mod goods;
 mod item;
 mod profile;
 
+pub use goods::*;
 pub use item::*;
 pub use profile::*;
 

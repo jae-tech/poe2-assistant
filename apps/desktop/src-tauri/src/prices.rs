@@ -58,7 +58,8 @@ fn lists(item: &Item) -> (&'static str, &'static [&'static str]) {
         ItemClass::Quiver => &["UniqueArmours", "UniqueWeapons", "UniqueAccessories"],
         ItemClass::LifeFlask | ItemClass::ManaFlask => &["UniqueFlasks"],
         ItemClass::Charm => &["UniqueCharms"],
-        ItemClass::Other => &["UniqueJewels", "UniqueSanctumRelics", "UniqueTablets"],
+        ItemClass::Jewel => &["UniqueJewels"],
+        ItemClass::Other => &["UniqueSanctumRelics", "UniqueTablets"],
         class if class.is_weapon() => &["UniqueWeapons"],
         _ => &["UniqueArmours"],
     };

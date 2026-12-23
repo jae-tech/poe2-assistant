@@ -6,7 +6,7 @@
   const facts = $derived(
     [
       item.name ? item.base : null,
-      `${rarityLabel[item.rarity]} ${item.classText}`,
+      item.rarity === 'other' ? item.classText : `${rarityLabel[item.rarity]} ${item.classText}`,
       item.itemLevel !== null ? `아이템 레벨 ${item.itemLevel}` : null,
       item.corrupted ? '타락' : null,
       item.mirrored ? '복제' : null
