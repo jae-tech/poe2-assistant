@@ -39,12 +39,21 @@ Write-Host "installed $before at $exe"
 $old = Start-Process $exe -PassThru
 Wait-Until 'the window opens' 60 { Window-Open }
 Page 'turn-off'
+Page 'start-with-windows'
 Stop-Process $old
 $old.WaitForExit()
 $checks = Checks
-$old = Start-Process $exe -PassThru
-Wait-Until 'the window opens again' 60 { Window-Open }
+# What Windows does after a login.
+function Startup { (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run').'POE2 Companion' }
+$startup = Startup
+if ($startup -ne "`"$exe`" --in-tray") { throw "Windows would start: $startup" }
+$old = Start-Process $exe -ArgumentList '--in-tray' -PassThru
 Start-Sleep 45
+if ($old.HasExited) { throw 'the app Windows started did not keep running' }
+if (Window-Open) { throw 'the app Windows started opened its window' }
+Write-Host 'ok: Windows starts the app in the tray'
+Start-Process $exe
+Wait-Until 'starting it again opens the window' 60 { Window-Open }
 if ((Checks) -ne $checks) { throw 'it looked for a new version although that is off' }
 Write-Host 'ok: nothing is looked for while automatic updates are off'
 Page 'check'
@@ -53,6 +62,8 @@ if ($old.HasExited) { throw 'checking alone installed the new version' }
 Page 'install'
 Wait-Until 'the button installs the new version' 120 { (Version) -eq '99.0.0' }
 Wait-Until 'the new version opens its window' 60 { $a = App; $a -and $a.Id -ne $old.Id -and (Window-Open) }
+if ((Startup) -ne $startup) { throw 'the update changed how Windows starts the app' }
+Write-Host 'ok: Windows still starts the app after an update'
 
 # By itself, from the tray, as on a first start.
 Stop-Process (App)

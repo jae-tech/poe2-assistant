@@ -1,9 +1,10 @@
-// node update-page.mjs turn-off|check|install
-// Uses the update page of the running app, started with a debugging port.
+// node update-page.mjs turn-off|check|install|start-with-windows
+// Uses the pages of the running app, started with a debugging port.
 const steps = {
   'turn-off': `(() => { const box = $('input[type=checkbox]'); if (!box) return false; if (box.checked) box.click(); return !box.checked; })()`,
   check: `!!button("지금 설치하고 다시 시작") || (press("업데이트 확인"), false)`,
-  install: `press('지금 설치하고 다시 시작')`
+  install: `press('지금 설치하고 다시 시작')`,
+  'start-with-windows': `(() => { const box = $('input[type=checkbox]'); if (!box) return false; if (!box.checked) box.click(); return box.checked; })()`
 };
 const helpers = `
   const $ = (s) => document.querySelector('main ' + s);
@@ -12,6 +13,7 @@ const helpers = `
 `;
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const step = steps[process.argv[2]];
+const path = process.argv[2] === 'start-with-windows' ? '/settings/startup' : '/updates';
 
 async function target() {
   const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
@@ -33,7 +35,7 @@ async function evaluate(expression) {
 let last;
 for (let i = 0; i < 40; i++) {
   try {
-    const open = await evaluate(`location.pathname === '/updates' || (document.querySelector('a[href="/updates"]')?.click(), false)`);
+    const open = await evaluate(`location.pathname === '${path}' || ((location.pathname = '${path}'), false)`);
     if (open && (await evaluate(`{ ${helpers} ${step} }`))) {
       // Long enough for the app to store a choice.
       await wait(1000);
