@@ -11,6 +11,7 @@ mod commands;
 mod fit;
 mod game;
 mod hotkey;
+mod notice;
 mod overlay;
 mod portal;
 mod prices;
@@ -169,6 +170,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         &app.state::<Updates>(),
     ));
     tray::create(app.handle())?;
+    notice::prepare(app.handle());
     if !tauri::async_runtime::block_on(update::starts_quietly(&app.state::<Session>())) {
         show_main(app.handle());
     }

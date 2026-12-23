@@ -4,7 +4,7 @@
 //! The installer comes from this repository's GitHub releases and is only run
 //! when its signature matches the public key in `tauri.conf.json`.
 
-use crate::{overlay, session::Session, tray};
+use crate::{notice, overlay, session::Session, tray};
 use serde::Serialize;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -28,6 +28,8 @@ const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
 const AUTOMATIC_KEY: &str = "autoUpdate";
 /// The version that was installed unasked and must start in the tray.
 const QUIET_START_KEY: &str = "quietStartVersion";
+/// The version the player was told about, so that it is said only once.
+const TOLD_KEY: &str = "toldVersion";
 /// The version whose installer was started last. The installer runs without a
 /// window and after this app has ended, so only the next start can tell
 /// whether it worked.
@@ -182,6 +184,10 @@ pub async fn check(app: &AppHandle) {
     }
     set(app, |_| ());
     let found = look(app).await;
+    let new = match &found {
+        Ok(Some(ready)) => Some(ready.update.version.clone()),
+        _ => None,
+    };
     set(app, |state| {
         state.checking = false;
         state.checked_at = Some(persistence::now());
@@ -205,6 +211,26 @@ pub async fn check(app: &AppHandle) {
             }
         }
     });
+    if let Some(version) = new {
+        tell(app, version).await;
+    }
+}
+
+/// Says that a version is ready. A window in front of the player shows it
+/// already.
+async fn tell(app: &AppHandle, version: String) {
+    let store = &app.state::<Session>().store;
+    let told: Option<Option<String>> = store.setting(TOLD_KEY).await.ok().flatten();
+    let version = Some(version);
+    if told == Some(version.clone()) {
+        return;
+    }
+    let _ = store.set_setting(TOLD_KEY, &version).await;
+    let window = app.get_webview_window("main");
+    let in_front = window.is_some_and(|w| w.is_focused().unwrap_or(false));
+    if let (false, Some(version)) = (in_front, version) {
+        notice::update_ready(app, &version);
+    }
 }
 
 fn view_of(update: &Update, status: UpdateStatus) -> UpdateView {

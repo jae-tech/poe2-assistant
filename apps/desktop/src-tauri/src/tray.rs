@@ -2,6 +2,7 @@
 
 use crate::update::{self, After, UpdateStatus, UpdateView, Updates};
 use crate::{overlay, show_main};
+use tauri::image::Image;
 use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
@@ -82,10 +83,47 @@ fn quit_app(app: &AppHandle) {
 }
 
 pub fn refresh(app: &AppHandle) {
-    let (text, enabled) = entry(&app.state::<Updates>().view());
+    let view = app.state::<Updates>().view();
+    let (text, enabled) = entry(&view);
     let item = &app.state::<UpdateEntry>().0;
     let _ = item.set_text(text);
     let _ = item.set_enabled(enabled);
+    let (Some(tray), Some(icon)) = (app.tray_by_id("main"), app.default_window_icon()) else {
+        return;
+    };
+    let ready = view.status == UpdateStatus::Ready;
+    let _ = tray.set_icon(Some(if ready { marked(icon) } else { icon.clone() }));
+    let _ = tray.set_tooltip(Some(tooltip(&view)));
+}
+
+fn tooltip(view: &UpdateView) -> String {
+    match (view.status, &view.version) {
+        (UpdateStatus::Ready, Some(version)) => {
+            format!("POE2 Companion\n{version} 버전을 설치할 수 있습니다")
+        }
+        _ => "POE2 Companion".to_owned(),
+    }
+}
+
+/// The icon with a dot in its lower right corner. Windows shows it at 16
+/// pixels, so the dot takes almost half of the width.
+fn marked(icon: &Image) -> Image<'static> {
+    const DOT: [u8; 4] = [0xff, 0x5a, 0x3c, 0xff];
+    const EDGE: [u8; 4] = [0x13, 0x10, 0x0d, 0xff];
+    let (width, height) = (icon.width(), icon.height());
+    let mut pixels = icon.rgba().to_vec();
+    let outer = width as f32 * 0.25;
+    let (x0, y0) = (width as f32 - outer, height as f32 - outer);
+    for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+        let (x, y) = (i as u32 % width, i as u32 / width);
+        let away = (x as f32 + 0.5 - x0).hypot(y as f32 + 0.5 - y0);
+        if away <= outer * 0.75 {
+            pixel.copy_from_slice(&DOT);
+        } else if away <= outer {
+            pixel.copy_from_slice(&EDGE);
+        }
+    }
+    Image::new_owned(pixels, width, height)
 }
 
 #[cfg(test)]
@@ -103,6 +141,17 @@ mod tests {
             entry(&view),
             ("지금 0.4.0 설치하고 다시 시작".to_owned(), true)
         );
+    }
+
+    #[test]
+    fn the_mark_covers_only_the_lower_right_corner() {
+        let plain = Image::new_owned(vec![9; 32 * 32 * 4], 32, 32);
+        let marked = marked(&plain);
+        let pixel = |x: usize, y: usize| &marked.rgba()[(y * 32 + x) * 4..][..4];
+        assert_eq!(pixel(24, 24), [0xff, 0x5a, 0x3c, 0xff]);
+        assert_eq!(pixel(8, 8), [9; 4]);
+        assert_eq!(pixel(24, 8), [9; 4]);
+        assert_eq!(pixel(8, 24), [9; 4]);
     }
 
     #[test]
