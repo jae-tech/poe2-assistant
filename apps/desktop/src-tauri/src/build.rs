@@ -1,6 +1,6 @@
 //! Joins the player's build file with Path of Building's numbers.
 
-use build_file::{BuildFile, BuildFileError, SlotGuide, guide_at, want};
+use build_file::{BuildFile, BuildFileError, BuildSkill, SlotGuide, guide_at, want};
 use build_fit::{Guide, SkillDamage, SlotGuidance};
 use domain::{EquipSlot, Equipment, Item, Profile};
 use pob::{Calculator, Enemy, EngineError, Loadout, Swap};
@@ -67,6 +67,15 @@ impl Judge {
         spawn_blocking(move || calculator.words().ok()?.english(&item))
             .await
             .ok()?
+    }
+
+    /// The skills in the build file, named in Korean where that is possible.
+    pub async fn skills(&self, file: &BuildFile) -> Result<Vec<BuildSkill>, String> {
+        let (calculator, file) = (self.calculator.clone(), file.clone());
+        // Reads the word lists the first time.
+        spawn_blocking(move || file.skills(|id| calculator.gem_name(id)))
+            .await
+            .map_err(|e| e.to_string())
     }
 
     pub async fn check(

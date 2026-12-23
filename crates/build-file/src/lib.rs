@@ -36,6 +36,27 @@ pub struct SlotGuide {
     pub wants: Vec<String>,
 }
 
+/// A gem the build uses between two character levels.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BuildGem {
+    pub name: String,
+    pub min_level: u32,
+    pub max_level: u32,
+    /// The author's words, unchanged. Often empty.
+    pub note: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BuildSkill {
+    pub gem: BuildGem,
+    /// In the author's order.
+    pub supports: Vec<BuildGem>,
+}
+
 #[derive(Debug, Clone)]
 pub struct BuildFile {
     pub name: String,
@@ -84,6 +105,32 @@ impl BuildFile {
         })
     }
 
+    /// The skills with their supports, at every level. The file holds only
+    /// the game's ids; `name` gives the words for one, if it knows them.
+    pub fn skills(&self, name: impl Fn(&str) -> Option<String>) -> Vec<BuildSkill> {
+        let gem = |entry: &Value| {
+            let id = entry.as_str().or_else(|| entry.get("id")?.as_str())?;
+            let (min_level, max_level) = levels(entry);
+            let note = entry.get("additional_text").and_then(Value::as_str);
+            Some(BuildGem {
+                name: name(id).unwrap_or_else(|| name_in(id)),
+                min_level,
+                max_level,
+                note: plain(note.unwrap_or_default()),
+            })
+        };
+        self.skills
+            .iter()
+            .filter_map(|entry| {
+                let supports = entry.get("support_skills").and_then(Value::as_array);
+                Some(BuildSkill {
+                    gem: gem(entry)?,
+                    supports: supports.into_iter().flatten().filter_map(gem).collect(),
+                })
+            })
+            .collect()
+    }
+
     /// The slot notes with the wants read from them.
     pub fn guides(&self) -> Vec<SlotGuide> {
         self.slots
@@ -126,6 +173,23 @@ fn slot_of(inventory_id: &str) -> Option<EquipSlot> {
         "Belt1" => EquipSlot::Belt,
         _ => return None,
     })
+}
+
+/// The words in a gem's id: `…/SkillGemPerfectStrike` is "Perfect Strike".
+fn name_in(id: &str) -> String {
+    let word = id.rsplit('/').next().unwrap_or(id);
+    let word = ["SkillGem", "SupportGem"]
+        .iter()
+        .find_map(|kind| word.strip_prefix(kind))
+        .unwrap_or(word);
+    let mut out = String::new();
+    for c in word.chars() {
+        if c.is_uppercase() && !out.is_empty() {
+            out.push(' ');
+        }
+        out.push(c);
+    }
+    out
 }
 
 fn levels(entry: &Value) -> (u32, u32) {

@@ -278,9 +278,38 @@ fn fill(wording: &Wording, mut rolls: Vec<String>) -> String {
     english
 }
 
+/// The game's id of each gem with its English name, from the text of Path of
+/// Building's `Data/Gems.lua`. There the name stands above the id.
+pub(crate) fn gem_ids(lua: &str) -> HashMap<String, String> {
+    static FIELD: LazyLock<Regex> = LazyLock::new(|| {
+        Regex::new(r#"(?m)^\t\t(name|gameId) = "([^"]*)""#).expect("valid pattern")
+    });
+    let (mut out, mut name) = (HashMap::new(), "");
+    for field in FIELD.captures_iter(lua) {
+        let (_, [key, value]) = field.extract();
+        if key == "name" {
+            name = value;
+        } else {
+            out.entry(value.to_owned())
+                .or_insert_with(|| name.to_owned());
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gem_names_are_found_by_the_games_id() {
+        let ids = gem_ids(
+            "return {\n\t[\"A/SkillGemBrutalitySupport\"] = {\n\t\tname = \"Brutality I\",\n\t\tgameId = \"A/SupportGemBrutality\",\n\t\tvariantId = \"X\",\n\t},\n\t[\"A/SkillGemSunder\"] = {\n\t\tname = \"Sunder\",\n\t\tbaseTypeName = \"Other\",\n\t\tgameId = \"A/SkillGemSunder\",\n\t},\n}",
+        );
+        assert_eq!(ids.len(), 2);
+        assert_eq!(ids["A/SupportGemBrutality"], "Brutality I");
+        assert_eq!(ids["A/SkillGemSunder"], "Sunder");
+    }
 
     const STATS: &str = r##"{"ref": "#% increased Attack Speed", "matchers": [{"string": "공격 속도 #% 증가"}, {"string": "공격 속도 #% 감소", "negate": true}]}
 {"ref": "# Life gained when you Block", "matchers": [{"string": "막아낼 시 생명력 # 획득"}, {"string": "막아낼 시 생명력 # 상실", "negate": true}]}

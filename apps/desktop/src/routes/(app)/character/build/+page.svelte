@@ -4,6 +4,7 @@
   import type { BuildCheck } from '#lib/bindings/BuildCheck.ts';
   import type { BuildView } from '#lib/bindings/BuildView.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
+  import BuildSkills from '#lib/features/BuildSkills.svelte';
   import WantList from '#lib/features/WantList.svelte';
 
   let character = $state.raw<CharacterView | null>(null);
@@ -117,8 +118,11 @@
 
     {#if level === null}
       <p class="mb-4">
-        <a class="text-accent underline underline-offset-4" href="/character">캐릭터 레벨을 입력</a>하면 레벨에 맞는 추천 옵션을 보여줍니다.
+        <a class="text-accent underline underline-offset-4" href="/character">캐릭터 레벨을 입력</a>하면 레벨에 맞는 스킬과 추천 옵션을 보여줍니다.
       </p>
+    {/if}
+    {#if build.skills.length}
+      <div class="mb-6"><BuildSkills skills={build.skills} {level} /></div>
     {/if}
     {#if entries.length}
       <h2 class="title text-[17px]">부위별 추천 옵션</h2>

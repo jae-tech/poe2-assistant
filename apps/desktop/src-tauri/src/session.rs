@@ -121,7 +121,9 @@ pub struct Session {
 /// that took the name.
 fn update(profile: &mut Profile, seen: &Seen) {
     let (class, ascendancy) = crate::classes::split(&seen.class);
-    let same = profile.class_name.is_empty() || profile.class_name == class;
+    // 0.4.0 to 0.5.1 saved the account page's code, such as `Mercenary2`.
+    let saved = crate::classes::split(&profile.class_name).0;
+    let same = saved.is_empty() || saved == class;
     // The line can be older than the ascendancy the player chose.
     if !ascendancy.is_empty() || !same {
         profile.ascendancy = ascendancy.to_owned();
@@ -571,6 +573,26 @@ mod tests {
         let all = block_on(s.store.profiles()).unwrap();
         assert_eq!(all.len(), 2);
         assert_eq!(all[0].stats.fire_resistance, Some(60));
+    }
+
+    #[test]
+    fn a_class_saved_as_the_sites_code_is_put_right() {
+        let s = session();
+        let mut wrong = Profile::named("Mine");
+        wrong.class_name = "Mercenary2".into();
+        wrong.main_skill = "산산조각".into();
+        wrong.stats.level = Some(50);
+        block_on(s.store.save_profile(wrong)).unwrap();
+        let mut read = site();
+        read.characters[0].class_name = "Mercenary2".into();
+        block_on(s.adopt(&read, true)).unwrap();
+        let me = active(&s).unwrap();
+        assert_eq!(
+            (me.class_name.as_str(), me.ascendancy.as_str()),
+            ("머서너리", "위치헌터")
+        );
+        assert_eq!(me.main_skill, "산산조각");
+        assert_eq!(me.stats.level, Some(50));
     }
 
     #[test]
