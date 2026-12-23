@@ -26,6 +26,8 @@ const ANSWER: Duration = Duration::from_secs(30);
 const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
 /// Whether the app updates by itself.
 const AUTOMATIC_KEY: &str = "autoUpdate";
+/// Whether Windows says that a version is ready.
+const NOTICE_KEY: &str = "updateNotice";
 /// The version that was installed unasked and must start in the tray.
 const QUIET_START_KEY: &str = "quietStartVersion";
 /// The version the player was told about, so that it is said only once.
@@ -57,10 +59,14 @@ pub struct UpdateView {
     pub status: UpdateStatus,
     /// The newer version, once one is known.
     pub version: Option<String>,
-    /// What that version changes, one entry per line of its release notes.
-    pub changes: Vec<String>,
+    /// What is new in that version.
+    pub added: Vec<String>,
+    /// What that version repairs.
+    pub fixed: Vec<String>,
     /// Checks and installs without being asked.
     pub automatic: bool,
+    /// Shows a Windows notification when a version is ready.
+    pub notice: bool,
     /// When the last check got an answer or gave up, in seconds since 1970.
     #[ts(type = "number | null")]
     pub checked_at: Option<i64>,
@@ -84,6 +90,7 @@ struct State {
     /// From the last check to the next one nobody asks for.
     wait: Duration,
     automatic: bool,
+    notice: bool,
     checked_at: Option<i64>,
     not_installed: Option<String>,
 }
@@ -100,6 +107,7 @@ impl Default for Updates {
             last_check: None,
             wait: CHECK_EVERY,
             automatic: true,
+            notice: true,
             checked_at: None,
             not_installed: None,
         }))
@@ -111,6 +119,7 @@ impl Updates {
         let state = self.0.lock().unwrap();
         UpdateView {
             automatic: state.automatic,
+            notice: state.notice,
             checked_at: state.checked_at,
             not_installed: state.not_installed.clone(),
             ..state.view.clone()
@@ -162,13 +171,19 @@ fn check_is_due(automatic: bool, last_check: Option<Duration>, wait: Duration) -
     automatic && last_check.is_none_or(|ago| ago >= wait)
 }
 
-fn changes(notes: Option<&str>) -> Vec<String> {
-    notes
-        .unwrap_or_default()
-        .lines()
-        .map(|l| l.trim().trim_start_matches("- ").to_owned())
-        .filter(|l| !l.is_empty())
-        .collect()
+/// The new features and the repairs in the release notes, which
+/// `.github/scripts/latest.mjs` writes.
+fn notes(text: Option<&str>) -> (Vec<String>, Vec<String>) {
+    let (mut added, mut fixed) = (Vec::new(), Vec::new());
+    let mut part = &mut added;
+    for line in text.unwrap_or_default().lines().map(str::trim) {
+        match line {
+            "" | "새 기능" => {}
+            "버그 수정" => part = &mut fixed,
+            _ => part.push(line.trim_start_matches("- ").to_owned()),
+        }
+    }
+    (added, fixed)
 }
 
 fn set(app: &AppHandle, change: impl FnOnce(&mut State)) {
@@ -219,6 +234,9 @@ pub async fn check(app: &AppHandle) {
 /// Says that a version is ready. A window in front of the player shows it
 /// already.
 async fn tell(app: &AppHandle, version: String) {
+    if !app.state::<Updates>().view().notice {
+        return;
+    }
     let store = &app.state::<Session>().store;
     let told: Option<Option<String>> = store.setting(TOLD_KEY).await.ok().flatten();
     let version = Some(version);
@@ -234,10 +252,12 @@ async fn tell(app: &AppHandle, version: String) {
 }
 
 fn view_of(update: &Update, status: UpdateStatus) -> UpdateView {
+    let (added, fixed) = notes(update.body.as_deref());
     UpdateView {
         status,
         version: Some(update.version.clone()),
-        changes: changes(update.body.as_deref()),
+        added,
+        fixed,
         ..UpdateView::default()
     }
 }
@@ -309,10 +329,21 @@ pub async fn set_automatic(app: &AppHandle, automatic: bool) -> Result<(), Strin
     Ok(())
 }
 
-/// The player's choice from an earlier run.
-pub async fn load_automatic(session: &Session, updates: &Updates) {
+pub async fn set_notice(app: &AppHandle, notice: bool) -> Result<(), String> {
+    let store = &app.state::<Session>().store;
+    let saved = store.set_setting(NOTICE_KEY, &notice).await;
+    saved.map_err(|e| e.to_string())?;
+    set(app, |state| state.notice = notice);
+    Ok(())
+}
+
+/// The player's choices from an earlier run.
+pub async fn load_choices(session: &Session, updates: &Updates) {
     if let Ok(Some(automatic)) = session.store.setting(AUTOMATIC_KEY).await {
         updates.0.lock().unwrap().automatic = automatic;
+    }
+    if let Ok(Some(notice)) = session.store.setting(NOTICE_KEY).await {
+        updates.0.lock().unwrap().notice = notice;
     }
 }
 
@@ -393,17 +424,20 @@ mod tests {
     }
 
     #[test]
-    fn turning_automatic_updates_off_is_remembered() {
+    fn what_the_player_turned_off_stays_off() {
         use tauri::async_runtime::block_on;
         let store = block_on(persistence::Store::in_memory()).unwrap();
         let judge = crate::build::Judge::new("nowhere".into(), || ());
         let session = Session::new(store, judge, crate::prices::Prices::offline());
         let updates = Updates::default();
-        block_on(load_automatic(&session, &updates));
-        assert!(updates.view().automatic);
+        block_on(load_choices(&session, &updates));
+        assert!(updates.view().automatic && updates.view().notice);
         block_on(session.store.set_setting(AUTOMATIC_KEY, &false)).unwrap();
-        block_on(load_automatic(&session, &updates));
-        assert!(!updates.view().automatic);
+        block_on(load_choices(&session, &updates));
+        assert!(!updates.view().automatic && updates.view().notice);
+        block_on(session.store.set_setting(NOTICE_KEY, &false)).unwrap();
+        block_on(load_choices(&session, &updates));
+        assert!(!updates.view().automatic && !updates.view().notice);
     }
 
     #[test]
@@ -436,12 +470,14 @@ mod tests {
     }
 
     #[test]
-    fn release_notes_become_a_list() {
+    fn release_notes_are_split_into_features_and_repairs() {
+        let list = |lines: &[&str]| lines.iter().map(|l| l.to_string()).collect::<Vec<_>>();
         assert_eq!(
-            changes(Some("- 트레이 추가\n\n업데이트 탭\r\n")),
-            ["트레이 추가", "업데이트 탭"]
+            notes(Some("새 기능\n- 트레이\n- 탭\r\n\n버그 수정\n- 글꼴")),
+            (list(&["트레이", "탭"]), list(&["글꼴"]))
         );
-        assert!(changes(None).is_empty());
+        assert_eq!(notes(Some("버그 수정\n- 글꼴")), (vec![], list(&["글꼴"])));
+        assert_eq!(notes(None), (vec![], vec![]));
     }
 
     #[test]

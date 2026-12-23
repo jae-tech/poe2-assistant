@@ -44,6 +44,7 @@ const COMMANDS: &[&str] = &[
     "check_update",
     "install_update",
     "set_auto_update",
+    "set_update_notice",
 ];
 
 fn main() {

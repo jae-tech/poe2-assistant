@@ -7,13 +7,21 @@ export type UpdateView = { status: UpdateStatus,
  */
 version: string | null, 
 /**
- * What that version changes, one entry per line of its release notes.
+ * What is new in that version.
  */
-changes: Array<string>, 
+added: Array<string>, 
+/**
+ * What that version repairs.
+ */
+fixed: Array<string>, 
 /**
  * Checks and installs without being asked.
  */
 automatic: boolean, 
+/**
+ * Shows a Windows notification when a version is ready.
+ */
+notice: boolean, 
 /**
  * When the last check got an answer or gave up, in seconds since 1970.
  */

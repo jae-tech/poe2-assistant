@@ -50,6 +50,7 @@
     "allow-update-view",
     "allow-check-update",
     "allow-install-update",
-    "allow-set-auto-update"
+    "allow-set-auto-update",
+    "allow-set-update-notice"
   ]
 }
