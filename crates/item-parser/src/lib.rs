@@ -3,6 +3,7 @@
 //! The text is split into sections by dashed lines, and every line is placed
 //! somewhere: a property, a modifier, flavour text or `unknown_lines`.
 
+mod flask;
 mod lines;
 pub mod site;
 mod words;
@@ -12,7 +13,7 @@ use domain::*;
 use words::{Key, Words};
 
 /// Raise when the same text would now give a different [`Item`].
-pub const PARSER_VERSION: u32 = 1;
+pub const PARSER_VERSION: u32 = 2;
 
 /// Far above any real item, and small enough to parse instantly.
 const MAX_CHARS: usize = 20_000;
@@ -79,6 +80,7 @@ pub fn parse(raw: &str) -> Result<Item, ParseError> {
         flavour: Vec::new(),
         unknown_lines: names.iter().skip(2).map(|s| s.to_string()).collect(),
     };
+    item.properties.flask = item.class.is_flask().then(Flask::default);
     let has_headers = sections.iter().flatten().any(|l| l.starts_with('{'));
     for section in sections {
         read_section(&mut item, words, &section, has_headers);
@@ -101,6 +103,7 @@ fn split_sections(raw: &str) -> Vec<Vec<&str>> {
 
 fn read_section(item: &mut Item, words: &Words, section: &[&str], has_headers: bool) {
     let mut under_header = false;
+    let effects = item.class.is_flask() && flask::is_printed(section);
     for &line in section {
         if let Some(header) = lines::modifier_header(line, words) {
             item.mods.push(header);
@@ -113,7 +116,10 @@ fn read_section(item: &mut Item, words: &Words, section: &[&str], has_headers: b
             current.crafted |= marks.crafted;
             current.lines.push(parsed);
         } else if !read_property(item, words, line) {
-            read_loose_line(item, line, has_headers);
+            match &mut item.properties.flask {
+                Some(flask) if effects => flask.effect.push(line.to_owned()),
+                _ => read_loose_line(item, line, has_headers),
+            }
         }
     }
 }
@@ -140,7 +146,10 @@ fn read_loose_line(item: &mut Item, line: &str, has_headers: bool) {
 
 /// Returns false when the line is not a property, flag or note.
 fn read_property(item: &mut Item, words: &Words, line: &str) -> bool {
-    if words.is_corrupted(line) {
+    let flask = item.properties.flask.as_mut();
+    if flask.is_some_and(|f| flask::read(f, line)) {
+        // One line can hold several numbers.
+    } else if words.is_corrupted(line) {
         item.corrupted = true;
     } else if words.is_mirrored(line) {
         item.mirrored = true;

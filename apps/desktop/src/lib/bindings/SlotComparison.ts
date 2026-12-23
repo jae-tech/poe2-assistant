@@ -21,4 +21,8 @@ wants: Array<string>,
 /**
  * The build file's note names this item.
  */
-recommended: boolean, warnings: Array<string>, missing: Array<string>, };
+recommended: boolean, 
+/**
+ * What speaks for or against it beside the numbers.
+ */
+reasons: Array<string>, warnings: Array<string>, missing: Array<string>, };

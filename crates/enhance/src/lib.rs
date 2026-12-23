@@ -90,9 +90,9 @@ pub struct Situation<'a> {
     pub valuable: bool,
 }
 
-/// `None` for what cannot be worn.
+/// `None` for what cannot be worn, and for flasks, which follow other rules.
 pub fn advise(item: &Item, now: &Situation, catalog: &Catalog) -> Option<Enhancement> {
-    if item.class.slots().is_empty() {
+    if item.class.slots().is_empty() || item.class.is_flask() {
         return None;
     }
     let outlook = now.slot.map_or(Outlook::Unknown, |s| s.outlook);

@@ -4,6 +4,8 @@
 //! Skill damage is never worked out here; it comes from outside through
 //! [`Guide`] when the player has imported a build file.
 
+mod flask;
+
 use data_catalog::{BuildType, Catalog};
 use domain::*;
 use serde::{Deserialize, Serialize};
@@ -117,6 +119,8 @@ pub struct SlotComparison {
     pub wants: Vec<String>,
     /// The build file's note names this item.
     pub recommended: bool,
+    /// What speaks for or against it beside the numbers.
+    pub reasons: Vec<String>,
     pub warnings: Vec<String>,
     pub missing: Vec<String>,
 }
@@ -238,6 +242,9 @@ pub fn evaluate(
         .slots()
         .iter()
         .map(|&slot| {
+            if slot.is_flask() {
+                return flask::compare(candidate, slot, profile, equipment, catalog);
+            }
             let guidance = guide.and_then(|g| g.slots.get(&slot));
             compare(
                 candidate, slot, profile, build, equipment, catalog, guidance,
@@ -246,8 +253,10 @@ pub fn evaluate(
         .collect();
     let registered = |s: &SlotComparison| equipment.contains_key(&s.slot);
     slots.sort_by(|a, b| {
+        let same_kind = |s: &SlotComparison| flask::same_kind(candidate, s.slot, equipment);
         registered(b)
             .cmp(&registered(a))
+            .then(same_kind(b).cmp(&same_kind(a)))
             .then(rank(b).total_cmp(&rank(a)))
     });
 
@@ -500,6 +509,7 @@ fn compare(
             .into_iter()
             .flatten()
             .any(|name| guided.note.contains(name)),
+        reasons: Vec::new(),
         warnings,
         missing,
     }

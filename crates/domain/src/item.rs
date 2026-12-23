@@ -35,10 +35,15 @@ pub enum EquipSlot {
     RingLeft,
     RingRight,
     Belt,
+    LifeFlask,
+    ManaFlask,
+    Charm1,
+    Charm2,
+    Charm3,
 }
 
 impl EquipSlot {
-    pub const ALL: [EquipSlot; 10] = [
+    pub const ALL: [EquipSlot; 15] = [
         Self::MainHand,
         Self::OffHand,
         Self::Helmet,
@@ -49,7 +54,19 @@ impl EquipSlot {
         Self::RingLeft,
         Self::RingRight,
         Self::Belt,
+        Self::LifeFlask,
+        Self::ManaFlask,
+        Self::Charm1,
+        Self::Charm2,
+        Self::Charm3,
     ];
+
+    pub const CHARMS: [EquipSlot; 3] = [Self::Charm1, Self::Charm2, Self::Charm3];
+
+    /// Holds a flask or a charm, which no build file or calculation covers.
+    pub fn is_flask(self) -> bool {
+        matches!(self, Self::LifeFlask | Self::ManaFlask) || Self::CHARMS.contains(&self)
+    }
 
     /// Stable name used in the database.
     pub fn key(self) -> &'static str {
@@ -64,6 +81,11 @@ impl EquipSlot {
             Self::RingLeft => "ringLeft",
             Self::RingRight => "ringRight",
             Self::Belt => "belt",
+            Self::LifeFlask => "lifeFlask",
+            Self::ManaFlask => "manaFlask",
+            Self::Charm1 => "charm1",
+            Self::Charm2 => "charm2",
+            Self::Charm3 => "charm3",
         }
     }
 
@@ -83,6 +105,11 @@ impl EquipSlot {
             Self::RingLeft => "왼쪽 반지",
             Self::RingRight => "오른쪽 반지",
             Self::Belt => "허리띠",
+            Self::LifeFlask => "생명력 플라스크",
+            Self::ManaFlask => "마나 플라스크",
+            Self::Charm1 => "호신부 1",
+            Self::Charm2 => "호신부 2",
+            Self::Charm3 => "호신부 3",
         }
     }
 }
@@ -119,6 +146,9 @@ pub enum ItemClass {
     Wand,
     Staff,
     Sceptre,
+    LifeFlask,
+    ManaFlask,
+    Charm,
     /// Known text, but nothing this app can equip or judge.
     Other,
 }
@@ -135,6 +165,9 @@ impl ItemClass {
             Self::Gloves => &[Gloves],
             Self::Boots => &[Boots],
             Self::Shield | Self::Buckler | Self::Focus | Self::Quiver => &[OffHand],
+            Self::LifeFlask => &[LifeFlask],
+            Self::ManaFlask => &[ManaFlask],
+            Self::Charm => &EquipSlot::CHARMS,
             Self::Other => &[],
             _ => &[MainHand],
         }
@@ -163,6 +196,11 @@ impl ItemClass {
         )
     }
 
+    /// Flasks and charms.
+    pub fn is_flask(self) -> bool {
+        matches!(self, Self::LifeFlask | Self::ManaFlask | Self::Charm)
+    }
+
     pub fn is_two_handed(self) -> bool {
         matches!(
             self,
@@ -186,6 +224,22 @@ pub struct DamageRange {
     pub max: f64,
 }
 
+/// The numbers printed on a flask or a charm.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Flask {
+    /// Life or mana one use recovers. Charms have none.
+    pub amount: Option<f64>,
+    /// How long the recovery or the charm's effect takes.
+    pub seconds: Option<f64>,
+    /// Charges one use takes.
+    pub used: Option<f64>,
+    pub capacity: Option<f64>,
+    /// What a charm does, as the game wrote it.
+    pub effect: Vec<String>,
+}
+
 /// The numbers printed on the item. Local modifiers are already included.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -204,6 +258,8 @@ pub struct Properties {
     pub block_chance: Option<f64>,
     pub spirit: Option<f64>,
     pub sockets: u32,
+    /// Set for flasks and charms only.
+    pub flask: Option<Flask>,
 }
 
 impl Properties {
@@ -334,6 +390,20 @@ pub struct Item {
     pub flavour: Vec<String>,
     /// Lines the parser could not place. Never dropped.
     pub unknown_lines: Vec<String>,
+}
+
+/// Says how full a flask was when it was copied, which changes all the time.
+pub fn is_charge_state(line: &str) -> bool {
+    ["현재 충전량:", "현재 용량:", "Currently has "]
+        .iter()
+        .any(|start| line.starts_with(start))
+}
+
+/// The copied text in the form that is equal for the same item.
+pub fn same_text(raw: &str) -> String {
+    let lines = raw.lines().map(str::trim);
+    let lines = lines.filter(|l| !l.is_empty() && !is_charge_state(l));
+    lines.collect::<Vec<_>>().join("\n")
 }
 
 impl Item {

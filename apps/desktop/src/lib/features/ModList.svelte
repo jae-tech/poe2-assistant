@@ -36,6 +36,9 @@
         </tr>
       {/each}
     {/each}
+    {#each item.properties.flask?.effect ?? [] as e (e)}
+      <tr class="border-t border-line"><td class="py-1.5 text-[12px] text-muted">효과</td><td colspan="3">{e}</td></tr>
+    {/each}
     {#each item.grantedSkills as s (s)}
       <tr class="border-t border-line"><td class="py-1.5 text-[12px] text-muted">스킬</td><td colspan="3">{s}</td></tr>
     {/each}

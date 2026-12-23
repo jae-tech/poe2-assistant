@@ -79,6 +79,13 @@ const slots: Partial<Record<ItemClass, [EquipSlot, string][]>> = {
   buckler: [['offHand', '보조 장비로 등록']],
   focus: [['offHand', '보조 장비로 등록']],
   quiver: [['offHand', '보조 장비로 등록']],
+  lifeFlask: [['lifeFlask', '생명력 플라스크로 등록']],
+  manaFlask: [['manaFlask', '마나 플라스크로 등록']],
+  charm: [
+    ['charm1', '호신부 1로 등록'],
+    ['charm2', '호신부 2로 등록'],
+    ['charm3', '호신부 3으로 등록']
+  ],
   other: []
 };
 

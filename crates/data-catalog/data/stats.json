@@ -1,5 +1,5 @@
 {
-  "version": "2026.12.22",
+  "version": "2026.12.23",
   "stats": [
     {"id": "life", "label": "생명력", "scale": 60.0, "percent": false, "local": null, "ko": ["생명력 최대치 #"], "en": ["# to maximum Life"], "koEvidence": "copiedItem"},
     {"id": "mana", "label": "마나", "scale": 60.0, "percent": false, "local": null, "ko": ["마나 최대치 #"], "en": ["# to maximum Mana"], "koEvidence": "copiedItem"},
@@ -86,6 +86,24 @@
     {"id": "max_cold_resistance", "label": "냉기 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["냉기 저항 최대치 #%"], "en": ["#% to Maximum Cold Resistance"], "koEvidence": "reference"},
     {"id": "max_lightning_resistance", "label": "번개 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["번개 저항 최대치 #%"], "en": ["#% to Maximum Lightning Resistance"], "koEvidence": "reference"},
     {"id": "max_chaos_resistance", "label": "카오스 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["카오스 저항 최대치 #%"], "en": ["#% to Maximum Chaos Resistance"], "koEvidence": "reference"},
-    {"id": "max_elemental_resistances", "label": "모든 원소 저항 최대치", "scale": 1.0, "percent": true, "local": null, "ko": ["모든 원소 저항 최대치 #%"], "en": ["#% to all Maximum Elemental Resistances"], "koEvidence": "reference"}
+    {"id": "max_elemental_resistances", "label": "모든 원소 저항 최대치", "scale": 1.0, "percent": true, "local": null, "ko": ["모든 원소 저항 최대치 #%"], "en": ["#% to all Maximum Elemental Resistances"], "koEvidence": "reference"},
+    {"id": "flask_recovery_pct", "label": "회복량 증가", "scale": 60.0, "percent": true, "local": "flask", "ko": ["회복량 #% 증가", "생명력 회복 #% 증가", "마나 회복 #% 증가"], "en": ["#% increased Amount Recovered", "#% increased Life Recovered", "#% increased Mana Recovered"], "koEvidence": "reference"},
+    {"id": "flask_recovery_speed", "label": "회복 속도", "scale": 60.0, "percent": true, "local": "flask", "ko": ["회복 속도 #% 증가"], "en": ["#% increased Recovery rate"], "koEvidence": "reference"},
+    {"id": "flask_max_charges", "label": "충전 최대치", "scale": 50.0, "percent": true, "local": "flask", "ko": ["충전 최대치 #% 증가"], "en": ["#% increased maximum Charges"], "koEvidence": "reference"},
+    {"id": "flask_charges_used", "label": "사용할 때 충전 소모량", "scale": 25.0, "percent": true, "local": "flask", "ko": ["사용 1회당 충전 소모량 #% 증가"], "en": ["#% increased Charges per use"], "koEvidence": "reference"},
+    {"id": "charm_duration", "label": "지속시간", "scale": 30.0, "percent": true, "local": "flask", "ko": ["지속시간 #% 증가"], "en": ["#% increased Duration"], "koEvidence": "reference"},
+    {"id": "flask_charges_gained", "label": "충전량", "scale": 50.0, "percent": true, "local": null, "ko": ["충전량 #% 증가"], "en": ["#% increased Charges gained"], "koEvidence": "reference"},
+    {"id": "flask_charges_per_second", "label": "1초마다 충전", "scale": 0.2, "percent": false, "local": null, "ko": ["1초마다 충전 # 획득"], "en": ["Gains # Charges per Second"], "koEvidence": "reference"},
+    {"id": "flask_charge_on_kill", "label": "처치 시 충전 확률", "scale": 30.0, "percent": true, "local": null, "ko": ["적 처치 시 #%의 확률로 충전 획득"], "en": ["#% Chance to gain a charge when you kill an enemy"], "koEvidence": "reference"},
+    {"id": "flask_low_life", "label": "낮은 생명력일 때 회복 증폭", "scale": 80.0, "percent": true, "local": null, "ko": ["낮은 생명력 상태일 때 사용 시 회복 #% 증폭"], "en": ["#% more Recovery if used while on Low Life"], "koEvidence": "reference"},
+    {"id": "flask_low_mana", "label": "낮은 마나일 때 회복 증폭", "scale": 80.0, "percent": true, "local": null, "ko": ["낮은 마나 상태일 때 사용 시 회복 #% 증폭"], "en": ["#% more Recovery if used while on Low Mana"], "koEvidence": "reference"},
+    {"id": "flask_instant", "label": "즉시 회복", "scale": 25.0, "percent": true, "local": null, "ko": ["회복량의 #%를 즉시 회복"], "en": ["#% of Recovery applied Instantly"], "koEvidence": "reference"},
+    {"id": "flask_fully_instant", "label": "전부 즉시 회복", "scale": 1.0, "percent": false, "local": null, "ko": ["즉시 회복"], "en": ["Instant Recovery"], "koEvidence": "reference"},
+    {"id": "flask_costs_mana", "label": "회복한 만큼 마나 감소", "scale": 15.0, "percent": true, "local": null, "ko": ["사용 시 마나에서 회복한 생명력의 #% 제거"], "en": ["Removes #% of Life Recovered from Mana when used"], "koEvidence": "reference"},
+    {"id": "flask_costs_life", "label": "회복한 만큼 생명력 감소", "scale": 15.0, "percent": true, "local": null, "ko": ["사용 시 생명력에서 회복한 마나의 #% 제거"], "en": ["Removes #% of Mana Recovered from Life when used"], "koEvidence": "reference"},
+    {"id": "charm_life", "label": "사용 시 생명력", "scale": 150.0, "percent": false, "local": null, "ko": ["사용 시 생명력 # 회복"], "en": ["Recover # Life when Used"], "koEvidence": "reference"},
+    {"id": "charm_mana", "label": "사용 시 마나", "scale": 120.0, "percent": false, "local": null, "ko": ["사용 시 마나 # 회복"], "en": ["Recover # Mana when Used"], "koEvidence": "reference"},
+    {"id": "charm_guard", "label": "사용 시 가호도", "scale": 200.0, "percent": false, "local": null, "ko": ["가호도 # 부여"], "en": ["Also grants # Guard"], "koEvidence": "reference"},
+    {"id": "charm_trigger", "label": "사용 조건", "scale": 1.0, "percent": false, "local": null, "ko": ["기절 시 사용됨", "플레이어 동결 시 사용", "출혈 시작 시 사용", "플레이어 중독 시 사용", "플레이어 점화 시 사용", "플레이어 감전 시 사용", "감속의 영향을 받을 때 사용됨", "저주받을 시 사용됨", "명중으로 화염 피해를 받을 때 사용됨", "명중으로 냉기 피해를 받을 때 사용됨", "명중으로 번개 피해를 받을 때 사용됨", "명중으로 카오스 피해를 받을 때 사용됨", "희귀 또는 고유 적 처치 시 사용됨"], "en": ["Used when you become Stunned", "Used when you become Frozen", "Used when you start Bleeding", "Used when you become Poisoned", "Used when you become Ignited", "Used when you become Shocked", "Used when you are affected by a Slow", "Used when you become Cursed", "Used when you take Fire damage from a Hit", "Used when you take Cold damage from a Hit", "Used when you take Lightning damage from a Hit", "Used when you take Chaos damage from a Hit", "Used when you kill a Rare or Unique enemy"], "koEvidence": "reference"}
   ]
 }

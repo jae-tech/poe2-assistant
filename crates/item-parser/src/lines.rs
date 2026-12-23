@@ -21,7 +21,7 @@ static TIER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\((?:Tier|등급): (\d+)\)").expect("valid pattern"));
 static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""([^"]*)""#).expect("valid pattern"));
 
-fn number(text: &str) -> Option<f64> {
+pub fn number(text: &str) -> Option<f64> {
     text.replace(',', "").parse().ok()
 }
 
@@ -80,8 +80,9 @@ pub fn mod_line(raw: &str, locale: Locale, class: ItemClass) -> (ModLine, Marks)
     let mut values = Vec::new();
     let template = ROLL.replace_all(body, |c: &Captures| {
         let all = c.get(0).expect("the whole match");
-        // "1초마다" (every second) is wording, not a roll.
-        if body[all.end()..].starts_with("초마다") {
+        // "1초마다" (every second) and "1회당" (per use) are wording, not rolls.
+        let after = &body[all.end()..];
+        if after.starts_with("초마다") || after.starts_with("회당") {
             return all.as_str().to_owned();
         }
         let negative = c.name("sign").is_some_and(|s| s.as_str().ends_with('-'));

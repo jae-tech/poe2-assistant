@@ -91,6 +91,9 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
     if item.class == ItemClass::Other {
         return withheld("아직 점수를 매길 수 없는 종류입니다.");
     }
+    if item.class.is_flask() && item.rarity != Rarity::Unique {
+        return withheld("플라스크와 호신부는 점수 없이 지금 것과 비교만 합니다.");
+    }
     match item.rarity {
         Rarity::Rare => {}
         Rarity::Unique => return withheld("고유 아이템은 아직 점수를 매기지 않습니다."),

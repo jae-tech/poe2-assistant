@@ -230,6 +230,8 @@ impl Calculator {
         let items: BTreeMap<&str, String> = loadout
             .equipment
             .iter()
+            // They are not always in effect, so they do not count as worn.
+            .filter(|(slot, _)| !slot.is_flask())
             .filter_map(|(slot, item)| Some((slot_name(*slot), words.item_text(item).ok()?.text)))
             .collect();
         let request = json!({
@@ -292,6 +294,11 @@ fn slot_name(slot: EquipSlot) -> &'static str {
         EquipSlot::RingLeft => "Ring 1",
         EquipSlot::RingRight => "Ring 2",
         EquipSlot::Belt => "Belt",
+        EquipSlot::LifeFlask => "Flask 1",
+        EquipSlot::ManaFlask => "Flask 2",
+        EquipSlot::Charm1 => "Charm 1",
+        EquipSlot::Charm2 => "Charm 2",
+        EquipSlot::Charm3 => "Charm 3",
     }
 }
 

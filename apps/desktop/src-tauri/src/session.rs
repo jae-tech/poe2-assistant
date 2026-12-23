@@ -295,9 +295,14 @@ impl Session {
     }
 
     async fn wear(&self, profile: i64, worn: &[serde_json::Value]) -> Result<(), StoreError> {
-        let mut items: BTreeMap<EquipSlot, String> =
-            worn.iter().filter_map(item_parser::site::worn).collect();
+        let mut items = item_parser::site::all_worn(worn);
+        // Whether the site always lists flasks is not known. Without any, the
+        // ones the player registered stay.
+        let has_flasks = items.keys().any(|slot| slot.is_flask());
         for slot in EquipSlot::ALL {
+            if slot.is_flask() && !has_flasks {
+                continue;
+            }
             let raw = items.remove(&slot);
             // Not even the parser's own text came out right: keep the old one.
             if raw.as_ref().is_some_and(|r| item_parser::parse(r).is_err()) {
@@ -433,7 +438,8 @@ impl Session {
         let (profile, equipment) = self.character().await.map_err(|e| e.to_string())?;
         let build = self.build().await.map_err(|e| e.to_string())?;
         let guide = match (&build, &profile) {
-            (Some(build), Some(profile)) => Some(
+            // It says nothing about flasks, and they add no damage.
+            (Some(build), Some(profile)) if !item.class.is_flask() => Some(
                 self.judge
                     .guide(build, profile, &equipment, &item, deadline)
                     .await,
@@ -781,9 +787,28 @@ mod tests {
         assert_eq!(me.class_name, "머서너리");
         assert_eq!(block_on(s.store.profiles()).unwrap().len(), 2);
         let (_, worn) = block_on(s.character()).unwrap();
-        assert_eq!(worn.len(), 1);
+        assert_eq!(worn.len(), 2);
         assert_eq!(worn[&EquipSlot::RingLeft].title(), "거대한 나사선");
+        assert_eq!(worn[&EquipSlot::LifeFlask].title(), "생명력 플라스크");
         assert_eq!(block_on(s.account()).unwrap().characters, 2);
+    }
+
+    #[test]
+    fn a_reading_without_flasks_keeps_the_registered_ones() {
+        let s = session();
+        block_on(s.adopt(&site(), true)).unwrap();
+        let mut read = site();
+        read.worn.get_mut("Mine").unwrap().truncate(1);
+        block_on(s.adopt(&read, true)).unwrap();
+        let (_, worn) = block_on(s.character()).unwrap();
+        assert!(worn.contains_key(&EquipSlot::LifeFlask));
+        read.worn.get_mut("Mine").unwrap().push(serde_json::json!(
+            {"inventoryId": "Flask", "frameType": 0, "typeLine": "마나 플라스크"}
+        ));
+        block_on(s.adopt(&read, true)).unwrap();
+        let (_, worn) = block_on(s.character()).unwrap();
+        assert!(!worn.contains_key(&EquipSlot::LifeFlask));
+        assert!(worn.contains_key(&EquipSlot::ManaFlask));
     }
 
     #[test]
