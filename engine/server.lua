@@ -17,8 +17,18 @@ local planner = require("Modules.BuildExportPoE2")
 
 local ENEMIES = { { id = "normal", setting = "None" }, { id = "boss", setting = "Pinnacle" } }
 local MAX_SKILLS = 3
+local JEWEL = "^Jewel %d+$"
 local base -- numbers of the loaded build, by skill group and enemy
 local skills
+local jewels = {} -- by slot, as passives
+
+-- A jewel as one more passive. Which socket of the tree holds it is not known,
+-- and only jewels with a radius would care.
+local function jewel_node(slot, item)
+	local modList = new("ModList"):ModList()
+	modList:AddList(item.modList)
+	return { id = slot, type = "Jewel", dn = slot, modList = modList, grantedSkills = {}, allocMode = 0 }
+end
 
 -- The damage per second of one skill, with `override` naming a swapped item.
 local function damage(skill, enemy, override)
@@ -28,6 +38,22 @@ local function damage(skill, enemy, override)
 	build.configTab:BuildModList()
 	-- What Path of Building's own item comparison does for one swap.
 	local calcs = build.calcsTab.calcs
+	override = override or {}
+	local worn = {}
+	for slot, node in pairs(jewels) do
+		worn[slot] = node
+	end
+	local slot = override.repSlotName
+	if slot and slot:match(JEWEL) then
+		worn[slot] = jewel_node(slot, override.repItem)
+		override = {}
+	end
+	if next(worn) then
+		override.addNodes = {}
+		for _, node in pairs(worn) do
+			override.addNodes[node] = true
+		end
+	end
 	local env = calcs.initEnv(build, "CALCULATOR", override)
 	env.triggerSourceCache = {}
 	calcs.perform(env, true)
@@ -70,7 +96,7 @@ local operations = {}
 -- { level, build = { ascendancy, passives, skills }, items = { [slot] = text } }
 -- The passives and skills must already be the ones for that level.
 function operations.load(request)
-	base, skills = nil, nil
+	base, skills, jewels = nil, nil, {}
 	newBuild()
 	build.characterLevel = request.level
 	build.characterLevelAutoMode = false
@@ -85,8 +111,12 @@ function operations.load(request)
 	for slot, text in pairs(request.items) do
 		local ok, item = pcall(new_item, text)
 		if ok then
-			build.itemsTab:AddItem(item, true)
-			build.itemsTab.slots[slot]:SetSelItemId(item.id)
+			if slot:match(JEWEL) then
+				jewels[slot] = jewel_node(slot, item)
+			else
+				build.itemsTab:AddItem(item, true)
+				build.itemsTab.slots[slot]:SetSelItemId(item.id)
+			end
 			lines[slot] = setmetatable(ignored_lines(item), { __jsontype = "array" })
 		else
 			ignored[#ignored + 1] = slot

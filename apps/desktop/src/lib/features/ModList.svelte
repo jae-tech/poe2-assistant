@@ -16,7 +16,8 @@
           <td class="w-11 py-1.5 text-[12px] text-muted">{j === 0 ? originLabel[m.origin] : ''}</td>
           <td class="py-1.5 pr-3">
             {line.text}
-            {#if line.stat === null}<span class="ml-1 text-[12px] text-muted">(인식 못 함)</span>{/if}
+            <!-- Nothing on goods is measured, so nothing is missing there. -->
+            {#if line.stat === null && item.goods === null}<span class="ml-1 text-[12px] text-muted">(인식 못 함)</span>{/if}
           </td>
           <td class="w-14 py-1.5 text-right text-[12px] whitespace-nowrap text-muted">
             {j === 0 && m.tier !== null ? `${m.tier}등급` : ''}

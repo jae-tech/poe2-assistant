@@ -11,10 +11,12 @@
   import EnhancePanel from '#lib/features/EnhancePanel.svelte';
   import ItemActions from '#lib/features/ItemActions.svelte';
   import ItemHeading from '#lib/features/ItemHeading.svelte';
+  import JewelPanel from '#lib/features/JewelPanel.svelte';
   import ModList from '#lib/features/ModList.svelte';
   import TrialChoices from '#lib/features/TrialChoices.svelte';
+  import UsagePanel from '#lib/features/UsagePanel.svelte';
   import { price } from '#lib/format.ts';
-  import { demandTone, outlookLabel } from '#lib/labels.ts';
+  import { demandTone, outlookText } from '#lib/labels.ts';
   import { resized } from '#lib/overlay.ts';
 
   let shown = $state<OverlayState | null>(null);
@@ -126,8 +128,10 @@
       <Advice data={a} />
       {#if shown?.view !== 'compare'}
       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">
-        <dt class="text-muted">아이템 점수</dt>
-        <dd>{a.value.status === 'scored' ? `${a.value.grade.toUpperCase()} (${Math.round(a.value.score)}점, 시험 중)` : '점수 없음'}</dd>
+        {#if a.item.class !== 'jewel' && !a.usage}
+          <dt class="text-muted">아이템 점수</dt>
+          <dd>{a.value.status === 'scored' ? `${a.value.grade.toUpperCase()} (${Math.round(a.value.score)}점, 시험 중)` : '점수 없음'}</dd>
+        {/if}
         {#if a.resale}
           <dt class="text-muted">판매 가치</dt>
           <dd>
@@ -135,12 +139,14 @@
             <span class="text-muted">({a.resale.found.length ? a.resale.found.slice(0, 2).join(', ') : a.resale.reason})</span>
           </dd>
         {/if}
-        <dt class="text-muted">장비 비교</dt>
-        <dd>{best ? outlookLabel[best.outlook] : '비교할 수 없음'}</dd>
+        {#if !a.usage}
+          <dt class="text-muted">{a.item.class === 'jewel' ? '주얼 비교' : '장비 비교'}</dt>
+          <dd>{best ? outlookText(best.outlook, a.item.class) : '비교할 수 없음'}</dd>
+        {/if}
         <dt class="text-muted">시세</dt>
         <dd>
           {#if a.global}
-            {price(a.global)} <span class="text-muted">(글로벌{a.global.listings !== null ? `, 매물 ${a.global.listings}개` : ''})</span>
+            {price(a.global)} <span class="text-muted">(글로벌{a.global.listings !== null ? `, 매물 ${a.global.listings}개` : ''})</span>{#if a.usage?.total}<span class="block">{a.usage.total}</span>{/if}
           {:else}{a.market.status === 'unknown' ? '정보 없음' : '기록한 가격 있음'}{/if}
         </dd>
       </dl>
@@ -149,7 +155,7 @@
         {#each registered as s, i (s.slot)}
           <details open={shown?.view === 'compare' && i === 0}>
             <summary class="cursor-pointer">
-              {s.slotLabel} 비교{#if i > 0}<span class="text-muted">: {outlookLabel[s.outlook]}</span>{/if}
+              {s.slotLabel} 비교{#if i > 0}<span class="text-muted">: {outlookText(s.outlook, a.item.class)}</span>{/if}
             </summary>
             <div class="pt-2">
               {#each s.warnings as w (w)}<p class="mb-1 text-[13px] text-negative">{w}</p>{/each}
@@ -159,8 +165,20 @@
         {/each}
         {#if shown?.view === 'compare'}
           {#each a.fit.slots.filter((s) => !s.replaces.length) as s (s.slot)}
-            <p class="text-[13px] text-muted">{s.slotLabel}: 등록한 장비가 없습니다.</p>
+            <p class="text-[13px] text-muted">{s.slotLabel}: {a.item.class === 'jewel' ? '등록한 주얼이 없습니다.' : '등록한 장비가 없습니다.'}</p>
           {/each}
+        {/if}
+        {#if a.fit.jewel?.knownBuild && a.item.identified}
+          <details>
+            <summary class="cursor-pointer">옵션별 도움</summary>
+            <div class="pt-2 text-[13px]"><JewelPanel fit={a.fit.jewel} /></div>
+          </details>
+        {/if}
+        {#if a.usage}
+          <details>
+            <summary class="cursor-pointer">아이템 설명</summary>
+            <div class="pt-2 text-[13px]"><UsagePanel usage={a.usage} /></div>
+          </details>
         {/if}
         {#if a.enhance}
           <details>
@@ -168,12 +186,14 @@
             <div class="pt-1"><EnhancePanel enhance={a.enhance} /></div>
           </details>
         {/if}
-        <details>
-          <summary class="cursor-pointer">옵션 {a.item.mods.length}개</summary>
-          <div class="pt-2 text-[13px]"><ModList item={a.item} /></div>
-        </details>
+        {#if a.item.mods.length || !a.usage}
+          <details>
+            <summary class="cursor-pointer">옵션 {a.item.mods.length}개</summary>
+            <div class="pt-2 text-[13px]"><ModList item={a.item} /></div>
+          </details>
+        {/if}
       {/key}
-      <ItemActions item={a.item} />
+      <ItemActions item={a.item} slots={a.fit.slots} />
     {:else if shown?.error}
       <p role="alert">{shown.error}</p>
     {/if}

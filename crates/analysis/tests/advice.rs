@@ -14,6 +14,7 @@ fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis 
             profile,
             equipment,
             guide: None,
+            gems: None,
             global: None,
         },
         |_| Vec::new(),
@@ -222,11 +223,13 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
         let guide = Guide {
             build_name: "시험".into(),
             slots: [(EquipSlot::RingLeft, guidance)].into(),
+            ..Guide::default()
         };
         let context = Context {
             profile: Some(&profile),
             equipment: &equipment,
             guide: Some(&guide),
+            gems: None,
             global: None,
         };
         analyze(&ring("+12 to maximum Mana"), &context, |_| Vec::new())
@@ -260,6 +263,7 @@ fn boots_guide() -> build_fit::Guide {
     build_fit::Guide {
         build_name: "시험".into(),
         slots: [(EquipSlot::Boots, guidance)].into(),
+        ..Default::default()
     }
 }
 
@@ -269,6 +273,7 @@ fn swap_boots(old: &str, new: &str) -> Analysis {
         profile: Some(&me()),
         equipment: &equipment,
         guide: Some(&boots_guide()),
+        gems: None,
         global: None,
     };
     analyze(new, &context, |_| Vec::new()).unwrap()
@@ -305,6 +310,7 @@ fn a_unique_is_told_with_its_global_price() {
         profile: None,
         equipment: &Equipment::new(),
         guide: None,
+        gems: None,
         global: Some(price.clone()),
     };
     let a = analyze(ko!("ring_unique_polcirkeln.txt"), &context, |_| Vec::new()).unwrap();
@@ -329,4 +335,15 @@ fn an_upgrade_is_worn_and_still_shows_its_resale() {
     let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
     assert_eq!(a.advice.action, Action::Wear);
     assert_eq!(a.resale.unwrap().demand, item_value::Demand::High);
+}
+
+#[test]
+fn a_trap_says_why_it_is_not_compared_with_a_mace() {
+    let mace = "아이템 종류: 양손 철퇴\n아이템 희귀도: 일반\n시험용 철퇴\n--------\n물리 피해: 150-250\n초당 공격 횟수: 1.10\n";
+    let worn = [(EquipSlot::MainHand, item_parser::parse(mace).unwrap())].into();
+    let a = run(ko!("trap_rare_lead.txt"), Some(&me()), &worn);
+    assert_eq!(a.item.class, ItemClass::Trap);
+    assert!(a.item.unknown_lines.is_empty());
+    assert_eq!(a.advice.action, Action::Undecided);
+    assert!(a.advice.reasons[0].contains("무기 종류가 달라"));
 }

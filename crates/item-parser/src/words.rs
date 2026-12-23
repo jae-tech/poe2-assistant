@@ -35,6 +35,7 @@ pub struct Words {
     pub locale: Locale,
     keys: &'static [(&'static str, Key)],
     classes: &'static [(&'static str, ItemClass)],
+    goods: &'static [(&'static str, GoodsKind)],
     rarities: [&'static str; 4],
     quality_prefixes: &'static [&'static str],
     corrupted: &'static [&'static str],
@@ -106,12 +107,42 @@ static KO: Words = Words {
         ("단검", ItemClass::Dagger),
         ("클로", ItemClass::Claw),
         ("부적", ItemClass::Talisman),
+        ("덫", ItemClass::Trap),
         ("마법봉", ItemClass::Wand),
         ("지팡이", ItemClass::Staff),
         ("셉터", ItemClass::Sceptre),
         ("생명력 플라스크", ItemClass::LifeFlask),
         ("마나 플라스크", ItemClass::ManaFlask),
         ("호신부", ItemClass::Charm),
+        ("주얼", ItemClass::Jewel),
+    ],
+    goods: &[
+        ("중첩 가능 화폐", GoodsKind::Currency),
+        ("화폐", GoodsKind::Currency),
+        ("징조", GoodsKind::Omen),
+        ("증강물", GoodsKind::Augment),
+        ("스킬 젬", GoodsKind::SkillGem),
+        ("보조 젬", GoodsKind::SupportGem),
+        ("미가공 스킬 젬", GoodsKind::UncutSkillGem),
+        ("미가공 보조 젬", GoodsKind::UncutSupportGem),
+        ("미가공 정신력 젬", GoodsKind::UncutSpiritGem),
+        ("경로석", GoodsKind::Waystone),
+        ("서판", GoodsKind::Tablet),
+        ("지도 조각", GoodsKind::MapFragment),
+        ("기타 지도 아이템", GoodsKind::MapFragment),
+        ("최종 열쇠", GoodsKind::PinnacleKey),
+        ("금고실 열쇠", GoodsKind::VaultKey),
+        ("균열석", GoodsKind::Breachstone),
+        ("탐험 일지", GoodsKind::Logbook),
+        ("새겨진 결전", GoodsKind::TrialKey),
+        ("시련 주화", GoodsKind::TrialKey),
+        ("유물", GoodsKind::Relic),
+        ("축성된 유물", GoodsKind::Relic),
+        ("퀘스트 아이템", GoodsKind::Quest),
+        ("생명의 결실", GoodsKind::Wombgift),
+        ("인큐베이터", GoodsKind::Incubator),
+        ("점술 카드", GoodsKind::DivinationCard),
+        ("조각", GoodsKind::Piece),
     ],
     rarities: ["일반", "마법", "희귀", "고유"],
     quality_prefixes: &["상급 ", "특출난 "],
@@ -189,12 +220,43 @@ static EN: Words = Words {
         ("Daggers", ItemClass::Dagger),
         ("Claws", ItemClass::Claw),
         ("Talismans", ItemClass::Talisman),
+        ("Traps", ItemClass::Trap),
         ("Wands", ItemClass::Wand),
         ("Staves", ItemClass::Staff),
         ("Sceptres", ItemClass::Sceptre),
         ("Life Flasks", ItemClass::LifeFlask),
         ("Mana Flasks", ItemClass::ManaFlask),
         ("Charms", ItemClass::Charm),
+        ("Jewels", ItemClass::Jewel),
+    ],
+    goods: &[
+        ("Stackable Currency", GoodsKind::Currency),
+        ("Currency", GoodsKind::Currency),
+        ("Omen", GoodsKind::Omen),
+        ("Augment", GoodsKind::Augment),
+        ("Skill Gems", GoodsKind::SkillGem),
+        ("Support Gems", GoodsKind::SupportGem),
+        ("Uncut Skill Gems", GoodsKind::UncutSkillGem),
+        ("Uncut Support Gems", GoodsKind::UncutSupportGem),
+        ("Uncut Spirit Gems", GoodsKind::UncutSpiritGem),
+        ("Waystones", GoodsKind::Waystone),
+        ("Tablet", GoodsKind::Tablet),
+        ("Map Fragments", GoodsKind::MapFragment),
+        ("Misc Map Items", GoodsKind::MapFragment),
+        ("Pinnacle Keys", GoodsKind::PinnacleKey),
+        ("Vault Keys", GoodsKind::VaultKey),
+        ("Breachstones", GoodsKind::Breachstone),
+        ("Expedition Logbook", GoodsKind::Logbook),
+        ("Expedition Logbooks", GoodsKind::Logbook),
+        ("Inscribed Ultimatum", GoodsKind::TrialKey),
+        ("Trial Coins", GoodsKind::TrialKey),
+        ("Relics", GoodsKind::Relic),
+        ("Sanctified Relics", GoodsKind::Relic),
+        ("Quest Items", GoodsKind::Quest),
+        ("Wombgifts", GoodsKind::Wombgift),
+        ("Incubators", GoodsKind::Incubator),
+        ("Divination Cards", GoodsKind::DivinationCard),
+        ("Pieces", GoodsKind::Piece),
     ],
     rarities: ["Normal", "Magic", "Rare", "Unique"],
     quality_prefixes: &["Superior ", "Exceptional "],
@@ -288,6 +350,7 @@ impl Words {
             EquipSlot::ManaFlask => ItemClass::ManaFlask,
             EquipSlot::Charm1 | EquipSlot::Charm2 | EquipSlot::Charm3 => ItemClass::Charm,
             EquipSlot::MainHand | EquipSlot::OffHand => return None,
+            _ => ItemClass::Jewel,
         })
     }
 
@@ -327,6 +390,21 @@ impl Words {
             .iter()
             .find(|(k, _)| *k == text)
             .map_or(ItemClass::Other, |(_, c)| *c)
+    }
+
+    /// `None` for what is worn.
+    pub fn goods(&self, text: &str) -> Option<GoodsKind> {
+        if self.class(text) != ItemClass::Other {
+            return None;
+        }
+        // Relics come in sizes: "소형 유물", "Small Relics".
+        let known = self
+            .goods
+            .iter()
+            .find(|(k, _)| *k == text)
+            .or_else(|| self.goods.iter().find(|(_, g)| *g == GoodsKind::Relic))
+            .filter(|(k, _)| text.ends_with(k));
+        Some(known.map_or(GoodsKind::Unknown, |(_, g)| *g))
     }
 
     pub fn rarity(&self, text: &str) -> Rarity {

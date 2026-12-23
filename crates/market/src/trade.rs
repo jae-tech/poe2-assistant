@@ -2,7 +2,7 @@
 //! takes in its address. Nothing is sent from here: the player's own window
 //! opens the page.
 
-use data_catalog::flasks;
+use data_catalog::{Catalog, flasks};
 use domain::{Item, ItemClass, Locale, Rarity};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
@@ -38,11 +38,13 @@ fn category(class: ItemClass) -> Option<&'static str> {
         Dagger => "weapon.dagger",
         Claw => "weapon.claw",
         Talisman => "weapon.talisman",
+        Trap => "weapon.trap",
         Wand => "weapon.wand",
         Staff => "weapon.staff",
         Sceptre => "weapon.sceptre",
         LifeFlask | ManaFlask => "flask",
         Charm => "flask.charm",
+        Jewel => "jewel",
         Other => return None,
     })
 }
@@ -154,13 +156,23 @@ fn at_least(value: f64) -> f64 {
 
 fn stats(item: &Item) -> Vec<Value> {
     let weapon = item.class.is_weapon();
+    let jewel = |stat: &str| {
+        let using = Catalog::embedded().on_jewel(stat);
+        let using = using.filter(|_| item.class == ItemClass::Jewel)?;
+        Some((using.trade.as_deref()?, 1.0))
+    };
     let mut sums: BTreeMap<&str, f64> = BTreeMap::new();
     for line in item.explicit_mods().flat_map(|m| &m.lines) {
         // A flask's printed numbers cannot be searched for.
         if line.local && !item.class.is_flask() || line.values.is_empty() {
             continue;
         }
-        let Some((id, times)) = line.stat.as_deref().and_then(|s| wanted(s, weapon)) else {
+        // The site knows these by another id than the same line on its own.
+        if line.per_passive.is_some() {
+            continue;
+        }
+        let id = line.stat.as_deref();
+        let Some((id, times)) = id.and_then(|s| jewel(s).or_else(|| wanted(s, weapon))) else {
             continue;
         };
         // "Adds 3 to 7" is searched by its average.
@@ -321,6 +333,22 @@ mod tests {
     }
 
     #[test]
+    fn a_jewel_is_searched_by_its_modifiers() {
+        let q = search(
+            "아이템 종류: 주얼\n아이템 희귀도: 희귀\n시험용 정수\n루비\n--------\n철퇴 사용 시 피해 11% 증가\n공격 속도 4% 증가",
+        );
+        let filters = &q["filters"]["type_filters"]["filters"];
+        assert_eq!(filters["category"]["option"], "jewel");
+        assert_eq!(
+            q["stats"][0]["filters"],
+            json!([
+                {"id": "explicit.stat_1181419800", "value": {"min": 8.8}},
+                {"id": "explicit.stat_681332047", "value": {"min": 3.0}},
+            ])
+        );
+    }
+
+    #[test]
     fn small_numbers_are_not_rounded_away() {
         assert_eq!(at_least(1.0), 1.0);
         assert_eq!(at_least(4.7), 3.7);
@@ -353,11 +381,11 @@ mod tests {
             })
             .collect();
         let mut checked = 0;
-        for stat in data_catalog::Catalog::embedded().stats() {
-            for weapon in [true, false] {
-                let Some(id) = stat_id(&stat.id, weapon) else {
-                    continue;
-                };
+        for stat in Catalog::embedded().stats() {
+            let jewel = Catalog::embedded().on_jewel(&stat.id);
+            let jewel = jewel.and_then(|j| j.trade.as_deref());
+            let ids = [stat_id(&stat.id, true), stat_id(&stat.id, false), jewel];
+            for id in ids.into_iter().flatten() {
                 let quoted = format!("\"{id}\"");
                 let known = entries.iter().any(|(ids, wordings)| {
                     ids.contains(&quoted) && stat.ko.iter().any(|k| wordings.contains(k))

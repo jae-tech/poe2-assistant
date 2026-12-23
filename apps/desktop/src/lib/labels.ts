@@ -2,10 +2,12 @@ import type { Action } from './bindings/Action';
 import type { Demand } from './bindings/Demand';
 import type { EquipSlot } from './bindings/EquipSlot';
 import type { ItemClass } from './bindings/ItemClass';
+import type { JewelUse } from './bindings/JewelUse';
 import type { ModOrigin } from './bindings/ModOrigin';
 import type { Outlook } from './bindings/Outlook';
 import type { Rarity } from './bindings/Rarity';
 import type { Risk } from './bindings/Risk';
+import type { SlotComparison } from './bindings/SlotComparison';
 
 export const rarityLabel: Record<Rarity, string> = {
   normal: '일반',
@@ -32,6 +34,32 @@ export const outlookLabel: Record<Outlook, string> = {
   worse: '지금 장비보다 나쁨',
   same: '착용 중인 장비',
   unknown: '추가 정보 필요'
+};
+
+const jewelOutlook: Record<Outlook, string> = {
+  ...outlookLabel,
+  better: '등록한 주얼보다 좋음',
+  similar: '등록한 주얼과 비슷함',
+  worse: '등록한 주얼보다 나쁨',
+  same: '등록한 주얼'
+};
+
+export function outlookText(outlook: Outlook, itemClass: ItemClass): string {
+  return (itemClass === 'jewel' ? jewelOutlook : outlookLabel)[outlook];
+}
+
+export const jewelUseLabel: Record<JewelUse, string> = {
+  helps: '도움 됨',
+  little: '도움 적음',
+  conditional: '조건이 맞지 않음',
+  unknown: '인식 못 함'
+};
+
+export const jewelUseTone: Record<JewelUse, string> = {
+  helps: 'text-positive',
+  little: 'text-muted',
+  conditional: 'text-muted',
+  unknown: 'text-muted'
 };
 
 export const riskLabel: Record<Risk, string> = {
@@ -89,8 +117,29 @@ const slots: Partial<Record<ItemClass, [EquipSlot, string][]>> = {
   other: []
 };
 
+const jewels: EquipSlot[] = ['jewel1', 'jewel2', 'jewel3', 'jewel4', 'jewel5', 'jewel6', 'jewel7', 'jewel8'];
+
+/** Any socket will do for a jewel, so only a free one and the best swap are offered. */
+function jewelChoices(compared: SlotComparison[]): [EquipSlot, string][] {
+  const worn = compared.filter((s) => s.replaces.length);
+  if (worn.some((s) => s.outlook === 'same')) return [];
+  const free = jewels.find((slot) => !worn.some((s) => s.slot === slot));
+  const out: [EquipSlot, string][] = free ? [[free, '착용 중인 주얼로 등록']] : [];
+  if (worn[0]) out.push([worn[0].slot, `${worn[0].replaces[0]} 대신 등록`]);
+  return out;
+}
+
+/** The registered slots with the first free jewel socket: nobody knows how many there are. */
+export function shownSlots<T extends { slot: EquipSlot; item: unknown }>(all: T[]): T[] {
+  const free = all.find((s) => jewels.includes(s.slot) && !s.item);
+  return all.filter((s) => s.item || s === free || !jewels.includes(s.slot));
+}
+
+export const isJewel = (slot: EquipSlot) => jewels.includes(slot);
+
 /** Where an item can be registered, with the button's words. */
-export function equipChoices(itemClass: ItemClass): [EquipSlot, string][] {
+export function equipChoices(itemClass: ItemClass, compared: SlotComparison[] = []): [EquipSlot, string][] {
+  if (itemClass === 'jewel') return jewelChoices(compared);
   return slots[itemClass] ?? [['mainHand', '주무기로 등록']];
 }
 

@@ -2,9 +2,10 @@
   import { api } from '#lib/api.ts';
   import type { EquipSlot } from '#lib/bindings/EquipSlot.ts';
   import type { Item } from '#lib/bindings/Item.ts';
+  import type { SlotComparison } from '#lib/bindings/SlotComparison.ts';
   import { equipChoices } from '#lib/labels.ts';
 
-  let { item, saved = false }: { item: Item; saved?: boolean } = $props();
+  let { item, slots = [], saved = false }: { item: Item; slots?: SlotComparison[]; saved?: boolean } = $props();
 
   type Note = { raw: string; text: string; bad?: boolean; undo?: { slot: EquipSlot; raw: string } };
   let note = $state<Note | null>(null);
@@ -43,16 +44,16 @@
       await api.openTrade(item.raw);
       return { text: '' };
     });
-  const tradeLabel = $derived(item.rarity === 'unique' ? '거래소에서 보기' : '비슷한 매물 보기');
+  const tradeLabel = $derived(item.rarity === 'unique' || item.goods !== null ? '거래소에서 보기' : '비슷한 매물 보기');
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
   {#if item.identified}
-    {#each equipChoices(item.class) as [slot, label] (slot)}
+    {#each equipChoices(item.class, slots) as [slot, label] (slot)}
       <button class="btn" onclick={() => equip(slot)}>{label}</button>
     {/each}
   {/if}
-  <button class="btn" onclick={trade}>{tradeLabel}</button>
+  {#if item.goods !== 'quest'}<button class="btn" onclick={trade}>{tradeLabel}</button>{/if}
   {#if !saved}<button class="btn" onclick={save}>아이템 저장</button>{/if}
   {#if shown}<span class="text-[13px] {shown.bad ? 'text-negative' : 'text-muted'}" role="status">{shown.text}</span>{/if}
   {#if shown?.undo}
