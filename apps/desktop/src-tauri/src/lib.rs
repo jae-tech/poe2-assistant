@@ -1,9 +1,9 @@
 //! The desktop shell: windows, hotkeys and the one clipboard or screen read
-//! per press, or per copy while the overlay is open.
+//! per press, or per copy in the game or while the overlay is open.
 //!
 //! What it deliberately does not do is listed in `docs/adr/0001`: no input is
 //! sent to the game, the screen is not watched, nor the clipboard while the
-//! overlay is closed, and the game's memory and network traffic are not touched. Of the game's files only the log is read.
+//! player is in another program and the overlay is closed, and the game's memory and network traffic are not touched. Of the game's files only the log is read.
 
 mod account;
 mod build;
@@ -12,6 +12,7 @@ mod commands;
 mod copied;
 mod fit;
 mod game;
+mod hint;
 mod hotkey;
 mod notice;
 mod overlay;
@@ -41,6 +42,9 @@ use update::Updates;
 pub struct HotkeyStatus {
     gate: PressGate,
     taken: Mutex<Vec<String>>,
+    /// Whether the game ran when the hotkeys were registered. Held while
+    /// registering, which happens from more than one thread.
+    with_game: Mutex<bool>,
 }
 
 struct SystemClipboard<'a>(&'a AppHandle);
@@ -106,6 +110,27 @@ async fn follow_copy(app: &AppHandle) -> tauri::Result<()> {
     app.emit("data-changed", ())
 }
 
+/// Without the overlay, a copy in the game shows a short verdict at the mouse.
+async fn hint_at_copy(app: &AppHandle) -> tauri::Result<()> {
+    let session = app.state::<Session>();
+    if !commands::load_settings(&session).await.copy_hint {
+        return Ok(());
+    }
+    let Some(raw) = session.take_copied(&SystemClipboard(app)) else {
+        return Ok(());
+    };
+    app.state::<Updates>().used();
+    let hinted = hint::begin(app).is_some();
+    if let Err(e) = session.analyze_and_remember(&raw).await {
+        eprintln!("copied: {e}");
+    }
+    app.emit("data-changed", ())?;
+    if hinted {
+        app.emit_to(hint::LABEL, "hint-changed", ())?;
+    }
+    Ok(())
+}
+
 async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
     let session = app.state::<Session>();
     let item = session.item_to_trade(&SystemClipboard(app));
@@ -120,15 +145,21 @@ async fn read_trial(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Replaces every registered hotkey. One that another program holds is
-/// reported in the settings instead of failing the rest.
+/// reported in the settings instead of failing the rest. Function keys on
+/// their own are left to other programs until the game runs.
 fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     let parsed = hotkeys.parse()?;
+    let status = app.state::<HotkeyStatus>();
+    let mut with_game = status.with_game.lock().unwrap();
+    *with_game = app.state::<game::Game>().view().running;
     let shortcuts = app.global_shortcut();
     shortcuts.unregister_all().map_err(|e| e.to_string())?;
-    let status = app.state::<HotkeyStatus>();
     status.gate.reset();
     let mut taken = Vec::new();
     for ((action, shortcut), (_, text)) in parsed.into_iter().zip(hotkeys.entries()) {
+        if hotkey::only_with_game(&shortcut) && !*with_game {
+            continue;
+        }
         let registered = shortcuts.on_shortcut(shortcut, move |app, _, event| {
             on_hotkey(app, action, event.state);
         });
@@ -138,6 +169,20 @@ fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     }
     *status.taken.lock().unwrap() = taken;
     Ok(())
+}
+
+/// Takes or gives back the function keys when the game starts or ends.
+fn hotkeys_follow_game(app: &AppHandle) {
+    let running = app.state::<game::Game>().view().running;
+    if *app.state::<HotkeyStatus>().with_game.lock().unwrap() == running {
+        return;
+    }
+    let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
+    match register_hotkeys(app, &settings.hotkeys) {
+        // The settings show which keys another program holds.
+        Ok(()) => drop(app.emit("data-changed", ())),
+        Err(e) => eprintln!("hotkeys: {e}"),
+    }
 }
 
 /// The folder made by `engine/build.sh`. An app built without it still works
@@ -184,6 +229,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(trade::Trade::default());
     app.manage(HotkeyStatus::default());
     app.manage(overlay::ClickThrough::default());
+    app.manage(hint::Hint::default());
+    if let Some(window) = app.get_webview_window(hint::LABEL) {
+        window.set_ignore_cursor_events(true)?;
+    }
     app.manage(game::Game::default());
     app.manage(account::Account::default());
     app.manage(Updates::default());
@@ -242,6 +291,7 @@ pub fn run() {
             commands::analyze_text,
             commands::overlay_state,
             commands::hide_overlay,
+            commands::show_hint,
             commands::overlay_window,
             commands::save_overlay_layout,
             commands::start_click_through,
@@ -273,6 +323,7 @@ pub fn run() {
             commands::build_check,
             commands::roadmap,
             commands::confirm_roadmap,
+            commands::passives_view,
             commands::campaign_view,
             commands::save_progress,
             commands::trial_view,

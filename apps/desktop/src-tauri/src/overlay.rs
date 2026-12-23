@@ -123,15 +123,19 @@ struct Position {
     y: i32,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct Area {
-    x: i32,
-    y: i32,
-    width: i32,
-    height: i32,
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Area {
+    pub x: i32,
+    pub y: i32,
+    pub width: i32,
+    pub height: i32,
 }
 
 impl Area {
+    pub fn contains(&self, (x, y): (i32, i32)) -> bool {
+        (self.x..self.x + self.width).contains(&x) && (self.y..self.y + self.height).contains(&y)
+    }
+
     /// The drag bar must stay reachable: its middle has to be on the monitor.
     fn holds(&self, p: Position, window_width: i32) -> bool {
         let middle = p.x + window_width / 2;
@@ -154,7 +158,7 @@ fn place(saved: Option<Position>, monitors: &[Area], main: Area, window_width: i
         .unwrap_or_else(|| main.top_right(window_width))
 }
 
-fn area(m: &tauri::Monitor) -> Area {
+pub fn area(m: &tauri::Monitor) -> Area {
     Area {
         x: m.position().x,
         y: m.position().y,
@@ -196,6 +200,11 @@ fn show_without_focus(window: &WebviewWindow) -> tauri::Result<()> {
     window.show()?;
     // A later click may focus it, so that Esc works there.
     window.set_focusable(true)
+}
+
+pub fn is_open(app: &AppHandle) -> bool {
+    app.get_webview_window(LABEL)
+        .is_some_and(|w| w.is_visible().unwrap_or(false))
 }
 
 pub async fn show(app: &AppHandle) -> tauri::Result<()> {

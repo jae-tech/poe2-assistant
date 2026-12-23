@@ -135,6 +135,18 @@ fn every_copied_sample_is_read_quickly() {
 }
 
 #[test]
+#[ignore = "needs engine/build.sh"]
+fn the_passives_of_a_build_have_names() {
+    let calculator = calculator();
+    let strength = calculator.passive("strength34");
+    assert_eq!(strength.name, "Attribute");
+    let small = calculator.passive("two_handed17");
+    assert_eq!(small.name, "Two Handed Damage");
+    assert!(small.near.is_some());
+    assert_eq!(calculator.passive("no_such_id").name, "no_such_id");
+}
+
+#[test]
 fn a_missing_engine_is_an_error_and_not_a_crash() {
     let calculator = Calculator::new(PathBuf::from("nowhere"));
     let build = build();

@@ -3,9 +3,17 @@ import type { Hotkeys } from "./Hotkeys";
 
 export type Settings = { hotkeys: Hotkeys, 
 /**
+ * Which defaults the hotkeys were saved under. Missing means the first.
+ */
+hotkeysVersion: number, 
+/**
  * Background opacity of the overlay in percent. Text stays opaque.
  */
 overlayOpacity: number, 
+/**
+ * Copying an item in the game shows its verdict next to the mouse.
+ */
+copyHint: boolean, 
 /**
  * Also confirm Kakao's notice about reading PC data when starting.
  */

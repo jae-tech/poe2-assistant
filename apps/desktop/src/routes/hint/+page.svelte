@@ -1,0 +1,59 @@
+<script lang="ts">
+  import { onMount, tick } from 'svelte';
+  import { api, live } from '#lib/api.ts';
+  import type { Analysis } from '#lib/bindings/Analysis.ts';
+  import { price } from '#lib/format.ts';
+  import { actionTone, demandTone } from '#lib/labels.ts';
+
+  let a = $state.raw<Analysis | null>(null);
+  let opacity = $state(94);
+  let frame = $state<HTMLElement>();
+  let showing = false;
+  // The recommendation can already be the same words.
+  const resale = $derived(a?.resale && a.resale.label !== a.advice.label ? a.resale : null);
+
+  // The window opens only after the new verdict is drawn, so the last item's
+  // is never seen.
+  async function load() {
+    const [state, view] = await Promise.all([api.overlayState(), api.settingsView()]);
+    a = state.analysis;
+    opacity = view.settings.overlayOpacity;
+    await tick();
+    showing = frame ? await api.showHint(frame.offsetHeight) : false;
+  }
+
+  onMount(() => {
+    // The window is transparent; only the frame below paints.
+    document.documentElement.style.background = 'transparent';
+    document.body.style.background = 'transparent';
+    const stops = [
+      live(() => void load(), 'hint-changed'),
+      // Prices and the damage calculation can arrive later.
+      live(() => void (showing && load()))
+    ];
+    return () => stops.forEach((stop) => stop());
+  });
+</script>
+
+{#if a}
+  <div bind:this={frame} class="border border-bronze px-3 py-2" style="background: color-mix(in srgb, var(--color-base) {opacity}%, transparent)">
+    <p class="flex flex-wrap items-baseline gap-x-2.5">
+      <strong class="title text-[20px] leading-tight {actionTone[a.advice.action]}">{a.advice.label}</strong>
+      {#if a.advice.speedLoss}<strong class="text-[15px] leading-tight text-negative">{a.advice.speedLoss}</strong>{/if}
+    </p>
+    {#if a.advice.reasons.length}<p class="mt-0.5 text-[13px]">{a.advice.reasons[0]}</p>{/if}
+    {#if a.advice.losses.length}<p class="text-[13px] text-negative">나빠지는 점: {a.advice.losses.slice(0, 2).join(', ')}</p>{/if}
+    {#if resale || a.global}
+      <dl class="mt-1 grid grid-cols-[auto_1fr] gap-x-3 text-[13px]">
+        {#if resale}
+          <dt class="text-muted">판매 가치</dt>
+          <dd class={demandTone[resale.demand]}>{resale.label}</dd>
+        {/if}
+        {#if a.global}
+          <dt class="text-muted">시세</dt>
+          <dd>{price(a.global)}</dd>
+        {/if}
+      </dl>
+    {/if}
+  </div>
+{/if}

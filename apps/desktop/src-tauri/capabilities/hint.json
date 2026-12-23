@@ -1,0 +1,12 @@
+{
+  "identifier": "hint",
+  "description": "The small verdict next to the mouse. It only shows; it gets no clicks.",
+  "windows": ["hint"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-overlay-state",
+    "allow-settings-view",
+    "allow-show-hint"
+  ]
+}

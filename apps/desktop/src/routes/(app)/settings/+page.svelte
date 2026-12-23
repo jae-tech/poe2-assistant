@@ -55,7 +55,7 @@
   <form class="mx-auto flex max-w-[680px] flex-col gap-6 p-6" onsubmit={save}>
     <section>
       <h1 class="title mb-1 text-[22px]">단축키와 오버레이</h1>
-      <p class="mb-4 text-[13px] text-muted">입력란을 클릭한 다음 원하는 키 조합을 누르세요. 앱이 게임에 키 입력을 보내는 일은 없습니다.</p>
+      <p class="mb-4 text-[13px] text-muted">입력란을 클릭한 다음 원하는 키를 누르세요. F2처럼 F키만 지정한 단축키는 게임이 실행 중일 때만 작동합니다. 앱이 게임에 키 입력을 보내는 일은 없습니다.</p>
       <div class="border border-line bg-panel">
         {#each keys as [key, label, help] (key)}
           {const taken = $derived(view.takenHotkeys.includes(view.settings.hotkeys[key]))}
@@ -70,6 +70,15 @@
         {/each}
       </div>
     </section>
+    <label class="flex items-start gap-3">
+      <input class="mt-1 accent-accent" type="checkbox" bind:checked={view.settings.copyHint} />
+      <span>
+        복사하면 마우스 옆에 바로 표시
+        <span class="block text-[13px] text-muted">
+          게임에서 아이템을 Ctrl+C로 복사하면 추천, 판매 가치, 시세가 마우스 옆에 나타나고, 마우스를 옮기면 사라집니다. 오버레이가 떠 있으면 오버레이에 표시됩니다.
+        </span>
+      </span>
+    </label>
     <label class="flex items-center gap-4">
       <span class="flex-1">오버레이 배경 불투명도</span>
       <input class="w-56 accent-accent" type="range" min="70" max="100" bind:value={view.settings.overlayOpacity} />

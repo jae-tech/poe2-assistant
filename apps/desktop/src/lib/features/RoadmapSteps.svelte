@@ -11,14 +11,14 @@
   let before = $state<{ profile: number; confirmed: Confirmed } | null>(null);
   let error = $state('');
 
-  const links: Record<StepKind, [string, string]> = {
+  const links: Record<StepKind, [string, string]> = $derived({
     gear: ['/character/gear', '착용 장비'],
     resistance: ['/character', '능력치'],
     gems: ['/character/build', '빌드 파일'],
-    passives: ['/character/build', '빌드 파일'],
+    passives: roadmap.passivesKnown ? ['/character/passives', '찍은 패시브'] : ['/character/build', '빌드 파일'],
     rewards: ['/guide', '퀘스트 보상'],
     trial: ['/guide', '전직 시련']
-  };
+  });
   const unknown = $derived(unknownResistances(me));
 
   async function confirm(confirmed: Confirmed, undo: typeof before) {
@@ -46,7 +46,7 @@
             {#each step.details as line, j (j)}<p class="text-[13px] text-muted">{line}</p>{/each}
             <a class="text-[13px] text-accent underline underline-offset-4" href={links[kind][0]}>{links[kind][1]} 보기</a>
           </div>
-          {#if kind === 'gems' || kind === 'passives'}
+          {#if kind === 'gems' || (kind === 'passives' && !roadmap.passivesKnown)}
             <button
               class="btn shrink-0"
               aria-label="{step.text} 완료"

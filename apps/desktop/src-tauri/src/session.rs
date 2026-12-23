@@ -9,7 +9,7 @@ use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile};
 use game_log::{Happening, Seen};
 use market::EnglishName;
 use persistence::{Store, StoreError, now};
-use roadmap::Confirmed;
+use roadmap::{Confirmed, Taken};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
@@ -18,7 +18,7 @@ use trial::{Added, Reading, Run};
 use ts_rs::TS;
 
 /// Read by the app only when the player presses a hotkey, or copies something
-/// while the overlay is open.
+/// in the game or while the overlay is open.
 pub trait ReadClipboard {
     fn read_text(&self) -> Option<String>;
 }
@@ -103,6 +103,10 @@ fn confirmed_key(profile: i64) -> String {
 
 fn progress_key(profile: i64) -> String {
     format!("campaign.{profile}")
+}
+
+fn taken_key(profile: i64) -> String {
+    format!("passives.{profile}")
 }
 
 /// A trial can be played before the app knows any character.
@@ -358,6 +362,12 @@ impl Session {
         self.store.set_setting(&key, &progress).await
     }
 
+    /// The passives the game's log says the character has.
+    pub async fn taken(&self, profile: i64) -> Result<Taken, StoreError> {
+        let stored = self.store.setting(&taken_key(profile)).await?;
+        Ok(stored.unwrap_or_default())
+    }
+
     async fn trial_key(&self) -> Result<String, StoreError> {
         let active = self.store.active_profile().await?;
         Ok(trial_key(active.map(|p| p.id)))
@@ -396,8 +406,8 @@ impl Session {
         });
     }
 
-    /// Ticks what the game's log says the characters here have received. True
-    /// if anything was new.
+    /// Takes over what the game's log says the characters here have received
+    /// and which passives they took. True if anything was new.
     pub async fn learn(
         &self,
         histories: &HashMap<String, Vec<Happening>>,
@@ -410,6 +420,12 @@ impl Session {
             let mut progress = self.progress(profile.id).await?;
             if progress.learn(&campaign::found(history)) {
                 self.save_progress(profile.id, progress).await?;
+                changed = true;
+            }
+            let mut taken = self.taken(profile.id).await?;
+            if taken.learn(history) {
+                let key = taken_key(profile.id);
+                self.store.set_setting(&key, &taken).await?;
                 changed = true;
             }
         }
@@ -531,9 +547,9 @@ impl Session {
         self.overlay_state().await
     }
 
-    /// Something was copied while the overlay was open: exactly one read. An
-    /// item takes the overlay over at once and is returned for the recent
-    /// list. Any other text leaves the overlay as it is.
+    /// Something was copied in the game or while the overlay was open: exactly
+    /// one read. An item takes the overlay over at once and is returned for the
+    /// recent list. Any other text leaves the overlay as it is.
     pub fn take_copied(&self, clipboard: &impl ReadClipboard) -> Option<String> {
         let text = clipboard.read_text()?;
         item_parser::parse(&text).ok()?;
@@ -741,6 +757,25 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(block_on(s.trial()).unwrap(), Run::default());
+    }
+
+    #[test]
+    fn passives_in_the_log_are_kept_for_the_character_that_took_them() {
+        let s = session();
+        block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap();
+        let took = |id: &str| Happening::Passive {
+            id: id.into(),
+            taken: true,
+        };
+        let log = HashMap::from([
+            ("Mine".to_owned(), vec![Happening::Level(2), took("a")]),
+            ("Gone".to_owned(), vec![took("b")]),
+        ]);
+        assert!(block_on(s.learn(&log)).unwrap());
+        assert!(!block_on(s.learn(&log)).unwrap());
+        let taken = block_on(s.taken(active(&s).unwrap().id)).unwrap();
+        assert_eq!(taken.ids.into_iter().collect::<Vec<_>>(), ["a"]);
+        assert_eq!(taken.since, Some(2));
     }
 
     #[test]

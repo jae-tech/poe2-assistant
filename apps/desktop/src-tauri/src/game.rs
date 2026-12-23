@@ -209,10 +209,37 @@ fn game_runs() -> bool {
         return false;
     };
     system.refresh_processes_specifics(ProcessesToUpdate::All, true, ProcessRefreshKind::nothing());
-    system.processes().values().any(|p| {
-        let name = p.name().to_string_lossy();
-        PROCESSES.iter().any(|w| name.eq_ignore_ascii_case(w))
-    })
+    system.processes().values().any(is_game)
+}
+
+fn is_game(process: &sysinfo::Process) -> bool {
+    let name = process.name().to_string_lossy();
+    PROCESSES.iter().any(|w| name.eq_ignore_ascii_case(w))
+}
+
+/// Whether the player is in the game right now and not in another program.
+#[cfg(windows)]
+pub fn in_front() -> bool {
+    use sysinfo::Pid;
+    let Some(window) = winsafe::HWND::GetForegroundWindow() else {
+        return false;
+    };
+    let pid = Pid::from_u32(window.GetWindowThreadProcessId().1);
+    let Ok(mut system) = System::new() else {
+        return false;
+    };
+    let only = [pid];
+    system.refresh_processes_specifics(
+        ProcessesToUpdate::Some(&only),
+        true,
+        ProcessRefreshKind::nothing(),
+    );
+    system.process(pid).is_some_and(is_game)
+}
+
+#[cfg(not(windows))]
+pub fn in_front() -> bool {
+    false
 }
 
 fn log_path(settings: &Settings) -> Option<PathBuf> {
@@ -282,6 +309,7 @@ pub fn watch(app: AppHandle) {
             let game = app.state::<Game>();
             game.change(&app, |g| g.view.log = state);
             let starting = game.tick(&app);
+            crate::hotkeys_follow_game(&app);
             if starting {
                 // An update must not end the app halfway.
                 app.state::<Updates>().used();
