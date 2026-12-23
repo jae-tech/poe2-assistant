@@ -2,7 +2,8 @@
 //! takes in its address. Nothing is sent from here: the player's own window
 //! opens the page.
 
-use domain::{Item, ItemClass, Rarity};
+use data_catalog::flasks;
+use domain::{Item, ItemClass, Locale, Rarity};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 
@@ -40,6 +41,8 @@ fn category(class: ItemClass) -> Option<&'static str> {
         Wand => "weapon.wand",
         Staff => "weapon.staff",
         Sceptre => "weapon.sceptre",
+        LifeFlask | ManaFlask => "flask",
+        Charm => "flask.charm",
         Other => return None,
     })
 }
@@ -109,6 +112,17 @@ fn stat_id(stat: &str, weapon: bool) -> Option<&'static str> {
         ("freeze_buildup", _) => "explicit.stat_473429811",
         ("stun_threshold", _) => "explicit.stat_915769802",
         ("projectile_speed", _) => "explicit.stat_3759663284",
+        ("flask_recovery_pct", _) => "explicit.stat_700317374",
+        ("flask_recovery_speed", _) => "explicit.stat_173226756",
+        ("flask_max_charges", _) => "explicit.stat_1366840608",
+        ("flask_charges_gained", _) => "explicit.stat_3196823591",
+        ("flask_charges_per_second", _) => "explicit.stat_1873752457",
+        ("flask_charge_on_kill", _) => "explicit.stat_828533480",
+        ("flask_low_life", _) => "explicit.stat_886931978",
+        ("flask_low_mana", _) => "explicit.stat_3276224428",
+        ("charm_life", _) => "explicit.stat_2365392475",
+        ("charm_mana", _) => "explicit.stat_1120862500",
+        ("charm_guard", _) => "explicit.stat_2676834156",
         ("item_rarity", _) => "explicit.stat_3917489142",
         _ => return None,
     })
@@ -142,7 +156,8 @@ fn stats(item: &Item) -> Vec<Value> {
     let weapon = item.class.is_weapon();
     let mut sums: BTreeMap<&str, f64> = BTreeMap::new();
     for line in item.explicit_mods().flat_map(|m| &m.lines) {
-        if line.local || line.values.is_empty() {
+        // A flask's printed numbers cannot be searched for.
+        if line.local && !item.class.is_flask() || line.values.is_empty() {
             continue;
         }
         let Some((id, times)) = line.stat.as_deref().and_then(|s| wanted(s, weapon)) else {
@@ -202,6 +217,13 @@ pub fn similar(item: &Item) -> Value {
                     "rarity": {"option": "nonunique"},
                 }},
             });
+            // For these the kind matters most.
+            if let Some(base) = flasks::base(item) {
+                query["type"] = json!(match item.locale {
+                    Locale::Ko => base.ko,
+                    Locale::En => base.en,
+                });
+            }
             let printed = printed(item);
             if !printed.is_empty() {
                 query["filters"]["equipment_filters"] = json!({"filters": printed});
@@ -280,6 +302,22 @@ mod tests {
             json!({"ev": {"min": 185.0}})
         );
         assert!(!q["stats"].to_string().contains("2144192055"));
+    }
+
+    #[test]
+    fn a_flask_is_searched_by_its_kind_and_modifiers() {
+        let q = search(
+            "아이템 종류: 생명력 플라스크\n아이템 희귀도: 마법\n농축된 극한의 생명력 플라스크\n--------\n3초 동안 1,564 생명력 회복\n--------\n{ 접두어 속성 부여 \"농축된\" }\n회복량 70(66-70)% 증가",
+        );
+        assert_eq!(q["type"], "극한의 생명력 플라스크");
+        assert_eq!(
+            q["filters"]["type_filters"]["filters"]["category"]["option"],
+            "flask"
+        );
+        assert_eq!(
+            q["stats"][0]["filters"],
+            json!([{"id": "explicit.stat_700317374", "value": {"min": 56.0}}])
+        );
     }
 
     #[test]

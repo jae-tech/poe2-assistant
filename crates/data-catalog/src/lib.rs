@@ -3,6 +3,8 @@
 //! Both files are written by hand. `koEvidence` says how sure each Korean
 //! wording is; it is not a statement about the game's current patch.
 
+pub mod flasks;
+
 use domain::{Item, ItemClass, Locale};
 use serde::Deserialize;
 use std::collections::{BTreeMap, HashMap};
@@ -24,6 +26,8 @@ pub enum LocalOn {
     Weapon,
     Armour,
     Both,
+    /// What a flask's or charm's printed numbers already contain.
+    Flask,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -49,6 +53,7 @@ impl StatDef {
             Some(LocalOn::Weapon) => class.is_weapon(),
             Some(LocalOn::Armour) => class.is_armour(),
             Some(LocalOn::Both) => class.is_weapon() || class.is_armour(),
+            Some(LocalOn::Flask) => class.is_flask(),
             None => false,
         }
     }

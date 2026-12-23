@@ -4,10 +4,53 @@
 use crate::words::{Key, Words};
 use domain::EquipSlot;
 use serde_json::Value;
+use std::collections::BTreeMap;
 
-/// The slot and the text of one worn item. `None` for what the app has no
-/// slot for: flasks, charms, skill gems and the second weapon set.
-pub fn worn(item: &Value) -> Option<(EquipSlot, String)> {
+/// The text of everything a character wears. What the app has no slot for,
+/// such as skill gems and the second weapon set, is left out.
+pub fn all_worn(items: &[Value]) -> BTreeMap<EquipSlot, String> {
+    let mut out: BTreeMap<_, _> = items.iter().filter_map(worn).collect();
+    let mut belt: Vec<&Value> = items
+        .iter()
+        .filter(|i| i["inventoryId"] == "Flask")
+        .collect();
+    belt.sort_by_key(|i| i["x"].as_u64());
+    for item in belt {
+        let free = flask_slots(item).iter().find(|s| !out.contains_key(s));
+        if let Some(&slot) = free
+            && let Some(text) = copied(item, slot)
+        {
+            out.insert(slot, text);
+        }
+    }
+    out
+}
+
+/// The site keeps flasks and charms in one place, so the words tell which is
+/// which. A unique flask may only say so in its numbers.
+fn flask_slots(item: &Value) -> &'static [EquipSlot] {
+    let names = list(&item["properties"]).iter().map(|p| &p["name"]);
+    let texts = [&item["typeLine"], &item["baseType"]].into_iter();
+    let texts: Vec<String> = texts
+        .chain(names)
+        .filter_map(|t| t.as_str().map(plain))
+        .collect();
+    let says = |words: [&str; 4]| {
+        let has = |t: &String| words.iter().any(|w| t.contains(w));
+        texts.iter().any(has)
+    };
+    if says(["생명력 플라스크", "Life Flask", "생명력 회복", "Life over"]) {
+        &[EquipSlot::LifeFlask]
+    } else if says(["마나 플라스크", "Mana Flask", "마나 회복", "Mana over"]) {
+        &[EquipSlot::ManaFlask]
+    } else if says(["호신부", "Charm", "초 지속", "Lasts "]) {
+        &EquipSlot::CHARMS
+    } else {
+        &[]
+    }
+}
+
+fn worn(item: &Value) -> Option<(EquipSlot, String)> {
     let slot = slot(item["inventoryId"].as_str()?)?;
     Some((slot, copied(item, slot)?))
 }
@@ -246,8 +289,41 @@ mod tests {
     }
 
     #[test]
+    fn flasks_and_charms_find_their_slots() {
+        let charm = |x: u32, base: &str| {
+            json!({"inventoryId": "Flask", "x": x, "frameType": 0, "typeLine": base,
+                "properties": [{"name": "{0}초 지속", "values": [["3.00", 0]]}]})
+        };
+        let items = [
+            charm(3, "해동 호신부"),
+            charm(2, "돌 호신부"),
+            json!({"inventoryId": "Flask", "x": 1, "frameType": 3, "name": "이름", "typeLine": "빈혈 플라스크",
+                "properties": [{"name": "{1}초 동안 {0} 마나 회복", "values": [["333", 1], ["3.00", 0]]}]}),
+            json!({"inventoryId": "Flask", "x": 0, "frameType": 1, "typeLine": "농축된 극한의 생명력 플라스크",
+                "properties": [
+                    {"name": "[Flask|플라스크]", "values": []},
+                    {"name": "{1}초 동안 {0} 생명력 회복", "values": [["1,564", 1], ["3.00", 0]]},
+                    {"name": "사용 시 충전 {1} 중 {0} 소모", "values": [["10", 0], ["75", 0]]}
+                ],
+                "explicitMods": ["회복량 70% 증가"]}),
+            json!({"inventoryId": "Flask", "x": 5, "frameType": 0, "typeLine": "무엇"}),
+        ];
+        let worn = all_worn(&items);
+        assert_eq!(worn.len(), 4);
+        let read = |slot| crate::parse(&worn[&slot]).unwrap();
+        let life = read(EquipSlot::LifeFlask);
+        assert_eq!(life.class, ItemClass::LifeFlask);
+        let flask = life.properties.flask.unwrap();
+        assert_eq!((flask.amount, flask.used), (Some(1564.0), Some(10.0)));
+        assert!(life.mods[0].lines[0].local);
+        assert_eq!(read(EquipSlot::ManaFlask).base, "빈혈 플라스크");
+        assert_eq!(read(EquipSlot::Charm1).base, "돌 호신부");
+        assert_eq!(read(EquipSlot::Charm2).class, ItemClass::Charm);
+    }
+
+    #[test]
     fn everything_else_is_left_out() {
-        for id in ["Flask", "Weapon2", "Offhand2", "MainInventory"] {
+        for id in ["Weapon2", "Offhand2", "MainInventory"] {
             assert_eq!(
                 worn(&json!({"inventoryId": id, "frameType": 0, "typeLine": "x"})),
                 None

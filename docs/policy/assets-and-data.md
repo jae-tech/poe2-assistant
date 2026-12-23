@@ -9,6 +9,7 @@
 | 직업과 전직 이름 | `apps/desktop/src/lib/classes.ts` | 직접 작성. 1.0 기준 이름을 poe2db.tw와 인벤 글로 확인 |
 | 퀘스트 보상과 시련 조건 | `crates/campaign/data/campaign.json` | 직접 작성. 1.0 기준 사실을 여러 공개 글로 맞춰 보고, 이름은 poe2db.tw의 한국어 표기로 확인([ADR-009](../adr/0009-campaign.md)) |
 | 룬과 영혼 핵 | `crates/enhance/data/augments.json` | 추천에 쓰는 것만 골라 정리. 이름과 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에서 확인. 문구는 Grinding Gear Games의 것([ADR-010](../adr/0010-enhance.md)) |
+| 플라스크와 호신부 종류 | `crates/data-catalog/src/flasks.rs` | 직접 정리. 이름과 요구 레벨은 PoB2의 1.0 자료와 게임의 한국어 표기로 확인. 호신부의 순서는 직접 정한 가설([ADR-013](../adr/0013-flasks-and-charms.md)) |
 | 혼돈의 시련 선택지 | `crates/trial/data/trial.json` | 이름, 등급, 문구는 1.0 기준으로 poe2db.tw의 한국어 표기에서 확인. 문구는 Grinding Gear Games의 것. 위험도와 설명은 직접 정한 가설([ADR-011](../adr/0011-trial-choices.md)) |
 | 글자 인식 시험 화면 | `crates/capture/tests/screens` | 직접 그림. 게임 화면이 아님 |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |

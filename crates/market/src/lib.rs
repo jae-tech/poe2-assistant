@@ -71,13 +71,7 @@ pub fn item_key(item: &Item) -> String {
     if item.rarity == Rarity::Unique {
         return format!("unique:{}|{}", item.title(), item.base);
     }
-    let text: Vec<&str> = item
-        .raw
-        .lines()
-        .map(str::trim)
-        .filter(|l| !l.is_empty())
-        .collect();
-    let digest = Sha256::digest(text.join("\n"));
+    let digest = Sha256::digest(domain::same_text(&item.raw));
     let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
     format!("item:{hex}")
 }

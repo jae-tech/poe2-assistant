@@ -178,9 +178,10 @@ fn advise(
 
     if let (Some(slot), Outlook::Same) = (best, outlook) {
         let reason = format!("{} 부위에 등록한 장비입니다", slot.slot_label);
+        let reasons = std::iter::once(reason).chain(slot.reasons.iter().cloned());
         return Advice {
             label: "착용 중".to_owned(),
-            ..advice(Action::Keep, vec![reason])
+            ..advice(Action::Keep, reasons.collect())
         };
     }
     if let (Some(slot), Outlook::Better | Outlook::Mixed) = (best, outlook) {
@@ -195,11 +196,16 @@ fn advise(
             Action::Wear
         };
         reasons.extend(named);
+        reasons.extend(slot.reasons.iter().cloned());
         return Advice {
             losses,
             speed_loss: slot.deltas.iter().find(|d| is_slower(d)).map(stat_line),
             ..advice(action, reasons)
         };
+    }
+
+    if let Some(slot) = best.filter(|s| s.slot.is_flask() && item.rarity != Rarity::Unique) {
+        return flask(slot, not_better, value);
     }
 
     let open = item.open_affixes().map_or(0, |(p, s)| p + s);
@@ -269,6 +275,28 @@ fn advise(
             advice(Action::Undecided, reasons)
         }
     }
+}
+
+/// A flask or charm that is not better. Nobody pays much for one, so there is
+/// nothing to say but what to wear.
+fn flask(slot: &SlotComparison, not_better: Option<String>, value: &ItemValueResult) -> Advice {
+    let more = slot.reasons.iter().cloned();
+    if let Some(why) = not_better {
+        return Advice {
+            label: "지금 것 유지".to_owned(),
+            losses: changes(slot).1,
+            ..advice(Action::Keep, std::iter::once(why).chain(more).collect())
+        };
+    }
+    let why = match value {
+        _ if !slot.missing.is_empty() => {
+            format!("비교에 필요한 정보: {}", slot.missing.join(", "))
+        }
+        ItemValueResult::Withheld { reason } => reason.trim_end_matches('.').to_owned(),
+        ItemValueResult::Scored { .. } => String::new(),
+    };
+    let reasons = std::iter::once(why).chain(more).collect();
+    advice(Action::Undecided, reasons)
 }
 
 fn advice(action: Action, mut reasons: Vec<String>) -> Advice {

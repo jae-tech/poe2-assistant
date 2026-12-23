@@ -56,13 +56,9 @@ fn lists(item: &Item) -> (&'static str, &'static [&'static str]) {
     let lists: &[&str] = match item.class {
         ItemClass::Ring | ItemClass::Amulet | ItemClass::Belt => &["UniqueAccessories"],
         ItemClass::Quiver => &["UniqueArmours", "UniqueWeapons", "UniqueAccessories"],
-        ItemClass::Other => &[
-            "UniqueJewels",
-            "UniqueFlasks",
-            "UniqueCharms",
-            "UniqueSanctumRelics",
-            "UniqueTablets",
-        ],
+        ItemClass::LifeFlask | ItemClass::ManaFlask => &["UniqueFlasks"],
+        ItemClass::Charm => &["UniqueCharms"],
+        ItemClass::Other => &["UniqueJewels", "UniqueSanctumRelics", "UniqueTablets"],
         class if class.is_weapon() => &["UniqueWeapons"],
         _ => &["UniqueArmours"],
     };
