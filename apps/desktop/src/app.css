@@ -75,6 +75,7 @@
   select.field option { background: var(--color-panel); }
   input[type='number'].field { appearance: textfield; }
   input[type='number'].field::-webkit-inner-spin-button { appearance: none; }
+  .field:read-only:not(select), .field:disabled { border-color: var(--color-line); color: var(--color-muted); }
   .field:hover { border-color: var(--color-accent); }
   .label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--color-muted); }
 

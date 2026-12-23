@@ -5,6 +5,7 @@
   import type { CharacterStats } from '#lib/bindings/CharacterStats.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import { ascendancies } from '#lib/classes.ts';
+  import AccountRead from '#lib/features/AccountRead.svelte';
   import Choice from '#lib/components/Choice.svelte';
   import { drafts } from '#lib/drafts.svelte.ts';
   import { blankProfile, resistances } from '#lib/profile.ts';
@@ -23,6 +24,7 @@
   const saved = $derived(view && (drafts.adding || !view.active ? blankProfile() : view.active));
   const id = $derived(saved?.id ?? 0);
   const form = $derived(drafts.get(id));
+  const inGame = $derived(id !== 0 && saved?.name === view?.inGame);
   const changed = $derived(saved !== null && drafts.changed(saved));
 
   onMount(() => {
@@ -37,6 +39,7 @@
     drafts.keep(next.profiles.map((p) => p.id));
     drafts.start(blankProfile());
     if (next.active) drafts.start(next.active);
+    if (next.active && next.active.name === next.inGame) drafts.follow(next.active);
     view = next;
   }
 
@@ -76,10 +79,14 @@
     {#if id !== 0}<button class="btn btn-quiet ml-auto" type="button" onclick={() => show(true)}>다른 캐릭터 추가</button>
     {:else if view?.active}<button class="btn btn-quiet ml-auto" type="button" onclick={() => show(false)}>{view.active.name} 보기</button>{/if}
   </header>
+  <AccountRead />
 
+  {#if inGame}
+    <p class="text-[13px] text-muted">이름, 직업, 레벨은 자동으로 바뀝니다. 능력치와 저항은 게임 기록과 계정 페이지에 없어서 직접 적어야 합니다.</p>
+  {/if}
   <fieldset class="grid grid-cols-3 gap-3">
-    <label class="label">이름<input class="field" maxlength="60" required bind:value={form.name} /></label>
-    <Choice label="직업" options={Object.keys(ascendancies)} bind:value={form.className} />
+    <label class="label">이름<input class="field" maxlength="60" required readonly={inGame} bind:value={form.name} /></label>
+    <Choice label="직업" disabled={inGame} options={Object.keys(ascendancies)} bind:value={form.className} />
     <Choice label="전직" options={ascendancies[form.className] ?? []} bind:value={form.ascendancy} />
     <label class="label">주력 스킬<input class="field" maxlength="60" bind:value={form.mainSkill} /></label>
     <label class="label">리그<input class="field" maxlength="60" bind:value={form.league} /></label>
@@ -99,7 +106,7 @@
     <p class="mb-3 text-[13px] text-muted">게임 캐릭터 창에 보이는 값을 적어 주세요. 비워 둔 값은 추측하지 않고 '추가 정보 필요'로 표시합니다.</p>
     <div class="grid grid-cols-3 gap-3">
       {#each numbers as [key, label] (key)}
-        <label class="label">{label}<input class="field" type="number" min="0" bind:value={form.stats[key]} /></label>
+        <label class="label">{label}<input class="field" type="number" min="0" readonly={inGame && key === 'level'} bind:value={form.stats[key]} /></label>
       {/each}
     </div>
   </fieldset>

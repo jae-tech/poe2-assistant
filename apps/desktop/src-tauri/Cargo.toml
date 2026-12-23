@@ -21,12 +21,15 @@ build-file.workspace = true
 build-fit.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
+game-log.workspace = true
 item-parser.workspace = true
 market.workspace = true
+open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
 persistence.workspace = true
 pob.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
@@ -36,3 +39,4 @@ ts-rs.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-single-instance = "2"
+windows-registry = "0.101.0"

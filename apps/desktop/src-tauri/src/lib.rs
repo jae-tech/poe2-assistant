@@ -1,15 +1,21 @@
 //! The desktop shell: windows, hotkeys and the one clipboard read per press.
 //!
 //! What it deliberately does not do is listed in `docs/adr/0001`: no input is
-//! sent, nothing is watched in the background, and no game file, memory or
-//! network traffic is touched.
+//! sent to the game, the clipboard is not watched, and the game's memory and
+//! network traffic are not touched. Of the game's files only the log is read.
 
+mod account;
 mod build;
+mod classes;
 mod commands;
+mod fit;
+mod game;
 mod hotkey;
 mod overlay;
+mod portal;
 mod session;
 mod settings;
+mod start;
 mod tray;
 mod update;
 
@@ -131,6 +137,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     });
     app.manage(Session::new(store, judge));
     app.manage(HotkeyStatus::default());
+    app.manage(game::Game::default());
+    app.manage(account::Account::default());
     app.manage(Updates::default());
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
@@ -144,6 +152,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move { handle.state::<Session>().prepare().await });
+    game::watch(app.handle().clone());
+    account::refresh(app.handle());
     Ok(())
 }
 
@@ -180,6 +190,17 @@ pub fn run() {
             commands::save_profile,
             commands::set_active_profile,
             commands::delete_profile,
+            commands::show_in_game_character,
+            commands::game_view,
+            commands::start_game,
+            commands::cancel_start,
+            commands::show_start,
+            commands::open_sign_in,
+            commands::forget_sign_in,
+            commands::account_view,
+            commands::read_account,
+            commands::show_account,
+            commands::cancel_account,
             commands::equip,
             commands::unequip,
             commands::build_view,

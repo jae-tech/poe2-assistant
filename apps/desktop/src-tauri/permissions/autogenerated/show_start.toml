@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-show-start"
+description = "Enables the show_start command without any pre-configured scope."
+commands.allow = ["show_start"]
+
+[[permission]]
+identifier = "deny-show-start"
+description = "Denies the show_start command without any pre-configured scope."
+commands.deny = ["show_start"]

@@ -2,4 +2,12 @@
 import type { Profile } from "./Profile";
 import type { SlotView } from "./SlotView";
 
-export type CharacterView = { profiles: Array<Profile>, active: Profile | null, slots: Array<SlotView>, };
+export type CharacterView = { profiles: Array<Profile>, active: Profile | null, slots: Array<SlotView>, 
+/**
+ * The character the game's log named last, if the app follows it.
+ */
+inGame: string | null, 
+/**
+ * That character was deleted here and stays hidden.
+ */
+inGameHidden: boolean, };

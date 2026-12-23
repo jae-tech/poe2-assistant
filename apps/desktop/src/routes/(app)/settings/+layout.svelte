@@ -4,6 +4,7 @@
   let { children } = $props();
   const links = [
     { href: '/settings', label: '단축키와 오버레이' },
+    { href: '/settings/game', label: '로그인과 게임 연동' },
     { href: '/settings/data', label: '데이터와 개인정보' }
   ];
 </script>

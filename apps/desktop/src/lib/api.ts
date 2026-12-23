@@ -1,11 +1,13 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
+import type { AccountView } from './bindings/AccountView';
 import type { Analysis } from './bindings/Analysis';
 import type { BuildCheck } from './bindings/BuildCheck';
 import type { BuildTypeInfo } from './bindings/BuildTypeInfo';
 import type { BuildView } from './bindings/BuildView';
 import type { CharacterView } from './bindings/CharacterView';
 import type { EquipSlot } from './bindings/EquipSlot';
+import type { GameView } from './bindings/GameView';
 import type { ListedItem } from './bindings/ListedItem';
 import type { NewPrice } from './bindings/NewPrice';
 import type { OverlayState } from './bindings/OverlayState';
@@ -28,6 +30,17 @@ export const api = {
   saveProfile: (profile: Profile) => invoke<Profile>('save_profile', { profile }),
   setActiveProfile: (id: number) => invoke<void>('set_active_profile', { id }),
   deleteProfile: (id: number) => invoke<void>('delete_profile', { id }),
+  showInGameCharacter: () => invoke<void>('show_in_game_character'),
+  gameView: () => invoke<GameView>('game_view'),
+  startGame: () => invoke<void>('start_game'),
+  cancelStart: () => invoke<void>('cancel_start'),
+  showStart: () => invoke<void>('show_start'),
+  openSignIn: () => invoke<void>('open_sign_in'),
+  forgetSignIn: () => invoke<void>('forget_sign_in'),
+  accountView: () => invoke<AccountView>('account_view'),
+  readAccount: () => invoke<void>('read_account'),
+  showAccount: () => invoke<void>('show_account'),
+  cancelAccount: () => invoke<void>('cancel_account'),
   equip: (slot: EquipSlot, raw: string) => invoke<string | null>('equip', { slot, raw }),
   unequip: (slot: EquipSlot) => invoke<string | null>('unequip', { slot }),
   buildView: () => invoke<BuildView | null>('build_view'),
