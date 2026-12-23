@@ -22,6 +22,8 @@ pub enum StepKind {
     Resistance,
     Gems,
     Passives,
+    Rewards,
+    Trial,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]
@@ -71,8 +73,9 @@ const LAST_BASE_LEVEL: u32 = 75;
 /// A resistance this far below its target is as urgent as it gets.
 const WIDE_RESISTANCE_GAP: f64 = 40.0;
 
-/// The most urgent first, three at most.
-pub fn steps(s: &Situation, catalog: &Catalog) -> Vec<Step> {
+/// The most urgent first, three at most. `others` come from outside the build
+/// file and compete for the same places.
+pub fn steps(s: &Situation, catalog: &Catalog, others: Vec<Step>) -> Vec<Step> {
     let mut all: Vec<Step> = EquipSlot::ALL
         .into_iter()
         .filter_map(|slot| worn_item(s, slot, catalog))
@@ -80,6 +83,7 @@ pub fn steps(s: &Situation, catalog: &Catalog) -> Vec<Step> {
         .chain(resistances(s, catalog))
         .chain(gems(s))
         .chain(passives(s))
+        .chain(others)
         .collect();
     // Stable, so equal ones keep the order above.
     all.sort_by(|a, b| b.urgency.total_cmp(&a.urgency));

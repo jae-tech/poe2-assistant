@@ -211,6 +211,8 @@ pub fn run() {
             commands::build_check,
             commands::roadmap,
             commands::confirm_roadmap,
+            commands::campaign_view,
+            commands::save_progress,
             commands::import_build,
             commands::save_wants,
             commands::remove_build,

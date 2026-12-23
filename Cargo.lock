@@ -40,7 +40,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "analysis"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "build-fit",
  "data-catalog",
@@ -387,7 +387,7 @@ dependencies = [
 
 [[package]]
 name = "build-file"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -400,7 +400,7 @@ dependencies = [
 
 [[package]]
 name = "build-fit"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -472,6 +472,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "bbbad30e4b4c14a39e3cc8aed085a12a327257c316619c93581e017bc52be591"
 dependencies = [
  "serde_core",
+]
+
+[[package]]
+name = "campaign"
+version = "0.8.0"
+dependencies = [
+ "domain",
+ "item-parser",
+ "roadmap",
+ "serde",
+ "serde_json",
+ "ts-rs",
 ]
 
 [[package]]
@@ -823,7 +835,7 @@ dependencies = [
 
 [[package]]
 name = "data-catalog"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "domain",
  "serde",
@@ -964,7 +976,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1364,7 +1376,7 @@ dependencies = [
 
 [[package]]
 name = "game-log"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "tempfile",
 ]
@@ -2083,7 +2095,7 @@ dependencies = [
 
 [[package]]
 name = "item-parser"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -2095,7 +2107,7 @@ dependencies = [
 
 [[package]]
 name = "item-value"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -2360,7 +2372,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "market"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "domain",
  "serde",
@@ -2935,7 +2947,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "persistence"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "domain",
  "market",
@@ -3061,7 +3073,7 @@ dependencies = [
 
 [[package]]
 name = "pob"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "build-file",
  "domain",
@@ -3074,11 +3086,12 @@ dependencies = [
 
 [[package]]
 name = "poe2-companion"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "analysis",
  "build-file",
  "build-fit",
+ "campaign",
  "data-catalog",
  "domain",
  "game-log",
@@ -3367,7 +3380,7 @@ dependencies = [
 
 [[package]]
 name = "roadmap"
-version = "0.7.0"
+version = "0.8.0"
 dependencies = [
  "build-file",
  "data-catalog",

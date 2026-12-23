@@ -47,3 +47,13 @@ it('names the largest resistance gap', () => {
 it('has nothing to say when all is entered and reached', () => {
   expect(nextSteps(ready(), [])).toEqual([]);
 });
+
+it('keeps a place for a missed quest reward', () => {
+  const p = ready();
+  p.buildType = null;
+  p.stats.fireResistance = null;
+  const quest = { kind: 'rewards' as const, text: '아직 받지 않은 퀘스트 보상 1개', details: ['1막 프레이쏜: 정신력 +30'] };
+  const steps = nextSteps(p, ['주무기'], false, [quest]);
+  expect(steps).toHaveLength(3);
+  expect(steps[2]).toEqual({ text: '아직 받지 않은 퀘스트 보상 1개 (1막 프레이쏜: 정신력 +30)', href: '/guide' });
+});

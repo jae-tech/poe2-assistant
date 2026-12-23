@@ -2,7 +2,8 @@
 //! a result. Nothing here depends on a window, so it can be tested.
 
 use crate::build::{Build, Judge};
-use analysis::{Analysis, Context, analyze};
+use analysis::{Action, Advice, Analysis, Context, analyze};
+use campaign::Progress;
 use domain::{EquipSlot, Equipment, Profile};
 use game_log::Seen;
 use persistence::{Store, StoreError, now};
@@ -92,6 +93,10 @@ pub struct Followed {
 
 fn confirmed_key(profile: i64) -> String {
     format!("roadmap.{profile}")
+}
+
+fn progress_key(profile: i64) -> String {
+    format!("campaign.{profile}")
 }
 
 const MAX_RECENT: usize = 20;
@@ -304,6 +309,17 @@ impl Session {
         self.store.set_setting(&key, &confirmed).await
     }
 
+    /// The quest rewards and ascendancy points the player says to have.
+    pub async fn progress(&self, profile: i64) -> Result<Progress, StoreError> {
+        let stored: Option<Progress> = self.store.setting(&progress_key(profile)).await?;
+        Ok(stored.unwrap_or_default().checked())
+    }
+
+    pub async fn save_progress(&self, profile: i64, progress: Progress) -> Result<(), StoreError> {
+        let key = progress_key(profile);
+        self.store.set_setting(&key, &progress).await
+    }
+
     /// Starts Path of Building before the first hotkey needs it.
     pub async fn prepare(&self) {
         if let (Ok((Some(profile), equipment)), Ok(Some(build))) =
@@ -339,7 +355,24 @@ impl Session {
             equipment: &equipment,
             guide: guide.as_ref(),
         };
-        analyze(raw, &context, |_| prices).map_err(|e| e.to_string())
+        let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;
+        let points = match &profile {
+            Some(p) => self.progress(p.id).await.map_err(|e| e.to_string())?.points,
+            None => None,
+        };
+        // An item that opens a trial is worth what the trial gives.
+        if let Some(verdict) = campaign::ticket(&analysis.item, points) {
+            analysis.advice = Advice {
+                action: match verdict.useful {
+                    Some(true) => Action::Keep,
+                    _ => Action::Undecided,
+                },
+                label: verdict.label,
+                reasons: verdict.reasons,
+                losses: Vec::new(),
+            };
+        }
+        Ok(analysis)
     }
 
     /// Analyzes and lists the item under "recent" until the app closes.
@@ -512,6 +545,21 @@ mod tests {
         block_on(s.confirm(1, confirmed)).unwrap();
         assert_eq!(block_on(s.confirmed(1)).unwrap(), confirmed);
         assert_eq!(block_on(s.confirmed(2)).unwrap(), Confirmed::default());
+    }
+
+    #[test]
+    fn a_trials_entry_item_is_judged_by_the_points_so_far() {
+        const BARYA: &str = "아이템 종류: 시련 주화\n아이템 희귀도: 화폐\n진 바리야\n--------\n지역 레벨: 62\n시련 수: 3";
+        let s = session();
+        let p = block_on(s.store.save_profile(Profile::default())).unwrap();
+        let label = || block_on(s.analyze(BARYA)).unwrap().advice.label;
+        assert_eq!(label(), "시련 입장 아이템");
+        let progress = Progress {
+            points: Some(4),
+            ..Default::default()
+        };
+        block_on(s.save_progress(p.id, progress)).unwrap();
+        assert_eq!(label(), "다음 전직에 사용");
     }
 
     fn site() -> Read {

@@ -5,6 +5,7 @@ import type { Analysis } from './bindings/Analysis';
 import type { BuildCheck } from './bindings/BuildCheck';
 import type { BuildTypeInfo } from './bindings/BuildTypeInfo';
 import type { BuildView } from './bindings/BuildView';
+import type { CampaignView } from './bindings/CampaignView';
 import type { CharacterView } from './bindings/CharacterView';
 import type { EquipSlot } from './bindings/EquipSlot';
 import type { GameView } from './bindings/GameView';
@@ -15,6 +16,7 @@ import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
 import type { Confirmed } from './bindings/Confirmed';
+import type { Progress } from './bindings/Progress';
 import type { Roadmap } from './bindings/Roadmap';
 import type { SettingsView } from './bindings/SettingsView';
 import type { UpdateView } from './bindings/UpdateView';
@@ -49,6 +51,8 @@ export const api = {
   buildCheck: () => invoke<BuildCheck | null>('build_check'),
   roadmap: () => invoke<Roadmap | null>('roadmap'),
   confirmRoadmap: (confirmed: Confirmed) => invoke<void>('confirm_roadmap', { confirmed }),
+  campaignView: () => invoke<CampaignView>('campaign_view'),
+  saveProgress: (progress: Progress) => invoke<void>('save_progress', { progress }),
   importBuild: (data: string) => invoke<void>('import_build', { data }),
   saveWants: (index: number, wants: string[]) => invoke<void>('save_wants', { index, wants }),
   removeBuild: () => invoke<void>('remove_build'),

@@ -15,7 +15,9 @@
     gear: ['/character/gear', '착용 장비'],
     resistance: ['/character', '능력치'],
     gems: ['/character/build', '빌드 파일'],
-    passives: ['/character/build', '빌드 파일']
+    passives: ['/character/build', '빌드 파일'],
+    rewards: ['/guide', '퀘스트 보상'],
+    trial: ['/guide', '전직 시련']
   };
   const unknown = $derived(unknownResistances(me));
 
@@ -32,7 +34,7 @@
 
 <section class="plate">
   <h2 class="title text-[17px]">지금 할 일</h2>
-  <p class="mb-2 text-[13px] text-muted">{roadmap.level}레벨에서 빌드 파일과 비교해 급한 것부터 표시합니다.</p>
+  <p class="mb-2 text-[13px] text-muted">{roadmap.level}레벨에서 급한 것부터 표시합니다.</p>
   {#if roadmap.steps.length}
     <ol>
       {#each roadmap.steps as step, i (step.text)}

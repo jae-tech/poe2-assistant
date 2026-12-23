@@ -30,6 +30,8 @@ const COMMANDS: &[&str] = &[
     "build_check",
     "roadmap",
     "confirm_roadmap",
+    "campaign_view",
+    "save_progress",
     "import_build",
     "save_wants",
     "remove_build",
