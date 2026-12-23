@@ -8,6 +8,12 @@ on:
         description: Also read a trial's choice from the screen
         type: boolean
         default: true
+  # Only builds, so that pull requests find the libraries in main's cache.
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/overlay-test.yml
+      - Cargo.lock
   pull_request:
     paths:
       - .github/workflows/overlay-test.yml
@@ -56,6 +62,8 @@ jobs:
           cache: pnpm
           cache-dependency-path: apps/desktop/pnpm-lock.yaml
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - run: pnpm install --frozen-lockfile
         working-directory: apps/desktop
       - name: Build
@@ -70,11 +78,12 @@ jobs:
         shell: powershell
         run: Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0'
       - name: The overlay over a window that stands in for the game
+        if: github.event_name != 'push'
         shell: pwsh
         env:
           READING: ${{ steps.reading.outputs.needed }}
         run: .github/scripts/overlay-test.ps1
-      - if: always()
+      - if: always() && github.event_name != 'push'
         uses: actions/upload-artifact@v4
         with:
           name: screens
