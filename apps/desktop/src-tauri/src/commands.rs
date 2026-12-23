@@ -24,7 +24,7 @@ fn text(e: impl std::fmt::Display) -> String {
 }
 
 /// Tells every window to ask again for what it shows.
-fn changed(app: &AppHandle) {
+pub fn changed(app: &AppHandle) {
     let _ = app.emit("data-changed", ());
 }
 

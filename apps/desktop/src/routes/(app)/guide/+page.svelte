@@ -11,6 +11,7 @@
 
   const progress = $derived(view?.progress ?? null);
   const done = $derived(new Set(progress?.rewards));
+  const logged = $derived(new Set(progress?.fromLog.rewards));
   const acts = $derived([...new Set(view?.rewards.map((r) => r.act))]);
   const points = $derived(progress?.points ?? null);
   const next = $derived(points === null ? undefined : view?.ascents.find((a) => a.points > points));
@@ -41,7 +42,7 @@
       <div>
         <h1 class="title text-[22px]">가이드</h1>
         <p class="text-[13px] text-muted">
-          {view.patch} 버전 기준이며 {view.checked.replaceAll('-', '. ')}에 확인했습니다. 앱은 게임에서 받은 보상을 읽을 수 없으니 직접 표시해 주세요.
+          {view.patch} 버전 기준이며 {view.checked.replaceAll('-', '. ')}에 확인했습니다. 받은 보상은 게임 로그에서 찾아 자동으로 표시합니다. 로그에 없는 것은 직접 표시해 주세요.
         </p>
         {#if !progress}
           <p class="mt-2">표시하려면 먼저 <a class="text-accent underline underline-offset-4" href="/character">캐릭터를 등록</a>하세요.</p>
@@ -90,7 +91,7 @@
         {:else if points !== null}
           <p class="mt-3">전직 포인트 8점을 모두 얻었습니다.</p>
         {:else if progress}
-          <p class="mt-3 text-muted">얻은 전직 포인트를 선택하면 다음에 갈 시련을 안내합니다.</p>
+          <p class="mt-3 text-muted">게임 로그에서 찍은 전직 패시브를 찾지 못했습니다. 얻은 전직 포인트를 선택하면 다음에 갈 시련을 안내합니다.</p>
         {/if}
       </section>
 
@@ -131,7 +132,7 @@
                       <span class="block text-[13px] text-muted">{r.how}</span>
                       {#if r.note}<span class="block text-[13px] text-muted">{r.note}</span>{/if}
                     </span>
-                    <span class="w-40 shrink-0 text-right text-[13px] text-muted">{r.area}<br />지역 레벨 {r.level}</span>
+                    <span class="w-40 shrink-0 text-right text-[13px] text-muted">{r.area}<br />지역 레벨 {r.level}{#if got && logged.has(r.id)}<br />로그에서 확인{/if}</span>
                   </label>
                 </li>
               {/each}

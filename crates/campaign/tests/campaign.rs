@@ -1,4 +1,5 @@
 use campaign::*;
+use game_log::Happening;
 use roadmap::StepKind;
 use std::collections::BTreeSet;
 
@@ -6,6 +7,7 @@ fn having(points: Option<u32>, rewards: &[&str]) -> Progress {
     Progress {
         rewards: rewards.iter().map(|r| r.to_string()).collect(),
         points,
+        ..Default::default()
     }
 }
 
@@ -108,4 +110,85 @@ fn the_english_client_works_too() {
     let raw = "Item Class: Trial Coins\nRarity: Currency\nDjinn Barya\n--------\nArea Level: 75\nNumber of Trials: 4\n--------\nItem Level: 75";
     let verdict = ticket(&item_parser::parse(raw).unwrap(), Some(6)).unwrap();
     assert_eq!(verdict.useful, Some(true));
+}
+
+fn area(name: &str) -> Happening {
+    Happening::Area(name.into())
+}
+
+fn reward(text: &str) -> Happening {
+    Happening::Reward(text.into())
+}
+
+fn points() -> Happening {
+    reward("무기 세트 패시브 스킬 포인트 +2")
+}
+
+fn ids(history: &[Happening]) -> Vec<String> {
+    found(history).rewards.into_iter().collect()
+}
+
+#[test]
+fn a_reward_that_reads_like_no_other_needs_no_area() {
+    let history = [
+        reward("냉기 저항 +10%"),
+        reward("민첩 +5"),
+        reward("정신력 +40"),
+    ];
+    assert_eq!(ids(&history), ["a1-beira", "a4-tawhoa", "a5-blight"]);
+    assert!(ids(&[reward("정신력 +10")]).is_empty());
+}
+
+#[test]
+fn rewards_that_read_the_same_go_by_the_area_visited_last() {
+    // The lute is handed in at the camp.
+    let history = [
+        area("사냥터"),
+        points(),
+        area("오검 농지"),
+        area("클리어펠 야영지"),
+        points(),
+        area("프레이쏜"),
+        reward("정신력 +30"),
+    ];
+    assert_eq!(ids(&history), ["a1-crowbell", "a1-lute", "a1-mists"]);
+    let by_level = [Happening::Made { act: 3, level: 40 }, reward("정신력 +30")];
+    assert_eq!(ids(&by_level), ["a3-ignagduk"]);
+    // Rather nothing than a guess.
+    assert!(ids(&[area("클리어펠"), points()]).is_empty());
+}
+
+#[test]
+fn ascendancy_passives_tell_the_points() {
+    let node = |id: &str, taken| Happening::Ascendancy {
+        id: id.into(),
+        taken,
+    };
+    let history = [node("A", true), node("B", true), node("C", true)];
+    assert_eq!(found(&history).points, 4);
+    let swapped = [node("A", true), node("A", false), node("B", true)];
+    assert_eq!(found(&swapped).points, 2);
+}
+
+#[test]
+fn the_player_can_correct_what_the_log_said() {
+    let mut p = Progress::default();
+    let mut log = found(&[reward("냉기 저항 +10%")]);
+    assert!(p.learn(&log));
+    assert!(p.rewards.remove("a1-beira"));
+    assert!(!p.learn(&log));
+    assert!(p.rewards.is_empty());
+    log.points = 4;
+    assert!(p.learn(&log));
+    assert_eq!(p.points, Some(4));
+}
+
+#[test]
+fn every_reward_can_be_found_in_the_log() {
+    let all = &Campaign::embedded().rewards;
+    let history: Vec<_> = all
+        .iter()
+        .flat_map(|r| [area(&r.area), reward(&r.log[0])])
+        .collect();
+    assert_eq!(found(&history).rewards.len(), all.len());
 }

@@ -6,12 +6,12 @@ use crate::prices::Prices;
 use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
 use domain::{EquipSlot, Equipment, Item, Profile};
-use game_log::Seen;
+use game_log::{Happening, Seen};
 use market::EnglishName;
 use persistence::{Store, StoreError, now};
 use roadmap::Confirmed;
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 use ts_rs::TS;
@@ -324,6 +324,26 @@ impl Session {
         self.store.set_setting(&key, &progress).await
     }
 
+    /// Ticks what the game's log says the characters here have received. True
+    /// if anything was new.
+    pub async fn learn(
+        &self,
+        histories: &HashMap<String, Vec<Happening>>,
+    ) -> Result<bool, StoreError> {
+        let mut changed = false;
+        for profile in self.store.profiles().await? {
+            let Some(history) = histories.get(&profile.name) else {
+                continue;
+            };
+            let mut progress = self.progress(profile.id).await?;
+            if progress.learn(&campaign::found(history)) {
+                self.save_progress(profile.id, progress).await?;
+                changed = true;
+            }
+        }
+        Ok(changed)
+    }
+
     /// Starts Path of Building before the first hotkey needs it.
     pub async fn prepare(&self) {
         if let (Ok((Some(profile), equipment)), Ok(Some(build))) =
@@ -587,6 +607,23 @@ mod tests {
         block_on(s.confirm(1, confirmed)).unwrap();
         assert_eq!(block_on(s.confirmed(1)).unwrap(), confirmed);
         assert_eq!(block_on(s.confirmed(2)).unwrap(), Confirmed::default());
+    }
+
+    #[test]
+    fn rewards_in_the_log_are_ticked_for_characters_the_app_knows() {
+        let s = session();
+        block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap();
+        let cold = vec![Happening::Reward("냉기 저항 +10%".into())];
+        let log = HashMap::from([("Mine".to_owned(), cold.clone()), ("Gone".to_owned(), cold)]);
+        assert!(block_on(s.learn(&log)).unwrap());
+        assert!(!block_on(s.learn(&log)).unwrap());
+        let me = active(&s).unwrap().id;
+        assert!(
+            block_on(s.progress(me))
+                .unwrap()
+                .rewards
+                .contains("a1-beira")
+        );
     }
 
     #[test]

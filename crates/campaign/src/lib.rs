@@ -6,6 +6,7 @@
 //! they were checked.
 
 use domain::Item;
+use game_log::Happening;
 use roadmap::{Step, StepKind};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -28,6 +29,10 @@ pub struct Reward {
     pub choices: Vec<String>,
     #[serde(default)]
     pub note: Option<String>,
+    /// How the game's log words it, any one of these.
+    #[serde(skip_serializing)]
+    #[ts(skip)]
+    pub log: Vec<String>,
 }
 
 /// One way to earn an ascent.
@@ -89,9 +94,96 @@ pub struct Progress {
     pub rewards: BTreeSet<String>,
     /// Ascendancy points earned, if the player said so.
     pub points: Option<u32>,
+    /// What the game's log has told so far. It is taken over only once, so
+    /// the player can correct it.
+    pub from_log: Found,
+}
+
+/// What a character has according to the game's log.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase", default)]
+#[ts(export)]
+pub struct Found {
+    pub rewards: BTreeSet<String>,
+    pub points: u32,
+}
+
+/// A reward is claimed before so much else has happened.
+const LOOK_BACK: usize = 40;
+
+/// Finds the campaign's rewards in what the log tells about a character.
+pub fn found(history: &[Happening]) -> Found {
+    let data = Campaign::embedded();
+    let mut found = Found::default();
+    let mut nodes = BTreeSet::new();
+    for (at, happening) in history.iter().enumerate() {
+        match happening {
+            Happening::Reward(text) => {
+                let same: Vec<_> = data
+                    .rewards
+                    .iter()
+                    .filter(|r| r.log.contains(text) && !found.rewards.contains(&r.id))
+                    .collect();
+                // Several rewards read the same. It is the one from the area
+                // visited last: a book can be read, and a quest handed in,
+                // only after having been there. The area's level helps where
+                // its name differs from ours.
+                let visits = || history[..at].iter().rev().take(LOOK_BACK);
+                let one = match same[..] {
+                    [only] if is_unique(text) => Some(only),
+                    _ => visits()
+                        .find_map(|h| same.iter().find(|r| *h == Happening::Area(r.area.clone())))
+                        .or_else(|| {
+                            visits().find_map(|h| {
+                                let made = |r: &&&Reward| {
+                                    let (act, level) = (r.act, r.level);
+                                    *h == Happening::Made { act, level }
+                                };
+                                same.iter().find(made)
+                            })
+                        })
+                        .copied(),
+                };
+                found.rewards.extend(one.map(|r| r.id.clone()));
+            }
+            Happening::Ascendancy { id, taken } => {
+                if *taken {
+                    nodes.insert(id);
+                } else {
+                    nodes.remove(id);
+                }
+                // Points come in pairs, and one may still be unspent.
+                let earned = (nodes.len() as u32).next_multiple_of(2).min(8);
+                found.points = found.points.max(earned);
+            }
+            _ => {}
+        }
+    }
+    found
+}
+
+/// Whether only one reward reads like this.
+fn is_unique(text: &str) -> bool {
+    let all = Campaign::embedded().rewards.iter();
+    all.filter(|r| r.log.iter().any(|l| l == text)).count() == 1
 }
 
 impl Progress {
+    /// Takes over what the log tells and did not tell before. True if there
+    /// was any.
+    pub fn learn(&mut self, found: &Found) -> bool {
+        let known = &mut self.from_log;
+        let new: Vec<_> = found.rewards.difference(&known.rewards).cloned().collect();
+        let more = found.points > known.points;
+        if more {
+            known.points = found.points;
+            self.points = Some(self.points.unwrap_or(0).max(found.points));
+        }
+        known.rewards.extend(new.iter().cloned());
+        self.rewards.extend(new.iter().cloned());
+        more || !new.is_empty()
+    }
+
     /// Drops what this version does not know.
     pub fn checked(mut self) -> Self {
         let data = Campaign::embedded();

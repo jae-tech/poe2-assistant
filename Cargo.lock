@@ -479,6 +479,7 @@ name = "campaign"
 version = "0.8.0"
 dependencies = [
  "domain",
+ "game-log",
  "item-parser",
  "roadmap",
  "serde",

@@ -1,8 +1,8 @@
-//! Finds the player's current character in the log the Kakao client writes.
+//! Finds the player's characters in the log the Kakao client writes, and what
+//! the campaign gave them.
 //!
-//! Only four kinds of system lines are understood: a level-up, a death, and
-//! someone entering or leaving the area. Every other line, chat included, is
-//! dropped as soon as it is read.
+//! Only the game's own lines listed in [`Event`] are understood. Every other
+//! line, chat included, is dropped as soon as it is read.
 
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
@@ -28,6 +28,23 @@ enum Event<'a> {
     Death(&'a str),
     /// The game reports this for other players only.
     Neighbour(&'a str),
+    /// The client connects to the login server: another character may follow.
+    Login,
+    /// Something that belongs to a character. Only a reward names it.
+    Happened(Option<&'a str>, Happening),
+}
+
+/// What the log tells about one character's way through the campaign.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Happening {
+    /// Came to an area, by the name the game shows.
+    Area(String),
+    /// The game made a campaign area: the act and the area's level.
+    Made { act: u32, level: u32 },
+    /// A lasting reward, in the game's words.
+    Reward(String),
+    /// An ascendancy passive was taken, or given back.
+    Ascendancy { id: String, taken: bool },
 }
 
 impl<'a> Event<'a> {
@@ -35,7 +52,9 @@ impl<'a> Event<'a> {
     /// its channel mark and sender there, so it cannot pass for one.
     fn read(line: &'a str) -> Option<Self> {
         let (_, message) = line.split_once("] ")?;
-        let text = message.strip_prefix(": ")?.trim_end();
+        let Some(text) = message.strip_prefix(": ").map(str::trim_end) else {
+            return Self::read_client(message.trim_end());
+        };
         if let Some(body) = text.strip_suffix("레벨이 되었습니다.") {
             let (who, level) = body.rsplit_once(" 님이 ")?;
             let (name, class) = who.strip_suffix(')')?.split_once('(')?;
@@ -48,11 +67,77 @@ impl<'a> Event<'a> {
         if let Some(name) = text.strip_suffix(" 님이 사망했습니다.") {
             return character_name(name).map(Self::Death);
         }
+        if let Some(gained) = text.strip_suffix(" 획득했습니다.") {
+            // This one names nobody. A line about plain passive points comes
+            // with it, so counting both would count the reward twice.
+            if let Some(n) = gained.strip_prefix("무기 세트 패시브 스킬 포인트를 ") {
+                let reward = format!("무기 세트 패시브 스킬 포인트 +{n}");
+                return Some(Self::Happened(None, Happening::Reward(reward)));
+            }
+            let (name, what) = gained.split_once(" 님이 ")?;
+            let what = what.strip_suffix("을(를)")?;
+            let reward = Happening::Reward(shown(what));
+            return Some(Self::Happened(Some(character_name(name)?), reward));
+        }
         text.strip_suffix(" 님이 지역에 들어왔습니다.")
             .or_else(|| text.strip_suffix(" 님이 지역에서 나갔습니다."))
             .and_then(character_name)
             .map(Self::Neighbour)
     }
+
+    /// Lines of the client itself. They are in English in every language and
+    /// have no `: ` in front.
+    fn read_client(text: &str) -> Option<Self> {
+        if text.starts_with("Async connecting to ") && text.contains("login") {
+            return Some(Self::Login);
+        }
+        let happening = if let Some(area) = text.strip_prefix("[SCENE] Set Source [") {
+            let name = area.strip_suffix(']')?;
+            // "(null)" and the like while the game is loading.
+            if name.is_empty() || name.starts_with('(') {
+                return None;
+            }
+            Happening::Area(name.to_owned())
+        } else if let Some(made) = text.strip_prefix("Generating level ") {
+            let (level, rest) = made.split_once(" area \"")?;
+            let (act, place) = rest.strip_prefix('G')?.split_once('_')?;
+            // Towns share their level with areas that give something.
+            if place.starts_with("town") {
+                return None;
+            }
+            Happening::Made {
+                act: act.parse().ok()?,
+                level: level.parse().ok()?,
+            }
+        } else {
+            let (taken, rest) = match text.strip_prefix("Successfully allocated ") {
+                Some(rest) => (true, rest),
+                None => (false, text.strip_prefix("Successfully unallocated ")?),
+            };
+            let (id, _) = rest.strip_prefix("passive skill id: ")?.split_once(',')?;
+            id.starts_with("Ascendancy")
+                .then(|| Happening::Ascendancy {
+                    id: id.to_owned(),
+                    taken,
+                })?
+        };
+        Some(Self::Happened(None, happening))
+    }
+}
+
+/// The text as the game shows it: `[Resistances|냉기] 저항` is "냉기 저항".
+fn shown(text: &str) -> String {
+    let mut out = String::new();
+    let mut rest = text;
+    while let Some((before, link)) = rest.split_once('[') {
+        let Some((link, after)) = link.split_once(']') else {
+            break;
+        };
+        out.push_str(before);
+        out.push_str(link.rsplit('|').next().unwrap_or(link));
+        rest = after;
+    }
+    out + rest
 }
 
 fn character_name(text: &str) -> Option<&str> {
@@ -67,6 +152,11 @@ pub struct GameLog {
     seen: HashMap<String, (Seen, u64)>,
     neighbours: HashSet<String>,
     events: u64,
+    /// Who is being played, once a line since the last login has said so.
+    playing: Option<String>,
+    /// What happened since that login while nobody was named.
+    unclaimed: Vec<Happening>,
+    histories: HashMap<String, Vec<Happening>>,
 }
 
 impl GameLog {
@@ -77,6 +167,39 @@ impl GameLog {
             seen: HashMap::new(),
             neighbours: HashSet::new(),
             events: 0,
+            playing: None,
+            unclaimed: Vec::new(),
+            histories: HashMap::new(),
+        }
+    }
+
+    /// What happened to each character, the oldest first.
+    pub fn histories(&self) -> &HashMap<String, Vec<Happening>> {
+        &self.histories
+    }
+
+    /// A line named the character being played.
+    fn plays(&mut self, name: &str) {
+        if self.neighbours.contains(name) {
+            return;
+        }
+        // Without a login in between, it was somebody else all along.
+        if self.playing.as_deref() != Some(name) {
+            self.playing = Some(name.to_owned());
+        }
+        let waiting = std::mem::take(&mut self.unclaimed);
+        let history = self.histories.entry(name.to_owned()).or_default();
+        history.extend(waiting);
+    }
+
+    fn happened(&mut self, happening: Happening) {
+        let list = match &self.playing {
+            Some(name) => self.histories.entry(name.clone()).or_default(),
+            None => &mut self.unclaimed,
+        };
+        // Loading the same area again adds nothing.
+        if list.last() != Some(&happening) || matches!(happening, Happening::Reward(_)) {
+            list.push(happening);
         }
     }
 
@@ -115,7 +238,19 @@ impl GameLog {
     fn note(&mut self, event: Event) {
         self.events += 1;
         match event {
+            Event::Login => {
+                self.playing = None;
+                self.unclaimed.clear();
+            }
+            Event::Happened(None, happening) => self.happened(happening),
+            Event::Happened(Some(name), happening) => {
+                self.plays(name);
+                if self.playing.as_deref() == Some(name) {
+                    self.happened(happening);
+                }
+            }
             Event::LevelUp { name, class, level } => {
+                self.plays(name);
                 let seen = Seen {
                     name: name.to_owned(),
                     class: class.to_owned(),
@@ -124,6 +259,7 @@ impl GameLog {
                 self.seen.insert(name.to_owned(), (seen, self.events));
             }
             Event::Death(name) => {
+                self.plays(name);
                 if let Some((_, last)) = self.seen.get_mut(name) {
                     *last = self.events;
                 }
@@ -241,6 +377,72 @@ mod tests {
         assert_eq!(current(&mut log), Some(("Old".into(), 91)));
         std::fs::write(file.0.path(), line(": New(위치) 님이 2레벨이 되었습니다.")).unwrap();
         assert_eq!(current(&mut log), Some(("New".into(), 2)));
+    }
+
+    fn client(file: &mut Written, text: &str) {
+        file.raw(line(text).as_bytes());
+    }
+
+    fn rewards(log: &GameLog, name: &str) -> Vec<String> {
+        let history = log.histories().get(name).into_iter().flatten();
+        let reward = |h: &Happening| match h {
+            Happening::Reward(r) => Some(r.clone()),
+            _ => None,
+        };
+        history.filter_map(reward).collect()
+    }
+
+    #[test]
+    fn a_reward_goes_to_the_character_it_names() {
+        let (mut file, mut log) = Written::new();
+        client(&mut file, "[SCENE] Set Source [클리어펠]");
+        client(&mut file, "[SCENE] Set Source [(null)]");
+        client(&mut file, "Generating level 2 area \"G1_2\" with seed 7");
+        file.system("Mine 님이 [Resistances|냉기] 저항 +10%을(를) 획득했습니다.");
+        log.catch_up().unwrap();
+        let expected = [
+            Happening::Area("클리어펠".into()),
+            Happening::Made { act: 1, level: 2 },
+            Happening::Reward("냉기 저항 +10%".into()),
+        ];
+        assert_eq!(log.histories()["Mine"], expected);
+    }
+
+    #[test]
+    fn points_wait_for_the_name_that_comes_after_a_login() {
+        let (mut file, mut log) = Written::new();
+        file.level("Old", 30);
+        client(
+            &mut file,
+            "Async connecting to kr.login.pathofexile2.com:20481",
+        );
+        file.system("패시브 스킬 포인트 2포인트를 획득했습니다.");
+        file.system("무기 세트 패시브 스킬 포인트를 2 획득했습니다.");
+        log.catch_up().unwrap();
+        assert!(rewards(&log, "Old").is_empty());
+        file.level("New", 12);
+        log.catch_up().unwrap();
+        assert!(rewards(&log, "Old").is_empty());
+        assert_eq!(rewards(&log, "New"), ["무기 세트 패시브 스킬 포인트 +2"]);
+    }
+
+    #[test]
+    fn a_neighbours_reward_and_a_copied_line_are_not_the_players() {
+        let (mut file, mut log) = Written::new();
+        file.level("Mine", 12);
+        file.system("Friend 님이 지역에 들어왔습니다.");
+        file.system("Friend 님이 [Spirit|정신력] +30을(를) 획득했습니다.");
+        client(
+            &mut file,
+            "#Someone: Mine 님이 정신력 +30을(를) 획득했습니다.",
+        );
+        client(
+            &mut file,
+            "#Someone: : Mine 님이 정신력 +30을(를) 획득했습니다.",
+        );
+        log.catch_up().unwrap();
+        assert!(rewards(&log, "Mine").is_empty());
+        assert!(!log.histories().contains_key("Friend"));
     }
 
     #[test]
