@@ -629,7 +629,7 @@ mod tests {
     }
 
     fn session() -> Session {
-        let judge = Judge::new("nowhere".into(), || ());
+        let judge = Judge::new("nowhere".into(), "nowhere".as_ref(), || ());
         Session::new(
             block_on(Store::in_memory()).unwrap(),
             judge,

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-remove-glossary"
+description = "Enables the remove_glossary command without any pre-configured scope."
+commands.allow = ["remove_glossary"]
+
+[[permission]]
+identifier = "deny-remove-glossary"
+description = "Denies the remove_glossary command without any pre-configured scope."
+commands.deny = ["remove_glossary"]

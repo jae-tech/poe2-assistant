@@ -5,3 +5,6 @@ node_modules
 /apps/desktop/src-tauri/gen
 *.log
 .DS_Store
+# Game wordings stay on the player's PC.
+poe2-glossary*.json
+poe2-terms*

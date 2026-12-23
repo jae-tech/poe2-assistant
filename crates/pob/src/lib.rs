@@ -4,16 +4,18 @@
 //! only talks to this app over its standard input and output. The files are
 //! collected by `engine/build.sh` and are not part of this repository.
 
+mod glossary;
 mod process;
 mod words;
 
 use domain::{EquipSlot, Item, Rarity};
+pub use glossary::{Glossary, GlossaryError, Summary};
 use process::Process;
 use serde::Deserialize;
 use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
-use std::sync::{Mutex, MutexGuard, OnceLock};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
 use words::ItemText;
 pub use words::Words;
 
@@ -77,7 +79,10 @@ struct State {
 
 pub struct Calculator {
     folder: PathBuf,
-    words: OnceLock<Option<Words>>,
+    /// The player's glossary. The file may be missing.
+    glossary: Option<PathBuf>,
+    /// `None` until they are read for the first time.
+    words: Mutex<Option<Option<Arc<Words>>>>,
     gem_ids: OnceLock<HashMap<String, String>>,
     state: Mutex<State>,
 }
@@ -105,10 +110,25 @@ impl Calculator {
     pub fn new(folder: PathBuf) -> Self {
         Self {
             folder,
-            words: OnceLock::new(),
+            glossary: None,
+            words: Mutex::default(),
             gem_ids: OnceLock::new(),
             state: Mutex::default(),
         }
+    }
+
+    pub fn with_glossary(mut self, file: PathBuf) -> Self {
+        self.glossary = Some(file);
+        self
+    }
+
+    /// The glossary file was replaced or removed. Waits for a calculation
+    /// that is going on.
+    pub fn read_words_again(&self) {
+        let mut state = self.state();
+        state.loaded = None;
+        state.swaps.clear();
+        *self.words.lock().unwrap_or_else(|e| e.into_inner()) = None;
     }
 
     /// Ends the program, if it runs. The next question starts it again.
@@ -116,11 +136,26 @@ impl Calculator {
         self.state().process = None;
     }
 
-    pub fn words(&self) -> Result<&Words> {
-        self.words
-            .get_or_init(|| Words::load(&self.folder.join("words")).ok())
-            .as_ref()
+    pub fn words(&self) -> Result<Arc<Words>> {
+        let mut words = self.words.lock().unwrap_or_else(|e| e.into_inner());
+        words
+            .get_or_insert_with(|| self.load_words().map(Arc::new))
+            .clone()
             .ok_or(EngineError::Missing)
+    }
+
+    fn load_words(&self) -> Option<Words> {
+        let installed = Words::load(&self.folder.join("words")).ok();
+        // It was checked when the player chose it. One that broke since then
+        // must not take the installed list away.
+        let own = self.glossary.as_ref();
+        let own = own.and_then(|file| std::fs::read_to_string(file).ok());
+        let Some(own) = own.and_then(|text| Glossary::read(&text).ok()) else {
+            return installed;
+        };
+        let mut words = installed.unwrap_or_default();
+        words.learn(own);
+        Some(words)
     }
 
     /// The Korean name of the gem with the game's id, or the English one when

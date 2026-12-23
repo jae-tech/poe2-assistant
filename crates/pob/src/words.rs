@@ -1,5 +1,6 @@
 //! Korean item text to the English that Path of Building reads.
 
+use crate::glossary::{Glossary, Kind, Phrases, Summary};
 use crate::{EngineError, rarity_name};
 use domain::{Item, Locale, ModLine, ModOrigin, Rarity};
 use regex::Regex;
@@ -58,6 +59,7 @@ pub(crate) struct ItemText {
     pub unknown: Vec<String>,
 }
 
+#[derive(Default)]
 pub struct Words {
     stats: HashMap<String, Wording>,
     bases: HashMap<String, String>,
@@ -66,6 +68,9 @@ pub struct Words {
     shared: HashSet<String>,
     /// English to Korean.
     gems: HashMap<String, String>,
+    /// The player's own glossary. It is asked before `stats`.
+    phrases: Phrases,
+    glossary: Option<Summary>,
 }
 
 impl Words {
@@ -78,13 +83,7 @@ impl Words {
 
     /// Both texts hold one JSON object per line.
     pub fn read(stats: &str, names: &str) -> io::Result<Self> {
-        let mut out = Self {
-            stats: HashMap::new(),
-            bases: HashMap::new(),
-            uniques: HashMap::new(),
-            shared: HashSet::new(),
-            gems: HashMap::new(),
-        };
+        let mut out = Self::default();
         for line in stats.lines() {
             let entries = match serde_json::from_str(line)? {
                 StatEntry::One(s) => vec![s],
@@ -121,6 +120,38 @@ impl Words {
             }
         }
         Ok(out)
+    }
+
+    /// Puts the player's glossary before the installed word list, which stays
+    /// for what the glossary does not have.
+    pub fn learn(&mut self, glossary: Glossary) {
+        let (names, phrases, summary) = glossary.split();
+        let mut learned: HashMap<(bool, &str), &str> = HashMap::new();
+        for name in &names {
+            let (korean, english) = (name.ko.clone(), name.en.clone());
+            let map = match name.kind {
+                Kind::Gem => {
+                    self.gems.insert(english, korean);
+                    continue;
+                }
+                Kind::Item => &mut self.bases,
+                Kind::Unique => &mut self.uniques,
+            };
+            let first = *learned
+                .entry((name.kind == Kind::Item, &name.ko))
+                .or_insert(&name.en);
+            if first == name.en {
+                map.insert(korean, english);
+            } else {
+                self.shared.insert(korean);
+            }
+        }
+        self.phrases = phrases;
+        self.glossary = Some(summary);
+    }
+
+    pub fn glossary(&self) -> Option<&Summary> {
+        self.glossary.as_ref()
     }
 
     /// The Korean name of a gem, or the English one when it is not known.
@@ -222,33 +253,51 @@ impl Words {
     }
 
     fn line(&self, line: &ModLine) -> Option<String> {
-        translate(&self.stats, &line.text)
+        let text = line.text.as_str();
+        // "Always" and "never" are a chance of 100 or 0 in the installed list.
+        // Path of Building reads that where it often cannot read the game's.
+        let as_number = self
+            .stats
+            .get(text)
+            .filter(|w| w.value.is_some() && w.english.contains('#'))
+            .map(|w| fill(w, Vec::new()));
+        as_number
+            .or_else(|| self.phrases.english(text))
+            .or_else(|| translate(&self.stats, text))
     }
 }
 
-/// Some wordings contain fixed numbers, so every choice of which numbers are
-/// rolls is tried, the one with the most rolls first.
 fn translate(stats: &HashMap<String, Wording>, text: &str) -> Option<String> {
+    readings(text).find_map(|(template, rolls)| {
+        let rolls = rolls.into_iter().map(str::to_owned).collect();
+        stats.get(&template).map(|w| fill(w, rolls))
+    })
+}
+
+/// The line with `#` for its rolls, and the rolls. Some wordings contain fixed
+/// numbers, so every choice of which numbers are rolls is given, the one with
+/// the most rolls first.
+pub(crate) fn readings(text: &str) -> impl Iterator<Item = (String, Vec<&str>)> {
     let numbers: Vec<_> = NUMBER.find_iter(text).collect();
-    if numbers.len() > 6 {
-        return None;
-    }
-    let mut choices: Vec<u32> = (0..1 << numbers.len()).collect();
+    let mut choices: Vec<u32> = match numbers.len() {
+        0..=6 => (0..1 << numbers.len()).collect(),
+        _ => Vec::new(),
+    };
     choices.sort_by_key(|c: &u32| std::cmp::Reverse(c.count_ones()));
-    choices.into_iter().find_map(|choice| {
+    choices.into_iter().map(move |choice| {
         let (mut template, mut rolls, mut at) = (String::new(), Vec::new(), 0);
         for (i, n) in numbers.iter().enumerate() {
             template.push_str(&text[at..n.start()]);
             if choice & (1 << i) != 0 {
                 template.push('#');
-                rolls.push(n.as_str().to_owned());
+                rolls.push(n.as_str());
             } else {
                 template.push_str(n.as_str());
             }
             at = n.end();
         }
         template.push_str(&text[at..]);
-        stats.get(&template).map(|w| fill(w, rolls))
+        (template, rolls)
     })
 }
 
@@ -364,6 +413,32 @@ mod tests {
         assert_eq!(english("안의 성채").as_deref(), Some("Ahn's Citadel"));
         assert_eq!(english("큰 신성한 오브"), None);
         assert_eq!(english("분해의 룬"), None);
+    }
+
+    #[test]
+    fn the_players_glossary_comes_first_and_the_word_list_stays() {
+        let mut w = words();
+        w.learn(Glossary::read(crate::glossary::tests::SMALL).unwrap());
+        assert_eq!(w.base("건강한 루비 반지"), Some("Red Ring"));
+        assert_eq!(w.base("시험 방패"), Some("Test Shield"));
+        assert_eq!(w.base("반지"), Some("Ring"));
+        assert_eq!(w.gem("Test Gem"), "시험 젬");
+        let line = |text: &str| {
+            let raw = format!(
+                "아이템 희귀도: 희귀\n가\n루비 반지\n--------\n{{ 접두어 속성 부여 }}\n{text}\n"
+            );
+            w.line(&item_parser::parse(&raw).unwrap().mods[0].lines[0])
+        };
+        for (korean, english) in [
+            ("화염 저항 +35(30-40)%", "+35% to Fire Resistance"),
+            ("공격 속도 12% 증가", "12% increased Attack Speed"),
+            ("화살 하나 추가", "1 additional Arrows"),
+        ] {
+            assert_eq!(line(korean).as_deref(), Some(english), "{korean}");
+        }
+        assert_eq!(w.gem("Sunder"), "산산조각");
+        assert!(w.shared.contains("겹친 이름"));
+        assert_eq!(w.glossary().unwrap().made, "2026-01-02");
     }
 
     #[test]

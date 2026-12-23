@@ -25,4 +25,6 @@
 | LuaJIT, luautf8 | MIT |
 | 한국어 옵션, 아이템, 젬 이름 | Kvan7/Exiled-Exchange-2, MIT. 문구는 Grinding Gear Games의 것 |
 
+한영 용어집(`poe2-glossary.json`)은 저장소, PR, 릴리스, 설치 파일 어디에도 넣지 않습니다. 플레이어가 자기 PC에 있는 파일을 설정에서 고르면 앱이 자기 폴더에 복사해 두고 읽습니다. 문구는 Grinding Gear Games의 것입니다. 앱이 게임 파일에서 직접 만들거나 읽지는 않습니다.
+
 게임의 이미지, 글꼴, 소리는 들어 있지 않습니다. `stats.json`의 `koEvidence`는 한국어 문구를 무엇으로 확인했는지 나타내며, `unconfirmed`는 아직 실제 글로 확인하지 못했다는 뜻입니다.
