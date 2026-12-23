@@ -365,3 +365,63 @@ fn calculated_damage_is_not_counted_twice() {
     assert_eq!(split.outlook, Outlook::Similar);
     assert!(split.warnings.iter().any(|w| w.contains("늘거나")));
 }
+
+/// Boots compared under a note that asks for movement speed first, then life,
+/// elemental resistances and armour.
+fn swap_boots(old: &str, new: &str) -> SlotComparison {
+    let wants = [
+        ("이동 속도", vec!["movement_speed"]),
+        ("생명력", vec!["life"]),
+        (
+            "원소 저항",
+            vec!["fire_resistance", "cold_resistance", "lightning_resistance"],
+        ),
+        ("방어도", vec!["armour"]),
+    ];
+    let guidance = SlotGuidance {
+        wants: wants
+            .into_iter()
+            .map(|(l, s)| (l.to_owned(), s.into_iter().map(str::to_owned).collect()))
+            .collect(),
+        ..Default::default()
+    };
+    let guide = Guide {
+        build_name: "시험".into(),
+        slots: [(EquipSlot::Boots, guidance)].into(),
+    };
+    let e = worn([(EquipSlot::Boots, item("Boots", "Old", old))]);
+    let new = item("Boots", "New", new);
+    evaluate(
+        &new,
+        Some(&profile()),
+        &e,
+        Catalog::embedded(),
+        Some(&guide),
+    )
+    .slots
+    .remove(0)
+}
+
+const FAST: &str = "20% increased Movement Speed";
+
+#[test]
+fn slower_boots_need_more_than_some_armour() {
+    let armoured = |speed: u32| format!("Armour: 150\n--------\n{speed}% increased Movement Speed");
+    assert_eq!(swap_boots(FAST, &armoured(20)).outlook, Outlook::Better);
+    assert_eq!(swap_boots(FAST, &armoured(15)).outlook, Outlook::Similar);
+}
+
+#[test]
+fn boots_without_movement_speed_do_not_win_on_armour() {
+    let r = swap_boots(FAST, "Armour: 373\n--------\n+30% to Fire Resistance");
+    assert_eq!(r.outlook, Outlook::Worse);
+}
+
+#[test]
+fn lost_movement_speed_leads_the_changes() {
+    let r = swap_boots(
+        FAST,
+        "+20% to Fire Resistance\n15% increased Movement Speed",
+    );
+    assert_eq!(r.deltas[0].stat, "movement_speed");
+}

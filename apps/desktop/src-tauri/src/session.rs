@@ -472,6 +472,7 @@ impl Session {
                 label: verdict.label,
                 reasons: verdict.reasons,
                 losses: Vec::new(),
+                speed_loss: None,
             };
         }
         Ok(analysis)

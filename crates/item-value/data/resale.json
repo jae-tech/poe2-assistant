@@ -1,0 +1,204 @@
+{
+  "version": "0.1.0-hypothesis",
+  "patch": "1.0.0.5.3",
+  "checked": "2026-12-23",
+  "groups": [
+    { "classes": ["ring"],
+      "wants": [
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 80, "great": 120},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "아이템 희귀도", "percent": true, "stats": {"item_rarity": 1}, "good": 16, "great": 28},
+        {"label": "공격 시 원소 피해 추가", "percent": false, "stats": {"attack_fire_flat": 1, "attack_cold_flat": 1, "attack_lightning_flat": 1}, "good": 22, "great": 40, "use": "attack"},
+        {"label": "공격 시 물리 피해 추가", "percent": false, "stats": {"attack_physical_flat": 1}, "good": 13, "great": 17, "use": "attack"},
+        {"label": "원소·카오스 피해 증가", "percent": true, "stats": {"fire_pct": 1, "cold_pct": 1, "lightning_pct": 1, "chaos_pct": 1}, "good": 29, "great": 35, "best": true},
+        {"label": "시전 속도", "percent": true, "stats": {"cast_speed": 1}, "good": 17, "great": 19, "use": "spell"},
+        {"label": "마나", "percent": false, "stats": {"mana": 1}, "good": 125, "great": 165, "use": "spell"}
+      ] },
+    { "classes": ["amulet"],
+      "wants": [
+        {"label": "근접 스킬 레벨", "percent": false, "stats": {"melee_level": 1}, "good": 2, "great": 3, "use": "attack"},
+        {"label": "투사체 스킬 레벨", "percent": false, "stats": {"projectile_level": 1}, "good": 2, "great": 3, "use": "attack"},
+        {"label": "주문 스킬 레벨", "percent": false, "stats": {"spell_level": 1}, "good": 2, "great": 3, "use": "spell"},
+        {"label": "소환수 스킬 레벨", "percent": false, "stats": {"minion_level": 1}, "good": 2, "great": 3, "use": "minion"},
+        {"label": "정신력", "percent": false, "stats": {"spirit": 1}, "good": 38, "great": 47},
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 100, "great": 140},
+        {"label": "최대 생명력 증가", "percent": true, "stats": {"life_pct": 1}, "good": 5, "great": 7},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 62, "great": 80},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 39, "great": 45},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "아이템 희귀도", "percent": true, "stats": {"item_rarity": 1}, "good": 16, "great": 28},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 30, "great": 35},
+        {"label": "치명타 피해", "percent": true, "stats": {"critical_damage": 1}, "good": 30, "great": 35},
+        {"label": "주문 피해 증가", "percent": true, "stats": {"spell_pct": 1}, "good": 33, "great": 39, "use": "spell"},
+        {"label": "시전 속도", "percent": true, "stats": {"cast_speed": 1}, "good": 17, "great": 21, "use": "spell"},
+        {"label": "모든 능력치", "percent": false, "stats": {"all_attributes": 1}, "good": 19, "great": 23}
+      ] },
+    { "classes": ["belt"],
+      "wants": [
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 120, "great": 160},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24}
+      ] },
+    { "classes": ["boots"], "needs": ["이동 속도"],
+      "wants": [
+        {"label": "이동 속도", "percent": true, "stats": {"movement_speed": 1}, "good": 25, "great": 35},
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 100, "great": 140},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 74, "great": 91},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 80, "great": 101},
+        {"label": "아이템 희귀도", "percent": true, "stats": {"item_rarity": 1}, "good": 15}
+      ] },
+    { "classes": ["gloves"],
+      "wants": [
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 100, "great": 140},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 74, "great": 91},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 80, "great": 101},
+        {"label": "아이템 희귀도", "percent": true, "stats": {"item_rarity": 1}, "good": 15},
+        {"label": "공격 시 원소 피해 추가", "percent": false, "stats": {"attack_fire_flat": 1, "attack_cold_flat": 1, "attack_lightning_flat": 1}, "good": 22, "great": 40, "use": "attack"},
+        {"label": "공격 시 물리 피해 추가", "percent": false, "stats": {"attack_physical_flat": 1}, "good": 13, "great": 17, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 11, "great": 14, "use": "attack"},
+        {"label": "근접 스킬 레벨", "percent": false, "stats": {"melee_level": 1}, "good": 1, "great": 2, "use": "attack"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 25, "great": 30}
+      ] },
+    { "classes": ["helmet"],
+      "wants": [
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 120, "great": 160},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 74, "great": 91},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 80, "great": 101},
+        {"label": "아이템 희귀도", "percent": true, "stats": {"item_rarity": 1}, "good": 16, "great": 28},
+        {"label": "소환수 스킬 레벨", "percent": false, "stats": {"minion_level": 1}, "good": 1, "great": 2, "use": "minion"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 25, "great": 30}
+      ] },
+    { "classes": ["bodyArmour"],
+      "wants": [
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 160, "great": 200},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 74, "great": 91},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 80, "great": 110},
+        {"label": "정신력", "percent": false, "stats": {"spirit": 1}, "good": 51, "great": 57}
+      ] },
+    { "classes": ["shield", "buckler"],
+      "wants": [
+        {"label": "생명력", "percent": false, "stats": {"life": 1}, "good": 120, "great": 160},
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 74, "great": 91},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 80, "great": 110},
+        {"label": "최대 저항", "percent": true, "stats": {"max_fire_resistance": 1, "max_cold_resistance": 1, "max_lightning_resistance": 1, "max_chaos_resistance": 1, "max_elemental_resistances": 3}, "good": 2, "great": 3}
+      ] },
+    { "classes": ["focus"],
+      "wants": [
+        {"label": "원소 저항 합계", "percent": true, "stats": {"fire_resistance": 1, "cold_resistance": 1, "lightning_resistance": 1, "all_elemental_resistances": 3}, "good": 60, "great": 90},
+        {"label": "카오스 저항", "percent": true, "stats": {"chaos_resistance": 1}, "good": 16, "great": 24},
+        {"label": "에너지 보호막", "percent": false, "stats": {"energy_shield": 1}, "good": 74, "great": 91},
+        {"label": "방어 수치 증가", "percent": true, "stats": {"armour_pct": 1, "evasion_pct": 1, "energy_shield_pct": 1, "armour_evasion_pct": 1, "armour_energy_shield_pct": 1, "evasion_energy_shield_pct": 1, "all_defences_pct": 1}, "good": 80, "great": 101},
+        {"label": "주문 스킬 레벨", "percent": false, "stats": {"spell_level": 1}, "good": 1, "great": 1, "use": "spell"},
+        {"label": "주문 피해 증폭", "percent": true, "stats": {"spell_more": 1}, "good": 18, "great": 20, "use": "spell"},
+        {"label": "시전 속도", "percent": true, "stats": {"cast_speed": 1}, "good": 22, "great": 25, "use": "spell"},
+        {"label": "주문 치명타 확률", "percent": true, "stats": {"spell_critical_chance": 1}, "good": 47, "great": 54, "use": "spell"},
+        {"label": "주문 치명타 피해", "percent": true, "stats": {"spell_critical_damage": 1}, "good": 25, "great": 30, "use": "spell"},
+        {"label": "마나", "percent": false, "stats": {"mana": 1}, "good": 125, "great": 150, "use": "spell"}
+      ] },
+    { "classes": ["quiver"],
+      "wants": [
+        {"label": "공격 시 원소 피해 추가", "percent": false, "stats": {"attack_fire_flat": 1, "attack_cold_flat": 1, "attack_lightning_flat": 1}, "good": 22, "great": 40, "use": "attack"},
+        {"label": "공격 시 물리 피해 추가", "percent": false, "stats": {"attack_physical_flat": 1}, "good": 13, "great": 17, "use": "attack"},
+        {"label": "활 스킬 피해 증가", "percent": true, "stats": {"bow_damage": 1}, "good": 36, "great": 41, "use": "attack"},
+        {"label": "추가 투사체 확률", "percent": true, "stats": {"extra_arrow": 1}, "good": 25, "great": 41, "use": "attack"},
+        {"label": "공격 치명타 확률", "percent": true, "stats": {"attack_critical_chance": 1}, "good": 30, "great": 35, "use": "attack"},
+        {"label": "공격 치명타 피해", "percent": true, "stats": {"attack_critical_damage": 1}, "good": 30, "great": 35, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 11, "great": 14, "use": "attack"},
+        {"label": "투사체 스킬 레벨", "percent": false, "stats": {"projectile_level": 1}, "good": 1, "use": "attack"}
+      ] },
+    { "classes": ["wand"], "needs": ["모든 주문 스킬 레벨", "주문 계열 스킬 레벨", "주문 피해 증폭", "추가 원소 피해"],
+      "wants": [
+        {"label": "모든 주문 스킬 레벨", "percent": false, "stats": {"spell_level": 1}, "good": 2, "great": 3, "use": "spell"},
+        {"label": "주문 계열 스킬 레벨", "percent": false, "stats": {"fire_spell_level": 1, "cold_spell_level": 1, "lightning_spell_level": 1, "chaos_spell_level": 1, "physical_spell_level": 1}, "good": 3, "great": 4, "use": "spell", "best": true},
+        {"label": "주문 피해 증폭", "percent": true, "stats": {"spell_more": 1}, "good": 42, "great": 52, "use": "spell"},
+        {"label": "추가 원소 피해", "percent": true, "stats": {"extra_fire": 1, "extra_cold": 1, "extra_lightning": 1}, "good": 25, "great": 28, "use": "spell"},
+        {"label": "시전 속도", "percent": true, "stats": {"cast_speed": 1}, "good": 25, "great": 28, "use": "spell"},
+        {"label": "주문 치명타 확률", "percent": true, "stats": {"spell_critical_chance": 1}, "good": 54, "great": 60, "use": "spell"},
+        {"label": "주문 치명타 피해", "percent": true, "stats": {"spell_critical_damage": 1}, "good": 30, "great": 35, "use": "spell"}
+      ] },
+    { "classes": ["staff"], "needs": ["모든 주문 스킬 레벨", "주문 계열 스킬 레벨", "주문 피해 증폭", "추가 원소 피해"],
+      "wants": [
+        {"label": "모든 주문 스킬 레벨", "percent": false, "stats": {"spell_level": 1}, "good": 3, "great": 4, "use": "spell"},
+        {"label": "주문 계열 스킬 레벨", "percent": false, "stats": {"fire_spell_level": 1, "cold_spell_level": 1, "lightning_spell_level": 1, "chaos_spell_level": 1, "physical_spell_level": 1}, "good": 4, "great": 5, "use": "spell", "best": true},
+        {"label": "주문 피해 증폭", "percent": true, "stats": {"spell_more": 1}, "good": 67, "great": 88, "use": "spell"},
+        {"label": "추가 원소 피해", "percent": true, "stats": {"extra_fire": 1, "extra_cold": 1, "extra_lightning": 1}, "good": 49, "great": 55, "use": "spell"},
+        {"label": "시전 속도", "percent": true, "stats": {"cast_speed": 1}, "good": 38, "great": 43, "use": "spell"},
+        {"label": "주문 치명타 확률", "percent": true, "stats": {"spell_critical_chance": 1}, "good": 80, "great": 90, "use": "spell"},
+        {"label": "주문 치명타 피해", "percent": true, "stats": {"spell_critical_damage": 1}, "good": 45, "great": 53, "use": "spell"}
+      ] },
+    { "classes": ["sceptre"],
+      "wants": [
+        {"label": "소환수 스킬 레벨", "percent": false, "stats": {"minion_level": 1}, "good": 3, "great": 4, "use": "minion"},
+        {"label": "정신력 증가", "percent": true, "stats": {"spirit_pct": 1}, "good": 51, "great": 61},
+        {"label": "마나", "percent": false, "stats": {"mana": 1}, "good": 125, "great": 150, "use": "spell"}
+      ] },
+    { "classes": ["bow"], "needs": ["물리 피해 증가", "물리 피해 추가", "원소 피해 추가"],
+      "wants": [
+        {"label": "물리 피해 증가", "percent": true, "stats": {"physical_pct": 1}, "good": 135, "great": 170, "use": "attack"},
+        {"label": "물리 피해 추가", "percent": false, "stats": {"physical_flat": 1}, "good": 22, "great": 35, "use": "attack"},
+        {"label": "원소 피해 추가", "percent": false, "stats": {"fire_flat": 1, "cold_flat": 1, "lightning_flat": 1}, "good": 60, "great": 110, "use": "attack"},
+        {"label": "공격 원소 피해 증가", "percent": true, "stats": {"attack_elemental_pct": 1}, "good": 73, "great": 87, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 14, "great": 17, "use": "attack"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 47, "great": 57, "use": "attack"},
+        {"label": "치명타 피해", "percent": true, "stats": {"critical_damage": 1}, "good": 20, "great": 23, "use": "attack"},
+        {"label": "투사체 스킬 레벨", "percent": false, "stats": {"projectile_level": 1}, "good": 3, "great": 4, "use": "attack"}
+      ] },
+    { "classes": ["crossbow"], "needs": ["물리 피해 증가", "물리 피해 추가", "원소 피해 추가"],
+      "wants": [
+        {"label": "물리 피해 증가", "percent": true, "stats": {"physical_pct": 1}, "good": 135, "great": 170, "use": "attack"},
+        {"label": "물리 피해 추가", "percent": false, "stats": {"physical_flat": 1}, "good": 28, "great": 46, "use": "attack"},
+        {"label": "원소 피해 추가", "percent": false, "stats": {"fire_flat": 1, "cold_flat": 1, "lightning_flat": 1}, "good": 84, "great": 155, "use": "attack"},
+        {"label": "공격 원소 피해 증가", "percent": true, "stats": {"attack_elemental_pct": 1}, "good": 100, "great": 120, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 14, "great": 17, "use": "attack"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 47, "great": 57, "use": "attack"},
+        {"label": "치명타 피해", "percent": true, "stats": {"critical_damage": 1}, "good": 20, "great": 23, "use": "attack"},
+        {"label": "투사체 스킬 레벨", "percent": false, "stats": {"projectile_level": 1}, "good": 4, "great": 5, "use": "attack"}
+      ] },
+    { "classes": ["spear"], "needs": ["물리 피해 증가", "물리 피해 추가", "원소 피해 추가"],
+      "wants": [
+        {"label": "물리 피해 증가", "percent": true, "stats": {"physical_pct": 1}, "good": 135, "great": 170, "use": "attack"},
+        {"label": "물리 피해 추가", "percent": false, "stats": {"physical_flat": 1}, "good": 22, "great": 35, "use": "attack"},
+        {"label": "원소 피해 추가", "percent": false, "stats": {"fire_flat": 1, "cold_flat": 1, "lightning_flat": 1}, "good": 60, "great": 110, "use": "attack"},
+        {"label": "공격 원소 피해 증가", "percent": true, "stats": {"attack_elemental_pct": 1}, "good": 73, "great": 87, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 20, "great": 26, "use": "attack"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 47, "great": 57, "use": "attack"},
+        {"label": "치명타 피해", "percent": true, "stats": {"critical_damage": 1}, "good": 20, "great": 23, "use": "attack"},
+        {"label": "근접 스킬 레벨", "percent": false, "stats": {"melee_level": 1}, "good": 3, "great": 4, "use": "attack"},
+        {"label": "투사체 스킬 레벨", "percent": false, "stats": {"projectile_level": 1}, "good": 3, "great": 4, "use": "attack"}
+      ] },
+    { "classes": ["oneHandMace", "oneHandSword", "oneHandAxe", "flail", "dagger", "claw"], "needs": ["물리 피해 증가", "물리 피해 추가", "원소 피해 추가"],
+      "wants": [
+        {"label": "물리 피해 증가", "percent": true, "stats": {"physical_pct": 1}, "good": 135, "great": 170, "use": "attack"},
+        {"label": "물리 피해 추가", "percent": false, "stats": {"physical_flat": 1}, "good": 22, "great": 35, "use": "attack"},
+        {"label": "원소 피해 추가", "percent": false, "stats": {"fire_flat": 1, "cold_flat": 1, "lightning_flat": 1}, "good": 60, "great": 110, "use": "attack"},
+        {"label": "공격 원소 피해 증가", "percent": true, "stats": {"attack_elemental_pct": 1}, "good": 73, "great": 87, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 20, "great": 26, "use": "attack"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 47, "great": 57, "use": "attack"},
+        {"label": "치명타 피해", "percent": true, "stats": {"critical_damage": 1}, "good": 20, "great": 23, "use": "attack"},
+        {"label": "근접 스킬 레벨", "percent": false, "stats": {"melee_level": 1}, "good": 3, "great": 4, "use": "attack"}
+      ] },
+    { "classes": ["twoHandMace", "twoHandSword", "twoHandAxe", "quarterstaff", "talisman"], "needs": ["물리 피해 증가", "물리 피해 추가", "원소 피해 추가"],
+      "wants": [
+        {"label": "물리 피해 증가", "percent": true, "stats": {"physical_pct": 1}, "good": 135, "great": 170, "use": "attack"},
+        {"label": "물리 피해 추가", "percent": false, "stats": {"physical_flat": 1}, "good": 28, "great": 46, "use": "attack"},
+        {"label": "원소 피해 추가", "percent": false, "stats": {"fire_flat": 1, "cold_flat": 1, "lightning_flat": 1}, "good": 84, "great": 155, "use": "attack"},
+        {"label": "공격 원소 피해 증가", "percent": true, "stats": {"attack_elemental_pct": 1}, "good": 100, "great": 120, "use": "attack"},
+        {"label": "공격 속도", "percent": true, "stats": {"attack_speed": 1}, "good": 20, "great": 26, "use": "attack"},
+        {"label": "치명타 확률", "percent": true, "stats": {"critical_chance_pct": 1}, "good": 47, "great": 57, "use": "attack"},
+        {"label": "치명타 피해", "percent": true, "stats": {"critical_damage": 1}, "good": 20, "great": 23, "use": "attack"},
+        {"label": "근접 스킬 레벨", "percent": false, "stats": {"melee_level": 1}, "good": 4, "great": 5, "use": "attack"}
+      ] }
+  ]
+}

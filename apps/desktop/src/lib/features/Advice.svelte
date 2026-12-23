@@ -6,7 +6,10 @@
 </script>
 
 <section class="plate" aria-label="추천">
-  <strong class="title block text-[26px] leading-tight {actionTone[data.advice.action]}">{data.advice.label}</strong>
+  <div class="flex flex-wrap items-baseline gap-x-3">
+    <strong class="title text-[26px] leading-tight {actionTone[data.advice.action]}">{data.advice.label}</strong>
+    {#if data.advice.speedLoss}<strong class="text-[18px] leading-tight text-negative">{data.advice.speedLoss}</strong>{/if}
+  </div>
   <ul class="mt-1.5 space-y-0.5">
     {#each data.advice.reasons as r (r)}<li>{r}</li>{/each}
   </ul>

@@ -8,6 +8,7 @@
   import ItemHeading from './ItemHeading.svelte';
   import ModList from './ModList.svelte';
   import PricePanel from './PricePanel.svelte';
+  import ResalePanel from './ResalePanel.svelte';
   import ValuePanel from './ValuePanel.svelte';
 
   let { data, league = '', saved = false }: { data: Analysis; league?: string; saved?: boolean } = $props();
@@ -24,7 +25,13 @@
       <h2 class="mb-2 text-[13px] text-muted">{data.profileName ? `${data.profileName} 기준` : '내 캐릭터 기준'}</h2>
       <FitPanel fit={data.fit} />
     </section>
-    <section class="p-4"><h2 class="mb-2 text-[13px] text-muted">시세</h2><PricePanel {data} {league} /></section>
+    <section class="p-4">
+      {#if data.resale}
+        <h2 class="mb-2 text-[13px] text-muted">판매 가치</h2>
+        <div class="mb-4"><ResalePanel resale={data.resale} /></div>
+      {/if}
+      <h2 class="mb-2 text-[13px] text-muted">시세</h2><PricePanel {data} {league} />
+    </section>
   </div>
 
   <div class="details grid items-start gap-4">
