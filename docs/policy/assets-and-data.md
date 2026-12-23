@@ -12,7 +12,8 @@
 | 혼돈의 시련 선택지 | `crates/trial/data/trial.json` | 이름, 등급, 문구는 1.0 기준으로 poe2db.tw의 한국어 표기에서 확인. 문구는 Grinding Gear Games의 것. 위험도와 설명은 직접 정한 가설([ADR-011](../adr/0011-trial-choices.md)) |
 | 글자 인식 시험 화면 | `crates/capture/tests/screens` | 직접 그림. 게임 화면이 아님 |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |
-| 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 12개 |
+| 판매 가치 기준 | `crates/item-value/data/resale.json` | 부위별로 많이 찾는 옵션은 직접 정한 가설. 기준 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에 있는 옵션 등급에서 고름([ADR-012](../adr/0012-resale.md)) |
+| 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 14개 |
 | 영어 테스트 아이템 | `crates/item-parser/tests/fixtures/en` | 게임 형식에 맞춰 지어낸 글 |
 
 앱 아이콘의 원본은 `src-tauri/icons/source`의 SVG입니다. `icon.svg`는 64px 이상, `icon-16.svg`부터 `icon-48.svg`까지는 그 크기의 픽셀에 맞춰 따로 그린 것입니다. `icon.ico`는 이 그림들을 묶은 것이며, Tauri가 첫 그림을 창 아이콘으로 쓰므로 32px를 맨 앞에 둡니다.

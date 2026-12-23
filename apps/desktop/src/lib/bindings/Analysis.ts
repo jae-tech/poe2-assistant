@@ -6,8 +6,13 @@ import type { GlobalPrice } from "./GlobalPrice";
 import type { Item } from "./Item";
 import type { ItemValueResult } from "./ItemValueResult";
 import type { MarketPriceResult } from "./MarketPriceResult";
+import type { Resale } from "./Resale";
 
-export type Analysis = { item: Item, itemKey: string, value: ItemValueResult, fit: BuildFitResult, market: MarketPriceResult, 
+export type Analysis = { item: Item, itemKey: string, value: ItemValueResult, 
+/**
+ * Whether others may want it. `None` for anything but rare equipment.
+ */
+resale: Resale | null, fit: BuildFitResult, market: MarketPriceResult, 
 /**
  * What it costs on the global realm, for uniques and materials.
  */

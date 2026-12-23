@@ -5,17 +5,18 @@
     "life": 0.8, "energy_shield": 0.4, "fire_resistance": 0.6, "cold_resistance": 0.6, "lightning_resistance": 0.6,
     "all_elemental_resistances": 1.0, "chaos_resistance": 0.6, "movement_speed": 1.0, "spirit": 0.6, "life_regeneration": 0.2,
     "armour": 0.3, "evasion": 0.3, "armour_pct": 0.4, "evasion_pct": 0.4, "energy_shield_pct": 0.4,
-    "armour_evasion_pct": 0.4, "armour_energy_shield_pct": 0.4, "evasion_energy_shield_pct": 0.4, "all_attributes": 0.4
+    "armour_evasion_pct": 0.4, "armour_energy_shield_pct": 0.4, "evasion_energy_shield_pct": 0.4, "all_attributes": 0.4,
+    "life_pct": 0.8, "max_elemental_resistances": 1.0, "max_fire_resistance": 0.6, "max_cold_resistance": 0.6, "max_lightning_resistance": 0.6, "max_chaos_resistance": 0.6
   },
   "buildTypes": [
     { "id": "physical_attack", "label": "물리 공격",
-      "weights": { "physical_pct": 1.0, "physical_flat": 1.0, "attack_physical_flat": 1.0, "attack_speed": 0.8, "melee_level": 1.0, "accuracy": 0.4, "accuracy_pct": 0.4, "life_leech": 0.5, "mana_leech": 0.4, "stun_buildup": 0.5, "strength": 0.4, "dexterity": 0.2, "critical_chance_pct": 0.4, "critical_chance_flat": 0.5, "critical_damage": 0.4, "attack_critical_chance": 0.4, "attack_critical_damage": 0.4, "projectile_level": 0.6 } },
+      "weights": { "bow_damage": 0.8, "extra_arrow": 0.8, "physical_pct": 1.0, "physical_flat": 1.0, "attack_physical_flat": 1.0, "attack_speed": 0.8, "melee_level": 1.0, "accuracy": 0.4, "accuracy_pct": 0.4, "life_leech": 0.5, "mana_leech": 0.4, "stun_buildup": 0.5, "strength": 0.4, "dexterity": 0.2, "critical_chance_pct": 0.4, "critical_chance_flat": 0.5, "critical_damage": 0.4, "attack_critical_chance": 0.4, "attack_critical_damage": 0.4, "projectile_level": 0.6 } },
     { "id": "elemental_attack", "label": "원소 공격",
-      "weights": { "fire_flat": 0.9, "cold_flat": 0.9, "lightning_flat": 0.9, "attack_fire_flat": 0.9, "attack_cold_flat": 0.9, "attack_lightning_flat": 0.9, "attack_elemental_pct": 1.0, "fire_pct": 0.5, "cold_pct": 0.5, "lightning_pct": 0.5, "attack_speed": 0.9, "projectile_level": 1.0, "melee_level": 0.6, "accuracy": 0.4, "accuracy_pct": 0.4, "critical_chance_pct": 0.6, "critical_chance_flat": 0.7, "critical_damage": 0.6, "attack_critical_chance": 0.6, "attack_critical_damage": 0.6, "dexterity": 0.4, "projectile_speed": 0.2 } },
+      "weights": { "bow_damage": 0.8, "extra_arrow": 0.8, "fire_flat": 0.9, "cold_flat": 0.9, "lightning_flat": 0.9, "attack_fire_flat": 0.9, "attack_cold_flat": 0.9, "attack_lightning_flat": 0.9, "attack_elemental_pct": 1.0, "fire_pct": 0.5, "cold_pct": 0.5, "lightning_pct": 0.5, "attack_speed": 0.9, "projectile_level": 1.0, "melee_level": 0.6, "accuracy": 0.4, "accuracy_pct": 0.4, "critical_chance_pct": 0.6, "critical_chance_flat": 0.7, "critical_damage": 0.6, "attack_critical_chance": 0.6, "attack_critical_damage": 0.6, "dexterity": 0.4, "projectile_speed": 0.2 } },
     { "id": "spell", "label": "주문",
-      "weights": { "spell_pct": 1.0, "cast_speed": 0.9, "spell_level": 1.0, "fire_spell_level": 1.0, "cold_spell_level": 1.0, "lightning_spell_level": 1.0, "chaos_spell_level": 1.0, "physical_spell_level": 1.0, "fire_pct": 0.6, "cold_pct": 0.6, "lightning_pct": 0.6, "chaos_pct": 0.6, "spell_critical_chance": 0.7, "spell_critical_damage": 0.7, "critical_chance_pct": 0.5, "critical_damage": 0.5, "mana": 0.5, "mana_regeneration": 0.4, "intelligence": 0.4, "freeze_buildup": 0.2, "energy_shield": 0.6, "energy_shield_pct": 0.6 } },
+      "weights": { "spell_pct": 1.0, "spell_more": 1.0, "extra_fire": 0.9, "extra_cold": 0.9, "extra_lightning": 0.9, "mana_pct": 0.5, "cast_speed": 0.9, "spell_level": 1.0, "fire_spell_level": 1.0, "cold_spell_level": 1.0, "lightning_spell_level": 1.0, "chaos_spell_level": 1.0, "physical_spell_level": 1.0, "fire_pct": 0.6, "cold_pct": 0.6, "lightning_pct": 0.6, "chaos_pct": 0.6, "spell_critical_chance": 0.7, "spell_critical_damage": 0.7, "critical_chance_pct": 0.5, "critical_damage": 0.5, "mana": 0.5, "mana_regeneration": 0.4, "intelligence": 0.4, "freeze_buildup": 0.2, "energy_shield": 0.6, "energy_shield_pct": 0.6 } },
     { "id": "minion", "label": "소환수",
-      "weights": { "minion_level": 1.0, "minion_damage": 1.0, "spirit": 1.0, "mana": 0.4, "mana_regeneration": 0.4, "intelligence": 0.4, "energy_shield": 0.6, "energy_shield_pct": 0.6 } }
+      "weights": { "minion_level": 1.0, "spirit_pct": 1.0, "minion_damage": 1.0, "spirit": 1.0, "mana": 0.4, "mana_regeneration": 0.4, "intelligence": 0.4, "energy_shield": 0.6, "energy_shield_pct": 0.6 } }
   ],
   "synergies": [
     { "label": "물리 피해 증가 + 추가 피해", "all": [["physical_pct"], ["physical_flat"]] },
@@ -24,11 +25,11 @@
     { "label": "화염 피해 증가 + 추가 화염 피해", "all": [["fire_pct", "attack_elemental_pct"], ["fire_flat", "attack_fire_flat"]] },
     { "label": "냉기 피해 증가 + 추가 냉기 피해", "all": [["cold_pct", "attack_elemental_pct"], ["cold_flat", "attack_cold_flat"]] },
     { "label": "번개 피해 증가 + 추가 번개 피해", "all": [["lightning_pct", "attack_elemental_pct"], ["lightning_flat", "attack_lightning_flat"]] },
-    { "label": "주문 피해·레벨 + 시전 속도", "all": [["spell_pct", "spell_level", "fire_spell_level", "cold_spell_level", "lightning_spell_level", "chaos_spell_level", "physical_spell_level"], ["cast_speed"]] },
+    { "label": "주문 피해·레벨 + 시전 속도", "all": [["spell_pct", "spell_more", "spell_level", "fire_spell_level", "cold_spell_level", "lightning_spell_level", "chaos_spell_level", "physical_spell_level"], ["cast_speed"]] },
     { "label": "생명력 + 저항", "all": [["life"], ["fire_resistance", "cold_resistance", "lightning_resistance", "chaos_resistance", "all_elemental_resistances"]] },
     { "label": "두 가지 이상의 저항", "all": [["fire_resistance", "all_elemental_resistances"], ["cold_resistance", "lightning_resistance", "chaos_resistance"]] },
     { "label": "냉기·번개 저항", "all": [["cold_resistance"], ["lightning_resistance"]] },
     { "label": "이동 속도 + 생존", "all": [["movement_speed"], ["life", "energy_shield", "fire_resistance", "cold_resistance", "lightning_resistance"]] },
-    { "label": "소환수 레벨 + 정신력", "all": [["minion_level", "minion_damage"], ["spirit"]] }
+    { "label": "소환수 레벨 + 정신력", "all": [["minion_level", "minion_damage"], ["spirit", "spirit_pct"]] }
   ]
 }

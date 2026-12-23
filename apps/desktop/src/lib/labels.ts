@@ -1,4 +1,5 @@
 import type { Action } from './bindings/Action';
+import type { Demand } from './bindings/Demand';
 import type { EquipSlot } from './bindings/EquipSlot';
 import type { ItemClass } from './bindings/ItemClass';
 import type { ModOrigin } from './bindings/ModOrigin';
@@ -54,6 +55,13 @@ export const actionTone: Record<Action, string> = {
   craftReview: 'text-accent',
   discard: 'text-negative',
   undecided: 'text-text'
+};
+
+export const demandTone: Record<Demand, string> = {
+  high: 'text-accent',
+  some: 'text-text',
+  none: 'text-muted',
+  unknown: 'text-muted'
 };
 
 const slots: Partial<Record<ItemClass, [EquipSlot, string][]>> = {

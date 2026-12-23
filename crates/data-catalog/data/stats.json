@@ -72,6 +72,20 @@
     {"id": "item_rarity", "label": "아이템 희귀도", "scale": 15.0, "percent": true, "local": null, "ko": ["발견하는 아이템 희귀도 #% 증가"], "en": ["#% increased Rarity of Items found"], "koEvidence": "unconfirmed"},
     {"id": "attribute_requirements", "label": "능력치 요구사항", "scale": 20.0, "percent": true, "local": "both", "ko": ["능력치 요구사항 #% 증가"], "en": ["#% increased Attribute Requirements"], "koEvidence": "reference"},
     {"id": "all_elemental_resistances", "label": "모든 원소 저항", "scale": 25.0, "percent": true, "local": null, "ko": ["모든 원소 저항 #%"], "en": ["#% to all Elemental Resistances"], "koEvidence": "reference", "grants": ["fire_resistance", "cold_resistance", "lightning_resistance"]},
-    {"id": "all_attributes", "label": "모든 능력치", "scale": 15.0, "percent": false, "local": null, "ko": ["모든 능력치 #"], "en": ["# to all Attributes"], "koEvidence": "unconfirmed", "grants": ["strength", "dexterity", "intelligence"]}
+    {"id": "all_attributes", "label": "모든 능력치", "scale": 15.0, "percent": false, "local": null, "ko": ["모든 능력치 #"], "en": ["# to all Attributes"], "koEvidence": "unconfirmed", "grants": ["strength", "dexterity", "intelligence"]},
+    {"id": "life_pct", "label": "최대 생명력 증가", "scale": 6.0, "percent": true, "local": null, "ko": ["최대 생명력 #% 증가"], "en": ["#% increased maximum Life"], "koEvidence": "reference"},
+    {"id": "mana_pct", "label": "최대 마나 증가", "scale": 6.0, "percent": true, "local": null, "ko": ["최대 마나 #% 증가"], "en": ["#% increased maximum Mana"], "koEvidence": "reference"},
+    {"id": "spirit_pct", "label": "정신력 증가", "scale": 40.0, "percent": true, "local": "weapon", "ko": ["정신력 #% 증가"], "en": ["#% increased Spirit"], "koEvidence": "reference"},
+    {"id": "spell_more", "label": "주문 피해 증폭", "scale": 40.0, "percent": true, "local": null, "ko": ["주문 피해 #% 증폭"], "en": ["#% more Spell Damage"], "koEvidence": "reference"},
+    {"id": "extra_fire", "label": "추가 화염 피해 획득", "scale": 20.0, "percent": true, "local": null, "ko": ["피해의 #%를 추가 화염 피해로 획득"], "en": ["Gain #% of Damage as Extra Fire Damage"], "koEvidence": "reference"},
+    {"id": "extra_cold", "label": "추가 냉기 피해 획득", "scale": 20.0, "percent": true, "local": null, "ko": ["피해의 #%를 추가 냉기 피해로 획득"], "en": ["Gain #% of Damage as Extra Cold Damage"], "koEvidence": "reference"},
+    {"id": "extra_lightning", "label": "추가 번개 피해 획득", "scale": 20.0, "percent": true, "local": null, "ko": ["피해의 #%를 추가 번개 피해로 획득"], "en": ["Gain #% of Damage as Extra Lightning Damage"], "koEvidence": "reference"},
+    {"id": "bow_damage", "label": "활 스킬 피해 증가", "scale": 30.0, "percent": true, "local": null, "ko": ["활 스킬로 주는 피해 #% 증가"], "en": ["#% increased Damage with Bow Skills"], "koEvidence": "reference"},
+    {"id": "extra_arrow", "label": "추가 투사체 확률", "scale": 50.0, "percent": true, "local": null, "ko": ["활 공격 시 추가 투사체를 발사할 초과 확률 #%"], "en": ["Bow Attacks have #% Surpassing chance to fire an additional Projectile"], "koEvidence": "reference"},
+    {"id": "max_fire_resistance", "label": "화염 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["화염 저항 최대치 #%"], "en": ["#% to Maximum Fire Resistance"], "koEvidence": "reference"},
+    {"id": "max_cold_resistance", "label": "냉기 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["냉기 저항 최대치 #%"], "en": ["#% to Maximum Cold Resistance"], "koEvidence": "reference"},
+    {"id": "max_lightning_resistance", "label": "번개 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["번개 저항 최대치 #%"], "en": ["#% to Maximum Lightning Resistance"], "koEvidence": "reference"},
+    {"id": "max_chaos_resistance", "label": "카오스 저항 최대치", "scale": 2.0, "percent": true, "local": null, "ko": ["카오스 저항 최대치 #%"], "en": ["#% to Maximum Chaos Resistance"], "koEvidence": "reference"},
+    {"id": "max_elemental_resistances", "label": "모든 원소 저항 최대치", "scale": 1.0, "percent": true, "local": null, "ko": ["모든 원소 저항 최대치 #%"], "en": ["#% to all Maximum Elemental Resistances"], "koEvidence": "reference"}
   ]
 }

@@ -14,7 +14,7 @@
   import ModList from '#lib/features/ModList.svelte';
   import TrialChoices from '#lib/features/TrialChoices.svelte';
   import { price } from '#lib/format.ts';
-  import { outlookLabel } from '#lib/labels.ts';
+  import { demandTone, outlookLabel } from '#lib/labels.ts';
   import { resized } from '#lib/overlay.ts';
 
   let shown = $state<OverlayState | null>(null);
@@ -128,6 +128,13 @@
       <dl class="grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5 text-[13px]">
         <dt class="text-muted">아이템 점수</dt>
         <dd>{a.value.status === 'scored' ? `${a.value.grade.toUpperCase()} (${Math.round(a.value.score)}점, 시험 중)` : '점수 없음'}</dd>
+        {#if a.resale}
+          <dt class="text-muted">판매 가치</dt>
+          <dd>
+            <span class={demandTone[a.resale.demand]}>{a.resale.label}</span>
+            <span class="text-muted">({a.resale.found.length ? a.resale.found.slice(0, 2).join(', ') : a.resale.reason})</span>
+          </dd>
+        {/if}
         <dt class="text-muted">장비 비교</dt>
         <dd>{best ? outlookLabel[best.outlook] : '비교할 수 없음'}</dd>
         <dt class="text-muted">시세</dt>

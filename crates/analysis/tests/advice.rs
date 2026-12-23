@@ -312,3 +312,21 @@ fn a_unique_is_told_with_its_global_price() {
     let told = "글로벌 시세는 3 엑잘티드 오브입니다";
     assert!(a.advice.reasons.iter().any(|r| r == told), "{:?}", a.advice);
 }
+
+#[test]
+fn what_nobody_buys_can_only_go_when_it_is_not_better() {
+    let gold = ko!("ring_rare_gold.txt");
+    let label = |a: Analysis| a.resale.unwrap().label;
+    let alone = run(gold, Some(&me()), &Equipment::new());
+    assert_eq!(label(alone), "팔기 어려움");
+    let compared = run(gold, Some(&me()), &wearing(&ring(STRONG)));
+    assert_eq!(compared.advice.action, Action::Discard);
+    assert_eq!(label(compared), "버려도 됨");
+}
+
+#[test]
+fn an_upgrade_is_worn_and_still_shows_its_resale() {
+    let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.resale.unwrap().demand, item_value::Demand::High);
+}

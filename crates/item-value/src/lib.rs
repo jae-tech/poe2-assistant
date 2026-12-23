@@ -10,6 +10,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ts_rs::TS;
 
+mod resale;
+pub use resale::{Demand, Resale, resale};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -268,6 +271,12 @@ fn concerns(affixes: &[&Mod], unknown: usize, catalog: &Catalog) -> Vec<String> 
         .iter()
         .filter(|m| m.lines.iter().any(|l| l.stat.is_some()))
         .filter(|m| any_build(m) < 0.3)
+        // No build needs it, yet players look for it: see `resale`.
+        .filter(|m| {
+            !m.lines
+                .iter()
+                .any(|l| l.stat.as_deref() == Some("item_rarity"))
+        })
         .map(|m| names(m, catalog))
         .collect();
     if !weak.is_empty() {

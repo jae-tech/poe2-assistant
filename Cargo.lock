@@ -2215,6 +2215,7 @@ dependencies = [
  "domain",
  "item-parser",
  "serde",
+ "serde_json",
  "ts-rs",
 ]
 
