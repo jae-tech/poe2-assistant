@@ -6,7 +6,7 @@ use data_catalog::Catalog;
 use domain::{Equipment, Item, Profile, Rarity};
 use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
-use item_value::{Confidence, Grade, ItemValueResult};
+use item_value::{Demand, Grade, ItemValueResult, Resale};
 use market::{GlobalPrice, MarketPriceResult, PriceObservation};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -42,6 +42,8 @@ pub struct Analysis {
     pub item: Item,
     pub item_key: String,
     pub value: ItemValueResult,
+    /// Whether others may want it. `None` for anything but rare equipment.
+    pub resale: Option<Resale>,
     pub fit: BuildFitResult,
     pub market: MarketPriceResult,
     /// What it costs on the global realm, for uniques and materials.
@@ -54,8 +56,8 @@ pub struct Analysis {
     pub catalog_version: String,
 }
 
-/// A fitting set of low tiers scores well but seldom sells.
-const MIN_SALE_QUALITY: f64 = 0.5;
+/// More modifiers only help an item whose first ones are good.
+const MIN_CRAFT_QUALITY: f64 = 0.5;
 
 pub struct Context<'a> {
     pub profile: Option<&'a Profile>,
@@ -75,6 +77,7 @@ pub fn analyze(
     let item = item_parser::parse(raw)?;
     let item_key = market::item_key(&item);
     let value = item_value::evaluate(&item, catalog);
+    let mut resale = item_value::resale(&item);
     let fit = build_fit::evaluate(
         &item,
         context.profile,
@@ -84,12 +87,24 @@ pub fn analyze(
     );
     let market = market::summarize(&prices(&item_key));
     let global = context.global.clone();
-    let advice = advise(&item, &value, &fit, &market, global.as_ref());
+    let advice = advise(
+        &item,
+        &value,
+        resale.as_ref(),
+        &fit,
+        &market,
+        global.as_ref(),
+    );
+    // Only what is neither for sale nor better than the worn item can go.
+    if let Some(r) = resale.as_mut().filter(|_| advice.action == Action::Discard) {
+        r.label = "버려도 됨".to_owned();
+    }
     let enhance = enhance_advice(&item, context, &value, &fit);
     Ok(Analysis {
         item,
         item_key,
         value,
+        resale,
         fit,
         market,
         global,
@@ -134,6 +149,7 @@ fn enhance_advice(
 fn advise(
     item: &Item,
     value: &ItemValueResult,
+    resale: Option<&Resale>,
     fit: &BuildFitResult,
     market: &MarketPriceResult,
     global: Option<&GlobalPrice>,
@@ -182,9 +198,26 @@ fn advise(
         };
     }
 
+    let open = item.open_affixes().map_or(0, |(p, s)| p + s);
+    let craftable = open >= 2
+        && !item.corrupted
+        && !item.mirrored
+        && matches!(value, ItemValueResult::Scored { grade: Grade::A | Grade::B, components, .. }
+            if components.quality >= MIN_CRAFT_QUALITY);
+    if let Some(r) = resale.filter(|r| r.demand == Demand::High && !craftable) {
+        let found = r.found.iter().take(3).cloned().collect::<Vec<_>>();
+        let wanted = format!("많이 찾는 옵션: {}", found.join(", "));
+        let reasons = not_better.into_iter().chain([wanted, price_note]);
+        return advice(Action::SellReview, reasons.collect());
+    }
+
+    let unwanted = resale.filter(|r| r.demand == Demand::None && !craftable && named.is_none());
+    if let (Some(r), Some(worse)) = (unwanted, &not_better) {
+        return advice(Action::Discard, vec![worse.clone(), r.reason.clone()]);
+    }
+
     let ItemValueResult::Scored {
         grade,
-        confidence,
         components,
         strengths,
         concerns,
@@ -204,25 +237,22 @@ fn advise(
         return advice(Action::Undecided, reasons);
     };
 
-    let open = item.open_affixes().map_or(0, |(p, s)| p + s);
-    let craftable = open >= 2 && !item.corrupted && !item.mirrored;
     let best_strengths = strengths.iter().take(2).cloned();
     match grade {
-        Grade::A | Grade::B if components.quality < MIN_SALE_QUALITY => {
-            advice(Action::Undecided, concerns.clone())
-        }
         Grade::A | Grade::B if craftable => advice(
             Action::CraftReview,
             std::iter::once(format!("옵션이 좋고 {open}개를 더 붙일 수 있습니다"))
                 .chain(best_strengths)
                 .collect(),
         ),
-        Grade::A | Grade::B => advice(
-            Action::SellReview,
-            best_strengths.chain([price_note]).collect(),
-        ),
-        Grade::D if *confidence == Confidence::Medium && outlook != Outlook::Unknown => {
-            advice(Action::Discard, concerns.clone())
+        Grade::A | Grade::B if components.quality < MIN_CRAFT_QUALITY => {
+            advice(Action::Undecided, concerns.clone())
+        }
+        // Good modifiers that few buyers look for together.
+        Grade::A | Grade::B => {
+            let resale = resale.map(|r| r.reason.clone());
+            let reasons = not_better.into_iter().chain(best_strengths).chain(resale);
+            advice(Action::Undecided, reasons.collect())
         }
         _ => {
             let missing = || {
