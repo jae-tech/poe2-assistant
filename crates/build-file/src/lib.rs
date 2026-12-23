@@ -48,6 +48,26 @@ pub struct BuildGem {
     pub note: String,
 }
 
+impl BuildGem {
+    pub fn used_at(&self, level: u32) -> bool {
+        (self.min_level..=self.max_level).contains(&level)
+    }
+}
+
+/// One passive of the build. The file gives no name a player would know.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BuildPassive {
+    pub min_level: u32,
+    pub max_level: u32,
+    pub ascendancy: bool,
+}
+
+impl BuildPassive {
+    pub fn used_at(&self, level: u32) -> bool {
+        (self.min_level..=self.max_level).contains(&level)
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -126,6 +146,24 @@ impl BuildFile {
                 Some(BuildSkill {
                     gem: gem(entry)?,
                     supports: supports.into_iter().flatten().filter_map(gem).collect(),
+                })
+            })
+            .collect()
+    }
+
+    pub fn passives(&self) -> Vec<BuildPassive> {
+        let ascendancy = |entry: &Value| {
+            let id = entry.as_str().or_else(|| entry.get("id")?.as_str())?;
+            Some(id.starts_with("Ascendancy"))
+        };
+        self.passives
+            .iter()
+            .filter_map(|entry| {
+                let (min_level, max_level) = levels(entry);
+                Some(BuildPassive {
+                    min_level,
+                    max_level,
+                    ascendancy: ascendancy(entry)?,
                 })
             })
             .collect()

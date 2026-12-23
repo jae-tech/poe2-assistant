@@ -228,6 +228,8 @@ pub fn run() {
             commands::unequip,
             commands::build_view,
             commands::build_check,
+            commands::roadmap,
+            commands::confirm_roadmap,
             commands::import_build,
             commands::save_wants,
             commands::remove_build,

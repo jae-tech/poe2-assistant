@@ -36,6 +36,8 @@
     "allow-unequip",
     "allow-build-view",
     "allow-build-check",
+    "allow-roadmap",
+    "allow-confirm-roadmap",
     "allow-import-build",
     "allow-save-wants",
     "allow-remove-build",

@@ -29,6 +29,7 @@ persistence.workspace = true
 pob.workspace = true
 reqwest.workspace = true
 rustls.workspace = true
+roadmap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }

@@ -43,8 +43,14 @@ export function sameProfile(a: Profile, b: Profile): boolean {
 const prefixed = (mark: string, o: object) =>
   Object.fromEntries(Object.entries(o).map(([k, v]) => [`${mark}.${k}`, v]));
 
-/** What to do next, three at most: first what the comparison still needs,
- *  then the largest gap to a target. */
+/** Asks for the resistances that have a target but no number. */
+export function unknownResistances(p: Profile): string | null {
+  const unknown = resistances.filter(([key]) => p.targets[key] !== null && p.stats[key] === null);
+  return unknown.length ? `현재 ${unknown.map(([, l]) => l).join(', ')} 저항을 입력하세요.` : null;
+}
+
+/** What to do next without a roadmap, three at most: first what the
+ *  comparison still needs, then the largest gap to a target. */
 export function nextSteps(p: Profile, emptySlots: string[], hasBuild = false): { text: string; href: string }[] {
   const steps: { text: string; href: string }[] = [];
   if (hasBuild && p.stats.level === null) {
@@ -52,10 +58,8 @@ export function nextSteps(p: Profile, emptySlots: string[], hasBuild = false): {
   } else if (!hasBuild && !p.buildType) {
     steps.push({ text: '사용 중인 빌드 파일을 불러오거나 빌드 유형을 선택하세요. 이 빌드를 기준으로 아이템을 평가합니다.', href: '/character/build' });
   }
-  const unknown = resistances.filter(([key]) => p.targets[key] !== null && p.stats[key] === null);
-  if (unknown.length) {
-    steps.push({ text: `현재 ${unknown.map(([, l]) => l).join(', ')} 저항을 입력하세요.`, href: '/character' });
-  }
+  const unknown = unknownResistances(p);
+  if (unknown) steps.push({ text: unknown, href: '/character' });
   if (emptySlots.length) {
     steps.push({ text: `착용 중인 장비를 등록하세요. 아직 등록하지 않은 부위가 ${emptySlots.length}개 있습니다.`, href: '/character/gear' });
   }

@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.6.0"
+version = "0.7.0"
 edition = "2024"
 publish = false
 
@@ -19,6 +19,7 @@ item-value = { path = "crates/item-value" }
 market = { path = "crates/market" }
 persistence = { path = "crates/persistence" }
 pob = { path = "crates/pob" }
+roadmap = { path = "crates/roadmap" }
 
 proptest = "1.12"
 regex = "1"
