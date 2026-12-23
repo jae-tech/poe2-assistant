@@ -44,6 +44,7 @@ trial.workspace = true
 ts-rs.workspace = true
 
 [target.'cfg(windows)'.dependencies]
+clipboard-win = "5.5"
 tauri-plugin-single-instance = "2"
 tauri-winrt-notification = "0.8.1"
 windows = { version = "0.62", features = ["UI_Notifications"] }

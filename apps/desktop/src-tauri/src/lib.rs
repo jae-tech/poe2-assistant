@@ -1,14 +1,15 @@
 //! The desktop shell: windows, hotkeys and the one clipboard or screen read
-//! per press.
+//! per press, or per copy while the overlay is open.
 //!
 //! What it deliberately does not do is listed in `docs/adr/0001`: no input is
-//! sent to the game, clipboard and screen are not watched, and the game's memory and
-//! network traffic are not touched. Of the game's files only the log is read.
+//! sent to the game, the screen is not watched, nor the clipboard while the
+//! overlay is closed, and the game's memory and network traffic are not touched. Of the game's files only the log is read.
 
 mod account;
 mod build;
 mod classes;
 mod commands;
+mod copied;
 mod fit;
 mod game;
 mod hotkey;
@@ -88,6 +89,20 @@ async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
         .analyze_clipboard(&SystemClipboard(app), view)
         .await;
     overlay::show(app).await?;
+    app.emit("data-changed", ())
+}
+
+/// The open overlay follows what the player copies.
+async fn follow_copy(app: &AppHandle) -> tauri::Result<()> {
+    let session = app.state::<Session>();
+    let Some(raw) = session.take_copied(&SystemClipboard(app)) else {
+        return Ok(());
+    };
+    app.state::<Updates>().used();
+    app.emit_to(overlay::LABEL, "overlay-changed", ())?;
+    if let Err(e) = session.analyze_and_remember(&raw).await {
+        eprintln!("copied: {e}");
+    }
     app.emit("data-changed", ())
 }
 
@@ -198,6 +213,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let handle = app.handle().clone();
     tauri::async_runtime::spawn(async move { handle.state::<Session>().prepare().await });
     game::watch(app.handle().clone());
+    copied::watch(app.handle().clone());
     account::refresh(app.handle());
     Ok(())
 }

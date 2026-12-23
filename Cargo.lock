@@ -3352,6 +3352,7 @@ dependencies = [
  "build-fit",
  "campaign",
  "capture",
+ "clipboard-win",
  "data-catalog",
  "domain",
  "game-log",
