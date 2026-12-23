@@ -2,9 +2,11 @@
 //! a result. Nothing here depends on a window, so it can be tested.
 
 use crate::build::{Build, Judge};
+use crate::prices::Prices;
 use analysis::{Analysis, Context, analyze};
-use domain::{EquipSlot, Equipment, Profile};
+use domain::{EquipSlot, Equipment, Item, Profile};
 use game_log::Seen;
+use market::EnglishName;
 use persistence::{Store, StoreError, now};
 use roadmap::Confirmed;
 use serde::{Deserialize, Serialize};
@@ -114,6 +116,7 @@ struct Shown {
 pub struct Session {
     pub store: Store,
     pub judge: Judge,
+    prices: Prices,
     recent: Mutex<Vec<Recent>>,
     shown: Mutex<Option<Shown>>,
 }
@@ -136,10 +139,11 @@ fn update(profile: &mut Profile, seen: &Seen) {
 }
 
 impl Session {
-    pub fn new(store: Store, judge: Judge) -> Self {
+    pub fn new(store: Store, judge: Judge, prices: Prices) -> Self {
         Self {
             store,
             judge,
+            prices,
             recent: Mutex::default(),
             shown: Mutex::default(),
         }
@@ -334,10 +338,22 @@ impl Session {
             ),
             _ => None,
         };
+        let league = profile.as_ref().map_or("", |p| p.league.as_str());
+        let global = match crate::prices::has_one(&item) {
+            true => match self.judge.english(&item).await {
+                Some((name, base)) => {
+                    let asked = EnglishName { name, base };
+                    self.prices.of(&item, asked, league, deadline).await
+                }
+                None => None,
+            },
+            false => None,
+        };
         let context = Context {
             profile: profile.as_ref(),
             equipment: &equipment,
             guide: guide.as_ref(),
+            global,
         };
         analyze(raw, &context, |_| prices).map_err(|e| e.to_string())
     }
@@ -374,6 +390,28 @@ impl Session {
         };
         *self.shown.lock().unwrap() = Some(Shown { view, raw });
         self.overlay_state().await
+    }
+
+    /// The active character's league, or the current one.
+    pub async fn trade_league(&self) -> String {
+        let active = self.store.active_profile().await.ok().flatten();
+        match active.map(|p| p.league).filter(|l| !l.trim().is_empty()) {
+            Some(own) => own,
+            None => self.prices.current_league(PATIENCE).await,
+        }
+    }
+
+    /// The item to look up on the trade site: the copied one, or else the one
+    /// in the overlay. One press reads the clipboard once here too.
+    pub fn item_to_trade(&self, clipboard: &impl ReadClipboard) -> Option<Item> {
+        let copied = clipboard.read_text();
+        let shown = || {
+            let shown = self.shown.lock().unwrap();
+            shown.as_ref().and_then(|s| s.raw.clone().ok())
+        };
+        copied
+            .and_then(|raw| item_parser::parse(&raw).ok())
+            .or_else(|| item_parser::parse(&shown()?).ok())
     }
 
     /// Judged again on every call, so newly registered equipment counts.
@@ -474,7 +512,11 @@ mod tests {
 
     fn session() -> Session {
         let judge = Judge::new("nowhere".into(), || ());
-        Session::new(block_on(Store::in_memory()).unwrap(), judge)
+        Session::new(
+            block_on(Store::in_memory()).unwrap(),
+            judge,
+            Prices::offline(),
+        )
     }
 
     fn seen(name: &str, class: &str, level: u32) -> Seen {
@@ -651,6 +693,17 @@ mod tests {
             block_on(s.analyze_clipboard(&c, OverlayView::Summary));
             assert_eq!(c.reads.get(), 1);
         }
+    }
+
+    #[test]
+    fn the_trade_search_takes_the_copied_item_or_the_shown_one() {
+        let (s, ring) = (session(), clipboard(Some(RING)));
+        let other = clipboard(Some("아이템이 아닌 글"));
+        assert!(s.item_to_trade(&other).is_none());
+        assert_eq!(s.item_to_trade(&ring).unwrap().title(), "거대한 나사선");
+        assert_eq!(ring.reads.get(), 1);
+        block_on(s.analyze_clipboard(&ring, OverlayView::Summary));
+        assert_eq!(s.item_to_trade(&other).unwrap().title(), "거대한 나사선");
     }
 
     #[test]

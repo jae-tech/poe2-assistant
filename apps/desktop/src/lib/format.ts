@@ -1,9 +1,16 @@
+import type { GlobalPrice } from './bindings/GlobalPrice';
 import type { ModLine } from './bindings/ModLine';
 import type { StatDelta } from './bindings/StatDelta';
 
 /** At most one decimal, and none when it is zero. */
 export function num(n: number): string {
   return n.toLocaleString('ko-KR', { maximumFractionDigits: 1 });
+}
+
+/** A price. Cheap things cost a fraction of the smallest currency. */
+export function price(p: Pick<GlobalPrice, 'amount' | 'currency'>): string {
+  const maximumFractionDigits = p.amount < 1 ? 2 : 1;
+  return `${p.amount.toLocaleString('ko-KR', { maximumFractionDigits })} ${p.currency}`;
 }
 
 export function signed(n: number): string {

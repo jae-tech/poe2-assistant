@@ -23,6 +23,7 @@ export const api = {
   analyzeText: (raw: string) => invoke<Analysis>('analyze_text', { raw }),
   overlayState: () => invoke<OverlayState>('overlay_state'),
   hideOverlay: () => invoke<void>('hide_overlay'),
+  openTrade: (raw: string) => invoke<void>('open_trade', { raw }),
   recentItems: () => invoke<ListedItem[]>('recent_items'),
   savedItems: () => invoke<ListedItem[]>('saved_items'),
   saveItem: (raw: string) => invoke<void>('save_item', { raw }),
