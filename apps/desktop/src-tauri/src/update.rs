@@ -13,7 +13,12 @@ use tauri_plugin_updater::{Update, UpdaterExt};
 use ts_rs::TS;
 
 const FIRST_CHECK: Duration = Duration::from_secs(5);
-const CHECK_EVERY: Duration = Duration::from_secs(3 * 60 * 60);
+/// Short, so that a release is noticed within minutes. GitHub starts to refuse
+/// at dozens of requests a minute.
+const CHECK_EVERY: Duration = Duration::from_secs(5 * 60);
+/// The installer is a large download, so one that did not start is not
+/// fetched again right away.
+const AFTER_FAILED_INSTALL: Duration = Duration::from_secs(3 * 60 * 60);
 const TICK: Duration = Duration::from_secs(30);
 /// Without a use for this long, a restart is not noticed.
 const IDLE: Duration = Duration::from_secs(10 * 60);
@@ -61,7 +66,10 @@ struct State {
     view: UpdateView,
     ready: Option<Arc<Ready>>,
     last_use: Instant,
+    checking: bool,
     last_check: Option<Instant>,
+    /// From the last check to the next one nobody asks for.
+    wait: Duration,
     automatic: bool,
 }
 
@@ -73,7 +81,9 @@ impl Default for Updates {
             view: UpdateView::default(),
             ready: None,
             last_use: Instant::now(),
+            checking: false,
             last_check: None,
+            wait: CHECK_EVERY,
             automatic: true,
         }))
     }
@@ -96,14 +106,16 @@ impl Updates {
     /// False when a check is already going on.
     fn begin(&self) -> bool {
         let mut state = self.0.lock().unwrap();
-        if matches!(
-            state.view.status,
-            UpdateStatus::Checking | UpdateStatus::Downloading
-        ) {
+        if state.checking {
             return false;
         }
-        state.view.status = UpdateStatus::Checking;
+        state.checking = true;
         state.last_check = Some(Instant::now());
+        state.wait = CHECK_EVERY;
+        // What is ready stays on offer while something newer is looked for.
+        if state.ready.is_none() {
+            state.view.status = UpdateStatus::Checking;
+        }
         true
     }
 
@@ -126,8 +138,8 @@ fn may_install_unasked(window_open: bool, unused_for: Duration) -> bool {
     !window_open && unused_for >= IDLE
 }
 
-fn check_is_due(automatic: bool, last_check: Option<Duration>) -> bool {
-    automatic && last_check.is_none_or(|ago| ago >= CHECK_EVERY)
+fn check_is_due(automatic: bool, last_check: Option<Duration>, wait: Duration) -> bool {
+    automatic && last_check.is_none_or(|ago| ago >= wait)
 }
 
 fn changes(notes: Option<&str>) -> Vec<String> {
@@ -152,22 +164,25 @@ pub async fn check(app: &AppHandle) {
     }
     set(app, |_| ());
     let found = look(app).await;
-    set(app, |state| match (found, &state.ready) {
-        (Ok(Some(ready)), _) => {
-            state.view = view_of(&ready.update, UpdateStatus::Ready);
-            state.ready = Some(Arc::new(ready));
-        }
-        // What was downloaded before is still good.
-        (_, Some(ready)) => state.view = view_of(&ready.update, UpdateStatus::Ready),
-        (Ok(None), None) => {
-            state.view = UpdateView {
-                status: UpdateStatus::Latest,
-                ..UpdateView::default()
-            };
-        }
-        (Err(e), None) => {
-            eprintln!("update: {e}");
-            state.view.status = UpdateStatus::Failed;
+    set(app, |state| {
+        state.checking = false;
+        match (found, &state.ready) {
+            (Ok(Some(ready)), _) => {
+                state.view = view_of(&ready.update, UpdateStatus::Ready);
+                state.ready = Some(Arc::new(ready));
+            }
+            // What was downloaded before is still good.
+            (_, Some(ready)) => state.view = view_of(&ready.update, UpdateStatus::Ready),
+            (Ok(None), None) => {
+                state.view = UpdateView {
+                    status: UpdateStatus::Latest,
+                    ..UpdateView::default()
+                };
+            }
+            (Err(e), None) => {
+                eprintln!("update: {e}");
+                state.view.status = UpdateStatus::Failed;
+            }
         }
     });
 }
@@ -192,7 +207,9 @@ async fn look(app: &AppHandle) -> Result<Option<Ready>, Box<dyn std::error::Erro
         return Ok(None);
     }
     set(app, |state| {
-        state.view = view_of(&update, UpdateStatus::Downloading);
+        if state.ready.is_none() {
+            state.view = view_of(&update, UpdateStatus::Downloading);
+        }
     });
     let installer = tokio::time::timeout(DOWNLOAD, update.download(|_, _| (), || ())).await??;
     Ok(Some(Ready { update, installer }))
@@ -223,9 +240,11 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
         Err(e) => e.to_string(),
     };
     eprintln!("update: {error}");
-    // Tried again after the next check, from a fresh download.
+    // Tried again after a later check, from a fresh download.
     set(app, |state| {
         state.ready = None;
+        state.last_check = Some(Instant::now());
+        state.wait = AFTER_FAILED_INSTALL;
         state.view.status = UpdateStatus::Failed;
     });
     Err("업데이트를 설치하지 못했습니다. 잠시 후 다시 시도해 주세요.".to_owned())
@@ -279,7 +298,11 @@ pub async fn keep_current(app: AppHandle) {
             let state = updates.0.lock().unwrap();
             let idle = may_install_unasked(window_open(&app), state.last_use.elapsed());
             (
-                check_is_due(state.automatic, state.last_check.map(|t| t.elapsed())),
+                check_is_due(
+                    state.automatic,
+                    state.last_check.map(|t| t.elapsed()),
+                    state.wait,
+                ),
                 state.automatic && state.ready.is_some() && idle,
             )
         };
@@ -305,11 +328,12 @@ mod tests {
 
     #[test]
     fn the_app_looks_by_itself_only_when_that_is_on() {
-        assert!(check_is_due(true, None));
-        assert!(check_is_due(true, Some(CHECK_EVERY)));
-        assert!(!check_is_due(true, Some(TICK)));
-        assert!(!check_is_due(false, None));
-        assert!(!check_is_due(false, Some(CHECK_EVERY)));
+        let due = |automatic, ago| check_is_due(automatic, ago, CHECK_EVERY);
+        assert!(due(true, None));
+        assert!(due(true, Some(CHECK_EVERY)));
+        assert!(!due(true, Some(TICK)));
+        assert!(!due(false, None));
+        assert!(!due(false, Some(CHECK_EVERY)));
     }
 
     #[test]
@@ -330,6 +354,7 @@ mod tests {
     fn only_one_check_runs_at_a_time() {
         let updates = Updates::default();
         assert!(updates.begin());
+        assert_eq!(updates.view().status, UpdateStatus::Checking);
         assert!(!updates.begin());
     }
 

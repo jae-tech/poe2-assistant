@@ -1,14 +1,22 @@
 <script lang="ts">
   import { onMount } from 'svelte';
+  import { goto } from '$app/navigation';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { api, live } from '#lib/api.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
+  import { updates } from '#lib/updates.svelte.ts';
   import Icon from './Icon.svelte';
 
   let view = $state<CharacterView | null>(null);
   onMount(() => live(async () => (view = await api.characterView())));
 
   const win = getCurrentWindow();
+
+  async function install() {
+    await updates.install();
+    // The update page says what went wrong.
+    if (updates.error) await goto('/updates');
+  }
 </script>
 
 <header class="flex h-12 shrink-0 items-center border-b border-line bg-well pl-4" data-tauri-drag-region>
@@ -36,7 +44,15 @@
       <a class="text-muted underline underline-offset-4 hover:text-text" href="/character">캐릭터 등록</a>
     {/if}
   </div>
-  <div class="ml-auto flex h-full">
+  {#if updates.view?.status === 'ready'}
+    <div class="ml-auto flex shrink-0 items-center gap-3 px-3 text-[13px]" role="status">
+      <a class="underline underline-offset-4 hover:text-accent" href="/updates">새 버전 {updates.view.version}</a>
+      <button class="btn btn-main py-1" disabled={updates.installing} onclick={install}>
+        {updates.installing ? '설치하는 중…' : '설치하고 다시 시작'}
+      </button>
+    </div>
+  {/if}
+  <div class="flex h-full {updates.view?.status === 'ready' ? '' : 'ml-auto'}">
     <button class="h-full w-11 text-muted hover:bg-active hover:text-text" aria-label="최소화" onclick={() => win.minimize()}>
       <Icon name="minimize" size={16} />
     </button>
