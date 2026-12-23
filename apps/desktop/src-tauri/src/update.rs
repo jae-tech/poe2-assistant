@@ -30,6 +30,10 @@ const AUTOMATIC_KEY: &str = "autoUpdate";
 const NOTICE_KEY: &str = "updateNotice";
 /// The version that was installed unasked and must start in the tray.
 const QUIET_START_KEY: &str = "quietStartVersion";
+/// The version the player asked for, which must start with its window. The
+/// installer repeats the arguments of the old run, so these alone would keep
+/// an app that Windows had started in the tray.
+const WINDOW_START_KEY: &str = "windowStartVersion";
 /// The version the player was told about, so that it is said only once.
 const TOLD_KEY: &str = "toldVersion";
 /// The version whose installer was started last. The installer runs without a
@@ -289,6 +293,8 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
     let quiet = (after == After::Tray).then(|| ready.update.version.clone());
     let store = &app.state::<Session>().store;
     let _ = store.set_setting(QUIET_START_KEY, &quiet).await;
+    let shown = (after == After::Window).then(|| ready.update.version.clone());
+    let _ = store.set_setting(WINDOW_START_KEY, &shown).await;
     let version = Some(ready.update.version.clone());
     let _ = store.set_setting(INSTALLING_KEY, &version).await;
     let _ = overlay::hide(app).await;
@@ -361,12 +367,13 @@ async fn take(session: &Session, key: &str) -> Option<String> {
     Some(version)
 }
 
-/// Whether this start follows an update nobody asked for. True only once.
-pub async fn starts_quietly(session: &Session) -> bool {
+/// Whether this start leaves the window closed: after an update nobody asked
+/// for, or when Windows started the app.
+pub async fn starts_in_tray(session: &Session, by_windows: bool) -> bool {
+    let quiet = take(session, QUIET_START_KEY).await;
+    let asked = take(session, WINDOW_START_KEY).await.is_some();
     // Another version here means that the installer failed.
-    take(session, QUIET_START_KEY)
-        .await
-        .is_some_and(|version| version == env!("CARGO_PKG_VERSION"))
+    quiet.is_some_and(|version| version == env!("CARGO_PKG_VERSION")) || (by_windows && !asked)
 }
 
 /// Any window counts, the overlay too.
@@ -481,6 +488,19 @@ mod tests {
     }
 
     #[test]
+    fn windows_starts_it_in_the_tray_unless_the_player_just_updated() {
+        use tauri::async_runtime::block_on;
+        let store = block_on(persistence::Store::in_memory()).unwrap();
+        let judge = crate::build::Judge::new("nowhere".into(), || ());
+        let session = Session::new(store, judge, crate::prices::Prices::offline());
+        assert!(block_on(starts_in_tray(&session, true)));
+        let version = Some(env!("CARGO_PKG_VERSION"));
+        block_on(session.store.set_setting(WINDOW_START_KEY, &version)).unwrap();
+        assert!(!block_on(starts_in_tray(&session, true)));
+        assert!(block_on(starts_in_tray(&session, true)));
+    }
+
+    #[test]
     fn only_the_installed_version_starts_in_the_tray_and_only_once() {
         use tauri::async_runtime::block_on;
         let start = |version: &str| {
@@ -489,8 +509,8 @@ mod tests {
             let judge = crate::build::Judge::new("nowhere".into(), || ());
             let session = Session::new(store, judge, crate::prices::Prices::offline());
             [
-                block_on(starts_quietly(&session)),
-                block_on(starts_quietly(&session)),
+                block_on(starts_in_tray(&session, false)),
+                block_on(starts_in_tray(&session, false)),
             ]
         };
         assert_eq!(start(env!("CARGO_PKG_VERSION")), [true, false]);

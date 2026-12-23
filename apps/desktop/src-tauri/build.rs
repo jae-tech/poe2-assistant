@@ -47,6 +47,8 @@ const COMMANDS: &[&str] = &[
     "install_update",
     "set_auto_update",
     "set_update_notice",
+    "start_with_windows",
+    "set_start_with_windows",
 ];
 
 fn main() {

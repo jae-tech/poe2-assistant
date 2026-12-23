@@ -18,6 +18,7 @@ mod prices;
 mod session;
 mod settings;
 mod start;
+mod startup;
 mod trade;
 mod tray;
 mod update;
@@ -171,7 +172,11 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     ));
     tray::create(app.handle())?;
     notice::prepare(app.handle());
-    if !tauri::async_runtime::block_on(update::starts_quietly(&app.state::<Session>())) {
+    let in_tray = tauri::async_runtime::block_on(update::starts_in_tray(
+        &app.state::<Session>(),
+        startup::by_windows(),
+    ));
+    if !in_tray {
         show_main(app.handle());
     }
     // A development build is older or newer than any release.
@@ -252,6 +257,8 @@ pub fn run() {
             commands::install_update,
             commands::set_auto_update,
             commands::set_update_notice,
+            commands::start_with_windows,
+            commands::set_start_with_windows,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

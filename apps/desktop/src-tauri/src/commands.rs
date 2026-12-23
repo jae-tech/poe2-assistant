@@ -4,6 +4,7 @@ use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
+use crate::startup;
 use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
@@ -748,6 +749,16 @@ pub async fn set_auto_update(app: AppHandle, enabled: bool) -> Reply<()> {
 #[tauri::command]
 pub async fn set_update_notice(app: AppHandle, enabled: bool) -> Reply<()> {
     update::set_notice(&app, enabled).await
+}
+
+#[tauri::command]
+pub fn start_with_windows() -> bool {
+    startup::enabled()
+}
+
+#[tauri::command]
+pub fn set_start_with_windows(enabled: bool) -> Reply<()> {
+    startup::set(enabled)
 }
 
 /// Restarts the app on success.
