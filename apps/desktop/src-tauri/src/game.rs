@@ -282,6 +282,7 @@ pub fn watch(app: AppHandle) {
             let game = app.state::<Game>();
             game.change(&app, |g| g.view.log = state);
             let starting = game.tick(&app);
+            crate::hotkeys_follow_game(&app);
             if starting {
                 // An update must not end the app halfway.
                 app.state::<Updates>().used();

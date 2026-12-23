@@ -7,6 +7,9 @@ use ts_rs::TS;
 #[ts(export)]
 pub struct Settings {
     pub hotkeys: Hotkeys,
+    /// Which defaults the hotkeys were saved under. Missing means the first.
+    #[serde(default = "first_hotkeys")]
+    pub hotkeys_version: u32,
     /// Background opacity of the overlay in percent. Text stays opaque.
     pub overlay_opacity: u32,
     /// Also confirm Kakao's notice about reading PC data when starting.
@@ -15,6 +18,12 @@ pub struct Settings {
     pub follow_log: bool,
     /// Where the game is installed. Empty means where Kakao says it is.
     pub game_folder: String,
+}
+
+const HOTKEYS_VERSION: u32 = 2;
+
+fn first_hotkeys() -> u32 {
+    1
 }
 
 pub const KEY: &str = "settings";
@@ -26,6 +35,7 @@ impl Default for Settings {
     fn default() -> Self {
         Self {
             hotkeys: Hotkeys::default(),
+            hotkeys_version: HOTKEYS_VERSION,
             overlay_opacity: 94,
             confirm_pc: false,
             follow_log: true,
@@ -35,6 +45,15 @@ impl Default for Settings {
 }
 
 impl Settings {
+    /// Settings as saved, brought up to this version.
+    pub fn updated(mut self) -> Self {
+        if self.hotkeys_version < HOTKEYS_VERSION {
+            self.hotkeys.leave_alt();
+            self.hotkeys_version = HOTKEYS_VERSION;
+        }
+        self
+    }
+
     pub fn checked(mut self) -> Result<Self, String> {
         self.hotkeys.parse()?;
         self.overlay_opacity = self.overlay_opacity.clamp(MIN_OPACITY, 100);
@@ -78,6 +97,19 @@ mod tests {
         let old: Settings = serde_json::from_str(r#"{"overlayOpacity":80}"#).unwrap();
         assert!(!old.confirm_pc);
         assert!(old.follow_log);
+    }
+
+    #[test]
+    fn the_old_hotkeys_move_once() {
+        let old = r#"{"hotkeys":{"analyze":"Alt+A"}}"#;
+        let old: Settings = serde_json::from_str(old).unwrap();
+        let mut new = old.updated();
+        assert_eq!(new.hotkeys.analyze, "F2");
+        // The player may go back to the old key.
+        new.hotkeys.analyze = "Alt+A".into();
+        let saved = serde_json::to_string(&new).unwrap();
+        let again: Settings = serde_json::from_str(&saved).unwrap();
+        assert_eq!(again.updated().hotkeys.analyze, "Alt+A");
     }
 
     #[test]

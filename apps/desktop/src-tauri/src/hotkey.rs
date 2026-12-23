@@ -31,18 +31,23 @@ pub struct Hotkeys {
     pub click_through: String,
 }
 
+/// In reach of the hand on WASD without Alt and without a movement key. The
+/// game itself uses F1 and F8, and F5 reloads pages everywhere.
 impl Default for Hotkeys {
     fn default() -> Self {
         Self {
-            analyze: "Alt+A".into(),
-            compare: "Alt+C".into(),
-            trade: "Alt+D".into(),
-            trial: "Alt+S".into(),
-            close: "Alt+X".into(),
-            click_through: "Alt+V".into(),
+            analyze: "F2".into(),
+            compare: "F3".into(),
+            trade: "F6".into(),
+            trial: "F7".into(),
+            close: "F4".into(),
+            click_through: "F9".into(),
         }
     }
 }
+
+/// Every default, and one more than there are actions, so one is always free.
+const SPARE: [&str; 7] = ["F2", "F3", "F4", "F6", "F7", "F9", "F10"];
 
 impl Hotkeys {
     pub fn entries(&self) -> [(HotkeyAction, &str); 6] {
@@ -56,26 +61,32 @@ impl Hotkeys {
         ]
     }
 
-    /// Settings saved before a key existed may use its default for something
-    /// else. The player's own choice stays and the newer key moves.
-    pub fn make_room_for_new(&mut self) {
-        let mut used = vec![
-            self.analyze.clone(),
-            self.compare.clone(),
-            self.close.clone(),
-        ];
-        for (key, letters) in [
-            (&mut self.trade, ["D", "T", "F"]),
-            (&mut self.click_through, ["V", "Z", "N"]),
-            (&mut self.trial, ["S", "R", "N"]),
+    /// For settings saved while the defaults were Alt with a letter. Keys the
+    /// player chose stay; old defaults, and newer keys in the way, move.
+    pub fn leave_alt(&mut self) {
+        let new = Self::default();
+        let mut used = Vec::new();
+        let mut moving = Vec::new();
+        for (key, old, new) in [
+            (&mut self.analyze, "Alt+A", new.analyze),
+            (&mut self.compare, "Alt+C", new.compare),
+            (&mut self.close, "Alt+X", new.close),
+            (&mut self.trade, "Alt+D", new.trade),
+            (&mut self.click_through, "Alt+V", new.click_through),
+            (&mut self.trial, "Alt+S", new.trial),
         ] {
-            if is_used(&used, key) {
-                let free = letters
-                    .iter()
-                    .map(|l| format!("Alt+Shift+{l}"))
-                    .find(|k| !is_used(&used, k));
-                *key = free.unwrap_or_default();
+            if is_used(&[old.to_owned()], key) || is_used(&used, key) {
+                moving.push((key, new));
+            } else {
+                used.push(key.clone());
             }
+        }
+        for (key, new) in moving {
+            *key = std::iter::once(new.as_str())
+                .chain(SPARE)
+                .find(|k| !is_used(&used, k))
+                .unwrap_or_default()
+                .to_owned();
             used.push(key.clone());
         }
     }
@@ -106,8 +117,17 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
     let shortcut: Shortcut = text
         .parse()
         .map_err(|_| format!("{text} 단축키는 사용할 수 없습니다."))?;
-    let function_key = matches!(
-        shortcut.key,
+    if shortcut.mods.is_empty() && !is_function_key(shortcut.key) {
+        return Err(format!(
+            "{text} 단축키는 Alt, Ctrl, Shift 중 하나와 함께 지정해 주세요."
+        ));
+    }
+    Ok(shortcut)
+}
+
+fn is_function_key(key: Code) -> bool {
+    matches!(
+        key,
         Code::F1
             | Code::F2
             | Code::F3
@@ -120,13 +140,13 @@ fn parse_shortcut(text: &str) -> Result<Shortcut, String> {
             | Code::F10
             | Code::F11
             | Code::F12
-    );
-    if shortcut.mods.is_empty() && !function_key {
-        return Err(format!(
-            "{text} 단축키는 Alt, Ctrl, Shift 중 하나와 함께 지정해 주세요."
-        ));
-    }
-    Ok(shortcut)
+    )
+}
+
+/// A function key on its own means something in most programs, so the app
+/// takes it only while the game runs.
+pub fn only_with_game(shortcut: &Shortcut) -> bool {
+    shortcut.mods.is_empty()
 }
 
 /// Lets one press through and ignores repeats until the key is released.
@@ -169,50 +189,50 @@ mod tests {
 
     #[test]
     fn two_actions_cannot_share_a_key() {
-        assert!(keys("Alt+C").parse().unwrap_err().contains("중복"));
+        assert!(keys("F3").parse().unwrap_err().contains("중복"));
     }
 
     #[test]
     fn a_plain_letter_would_be_taken_from_the_game() {
         assert!(keys("A").parse().is_err());
-        assert!(keys("F6").parse().is_ok());
+        assert!(keys("F10").parse().is_ok());
+    }
+
+    fn moved(saved: &str) -> [String; 6] {
+        let mut keys: Hotkeys = serde_json::from_str(saved).unwrap();
+        keys.leave_alt();
+        assert!(keys.parse().is_ok(), "{keys:?}");
+        keys.entries().map(|(_, key)| key.to_owned())
     }
 
     #[test]
-    fn an_older_choice_of_the_trade_key_stays() {
-        let old = r#"{"analyze":"Alt+D","compare":"Alt+C","close":"Alt+X"}"#;
-        let mut old: Hotkeys = serde_json::from_str(old).unwrap();
-        assert!(old.parse().is_err());
-        old.make_room_for_new();
-        assert_eq!(
-            (old.analyze.as_str(), old.trade.as_str()),
-            ("Alt+D", "Alt+Shift+D")
-        );
-        assert!(old.parse().is_ok());
+    fn the_old_defaults_become_the_new_ones() {
+        let old = r#"{"analyze":"Alt+A","compare":"Alt+C","trade":"Alt+D","trial":"Alt+S","close":"Alt+X","clickThrough":"Alt+V"}"#;
+        let new = Hotkeys::default().entries().map(|(_, key)| key.to_owned());
+        assert_eq!(moved(old), new);
+        assert_eq!(moved("{}"), new);
     }
 
     #[test]
-    fn an_older_choice_of_the_click_through_key_stays() {
-        let old = r#"{"analyze":"Alt+A","compare":"Alt+C","trade":"Alt+V","close":"Alt+X"}"#;
-        let mut old: Hotkeys = serde_json::from_str(old).unwrap();
-        old.make_room_for_new();
-        assert_eq!(
-            (old.trade.as_str(), old.click_through.as_str()),
-            ("Alt+V", "Alt+Shift+V")
-        );
-        assert!(old.parse().is_ok());
+    fn keys_the_player_chose_stay() {
+        let old = r#"{"analyze":"Alt+D","compare":"F2","trade":"Alt+Shift+D","trial":"Alt+S","close":"Alt+X","clickThrough":"Alt+V"}"#;
+        assert_eq!(moved(old), ["Alt+D", "F2", "Alt+Shift+D", "F7", "F4", "F9"]);
     }
 
     #[test]
-    fn an_older_choice_of_the_trial_key_stays() {
-        let old = r#"{"analyze":"Alt+S","compare":"Alt+C","trade":"Alt+D","close":"Alt+X","clickThrough":"Alt+V"}"#;
-        let mut old: Hotkeys = serde_json::from_str(old).unwrap();
-        old.make_room_for_new();
-        assert_eq!(
-            (old.analyze.as_str(), old.trial.as_str()),
-            ("Alt+S", "Alt+Shift+S")
-        );
-        assert!(old.parse().is_ok());
+    fn a_moved_key_makes_way_for_a_chosen_one() {
+        let old = r#"{"analyze":"Alt+A","compare":"Alt+C","trade":"F2","trial":"Alt+S","close":"Alt+X","clickThrough":"Alt+V"}"#;
+        assert_eq!(moved(old), ["F3", "F4", "F2", "F7", "F6", "F9"]);
+        // Saved before the trade, trial and click-through keys existed.
+        let older = r#"{"analyze":"F6","compare":"F7","close":"F9"}"#;
+        assert_eq!(moved(older), ["F6", "F7", "F2", "F4", "F9", "F3"]);
+    }
+
+    #[test]
+    fn only_a_key_on_its_own_waits_for_the_game() {
+        let waits = |text| only_with_game(&parse_shortcut(text).unwrap());
+        assert!(waits("F2"));
+        assert!(!waits("Alt+A") && !waits("Ctrl+F2"));
     }
 
     #[test]

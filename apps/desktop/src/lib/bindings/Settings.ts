@@ -3,6 +3,10 @@ import type { Hotkeys } from "./Hotkeys";
 
 export type Settings = { hotkeys: Hotkeys, 
 /**
+ * Which defaults the hotkeys were saved under. Missing means the first.
+ */
+hotkeysVersion: number, 
+/**
  * Background opacity of the overlay in percent. Text stays opaque.
  */
 overlayOpacity: number, 
