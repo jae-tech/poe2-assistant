@@ -14,6 +14,8 @@ import type { OverlayState } from './bindings/OverlayState';
 import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
+import type { Confirmed } from './bindings/Confirmed';
+import type { Roadmap } from './bindings/Roadmap';
 import type { SettingsView } from './bindings/SettingsView';
 import type { UpdateView } from './bindings/UpdateView';
 
@@ -45,6 +47,8 @@ export const api = {
   unequip: (slot: EquipSlot) => invoke<string | null>('unequip', { slot }),
   buildView: () => invoke<BuildView | null>('build_view'),
   buildCheck: () => invoke<BuildCheck | null>('build_check'),
+  roadmap: () => invoke<Roadmap | null>('roadmap'),
+  confirmRoadmap: (confirmed: Confirmed) => invoke<void>('confirm_roadmap', { confirmed }),
   importBuild: (data: string) => invoke<void>('import_build', { data }),
   saveWants: (index: number, wants: string[]) => invoke<void>('save_wants', { index, wants }),
   removeBuild: () => invoke<void>('remove_build'),

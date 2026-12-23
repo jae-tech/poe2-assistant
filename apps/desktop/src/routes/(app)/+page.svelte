@@ -4,19 +4,27 @@
   import type { BuildView } from '#lib/bindings/BuildView.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
+  import type { Roadmap } from '#lib/bindings/Roadmap.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
   import { nextSteps } from '#lib/profile.ts';
   import GameStart from '#lib/features/GameStart.svelte';
   import ItemRows from '#lib/features/ItemRows.svelte';
+  import RoadmapSteps from '#lib/features/RoadmapSteps.svelte';
 
   let character = $state<CharacterView | null>(null);
   let build = $state.raw<BuildView | null>(null);
+  let roadmap = $state.raw<Roadmap | null>(null);
   let recent = $state<ListedItem[]>([]);
   let settings = $state<SettingsView | null>(null);
 
   onMount(() =>
     live(async () => {
-      [character, build, settings] = await Promise.all([api.characterView(), api.buildView(), api.settingsView()]);
+      [character, build, settings, roadmap] = await Promise.all([
+        api.characterView(),
+        api.buildView(),
+        api.settingsView(),
+        api.roadmap()
+      ]);
       recent = await api.recentItems();
     })
   );
@@ -43,7 +51,9 @@
   <div class="mx-auto flex max-w-[1080px] flex-col gap-6 p-6">
     {#if character}<GameStart {character} {about} />{/if}
     {#if me}
-      {#if steps.length}
+      {#if roadmap}
+        <RoadmapSteps {roadmap} {me} />
+      {:else if steps.length}
         <section class="plate">
           <h2 class="title mb-1 text-[17px]">지금 할 일</h2>
           <ul class="space-y-1">

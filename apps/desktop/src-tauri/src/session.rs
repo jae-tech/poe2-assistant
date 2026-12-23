@@ -6,6 +6,7 @@ use analysis::{Analysis, Context, analyze};
 use domain::{EquipSlot, Equipment, Profile};
 use game_log::Seen;
 use persistence::{Store, StoreError, now};
+use roadmap::Confirmed;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
@@ -87,6 +88,10 @@ pub struct Followed {
     pub current: Option<String>,
     /// Characters the player deleted. The log does not bring them back.
     pub hidden: Vec<String>,
+}
+
+fn confirmed_key(profile: i64) -> String {
+    format!("roadmap.{profile}")
 }
 
 const MAX_RECENT: usize = 20;
@@ -288,6 +293,17 @@ impl Session {
         Ok(stored.and_then(|(data, guides)| Build::read(&data, guides).ok()))
     }
 
+    /// How far the character's gems and passives follow the build file.
+    pub async fn confirmed(&self, profile: i64) -> Result<Confirmed, StoreError> {
+        let stored = self.store.setting(&confirmed_key(profile)).await?;
+        Ok(stored.unwrap_or_default())
+    }
+
+    pub async fn confirm(&self, profile: i64, confirmed: Confirmed) -> Result<(), StoreError> {
+        let key = confirmed_key(profile);
+        self.store.set_setting(&key, &confirmed).await
+    }
+
     /// Starts Path of Building before the first hotkey needs it.
     pub async fn prepare(&self) {
         if let (Ok((Some(profile), equipment)), Ok(Some(build))) =
@@ -484,6 +500,18 @@ mod tests {
             ("머서너리", "위치헌터")
         );
         assert!(!block_on(s.follow(&seen("Mine", "위치헌터", 41))).unwrap());
+    }
+
+    #[test]
+    fn each_character_confirms_the_roadmap_alone() {
+        let s = session();
+        let confirmed = Confirmed {
+            gems: Some(45),
+            passives: None,
+        };
+        block_on(s.confirm(1, confirmed)).unwrap();
+        assert_eq!(block_on(s.confirmed(1)).unwrap(), confirmed);
+        assert_eq!(block_on(s.confirmed(2)).unwrap(), Confirmed::default());
     }
 
     fn site() -> Read {

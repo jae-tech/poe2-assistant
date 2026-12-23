@@ -28,6 +28,8 @@ const COMMANDS: &[&str] = &[
     "unequip",
     "build_view",
     "build_check",
+    "roadmap",
+    "confirm_roadmap",
     "import_build",
     "save_wants",
     "remove_build",
