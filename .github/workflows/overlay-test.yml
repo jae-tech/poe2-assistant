@@ -10,6 +10,7 @@ on:
       - apps/desktop/src/routes/overlay/**
       - apps/desktop/src-tauri/src/overlay.rs
       - apps/desktop/src-tauri/src/hotkey.rs
+      - apps/desktop/src-tauri/src/copied.rs
       - apps/desktop/src-tauri/src/trial_screen.rs
       - apps/desktop/src-tauri/tauri.conf.json
 

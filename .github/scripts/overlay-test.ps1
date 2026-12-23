@@ -178,5 +178,23 @@ Press $S -Alt
 Start-Sleep 3
 if ((Page "document.querySelectorAll('section').length") -ne '1') { throw 'the overlay read itself' }
 Write-Host 'ok: a second press finds the same single choice'
+
+# The open overlay follows what is copied, without a hotkey.
+function Says([string]$text) { (Page "document.body.innerText.includes('$text')") -eq 'true' }
+$item = Get-Clipboard -Raw
+Set-Clipboard $item.Replace('Doom Roar', 'Gloom Bite')
+Check 'copying shows the new item' { Says 'Gloom Bite' }
+Game-Keeps-Keys 'after a copy'
+Shot 'copied'
+Set-Clipboard 'not an item'
+Start-Sleep 2
+if (-not (Says 'Gloom Bite')) { throw 'a text that is no item changed the overlay' }
+Write-Host 'ok: other text leaves the overlay as it is'
 Press $X -Alt
+Check 'the overlay closes again' { -not (Shown) }
+Set-Clipboard $item
+Start-Sleep 2
+if (Shown) { throw 'copying opened a closed overlay' }
+if (Says 'Doom Roar') { throw 'a closed overlay followed a copy' }
+Write-Host 'ok: a closed overlay does not follow copies'
 Stop-Process $app, $game

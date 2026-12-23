@@ -19,6 +19,20 @@ fn line<'a>(item: &'a Item, stat: &str) -> &'a ModLine {
 }
 
 #[test]
+fn every_kind_of_shield_is_a_shield() {
+    for (class, rarity) in [
+        ("아이템 종류: 거대 방패", "아이템 희귀도: 일반"),
+        ("아이템 종류: 문양 방패", "아이템 희귀도: 일반"),
+        ("아이템 종류: 타지", "아이템 희귀도: 일반"),
+        ("Item Class: Tower Shields", "Rarity: Normal"),
+        ("Item Class: Crest Shields", "Rarity: Normal"),
+    ] {
+        let item = parse(&format!("{class}\n{rarity}\n이름")).unwrap();
+        assert_eq!(item.class, ItemClass::Shield, "{class}");
+    }
+}
+
+#[test]
 fn reads_the_korean_header() {
     let i = fixture!("ko/amulet_rare_jade.txt");
     assert_eq!(i.locale, Locale::Ko);

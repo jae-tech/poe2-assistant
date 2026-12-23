@@ -788,6 +788,45 @@ pub async fn settings_view(
     })
 }
 
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct GlossaryView {
+    /// The day the wordings were taken from the game.
+    pub made: String,
+    pub names: usize,
+    pub stats: usize,
+}
+
+/// `None` without a glossary of the player's own.
+#[tauri::command]
+pub async fn glossary_view(session: State<'_, Session>) -> Reply<Option<GlossaryView>> {
+    Ok(session.judge.glossary().await.map(|g| GlossaryView {
+        made: g.made,
+        names: g.names,
+        stats: g.stats,
+    }))
+}
+
+/// `data` is the content of the glossary file the player picked.
+#[tauri::command]
+pub async fn import_glossary(
+    app: AppHandle,
+    session: State<'_, Session>,
+    data: String,
+) -> Reply<()> {
+    session.judge.set_glossary(Some(data)).await?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_glossary(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
+    session.judge.set_glossary(None).await?;
+    changed(&app);
+    Ok(())
+}
+
 #[tauri::command]
 pub async fn save_settings(
     app: AppHandle,

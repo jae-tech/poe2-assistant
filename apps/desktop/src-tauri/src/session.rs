@@ -17,7 +17,8 @@ use std::time::{Duration, Instant};
 use trial::{Added, Reading, Run};
 use ts_rs::TS;
 
-/// Read by the app only when the player presses a hotkey.
+/// Read by the app only when the player presses a hotkey, or copies something
+/// while the overlay is open.
 pub trait ReadClipboard {
     fn read_text(&self) -> Option<String>;
 }
@@ -510,6 +511,24 @@ impl Session {
         self.overlay_state().await
     }
 
+    /// Something was copied while the overlay was open: exactly one read. An
+    /// item takes the overlay over at once and is returned for the recent
+    /// list. Any other text leaves the overlay as it is.
+    pub fn take_copied(&self, clipboard: &impl ReadClipboard) -> Option<String> {
+        let text = clipboard.read_text()?;
+        item_parser::parse(&text).ok()?;
+        let mut shown = self.shown.lock().unwrap();
+        let view = match shown.as_ref().map(|s| s.view) {
+            Some(OverlayView::Compare) => OverlayView::Compare,
+            _ => OverlayView::Summary,
+        };
+        *shown = Some(Shown {
+            view,
+            raw: Ok(text.clone()),
+        });
+        Some(text)
+    }
+
     /// The active character's league, or the current one.
     pub async fn trade_league(&self) -> String {
         let active = self.store.active_profile().await.ok().flatten();
@@ -629,7 +648,7 @@ mod tests {
     }
 
     fn session() -> Session {
-        let judge = Judge::new("nowhere".into(), || ());
+        let judge = Judge::new("nowhere".into(), "nowhere".as_ref(), || ());
         Session::new(
             block_on(Store::in_memory()).unwrap(),
             judge,
@@ -903,6 +922,39 @@ mod tests {
         assert!(state.analysis.is_none());
         assert!(!state.error.unwrap().contains("1234"));
         assert!(block_on(s.recent()).is_empty());
+    }
+
+    #[test]
+    fn an_item_copied_under_the_open_overlay_takes_it_over() {
+        const STAFF: &str =
+            include_str!("../../../../crates/item-parser/tests/fixtures/ko/staff_rare.txt");
+        let (s, staff) = (session(), clipboard(Some(STAFF)));
+        let title = item_parser::parse(STAFF).unwrap().title().to_owned();
+        for view in [OverlayView::Summary, OverlayView::Compare] {
+            block_on(s.analyze_clipboard(&clipboard(Some(RING)), view));
+            assert_eq!(s.take_copied(&staff).as_deref(), Some(STAFF));
+            let now = block_on(s.overlay_state());
+            assert_eq!(
+                (now.view, now.analysis.unwrap().item.title()),
+                (view, &*title)
+            );
+        }
+        assert_eq!(staff.reads.get(), 2);
+        block_on(s.read_trial(Ok(Vec::new())));
+        s.take_copied(&staff);
+        let now = block_on(s.overlay_state());
+        assert!(now.view == OverlayView::Summary && now.analysis.is_some());
+    }
+
+    #[test]
+    fn other_text_copied_under_the_open_overlay_changes_nothing() {
+        let s = session();
+        block_on(s.analyze_clipboard(&clipboard(Some(RING)), OverlayView::Summary));
+        for text in [Some("비밀번호 1234"), None] {
+            assert_eq!(s.take_copied(&clipboard(text)), None);
+            let now = block_on(s.overlay_state());
+            assert_eq!(now.analysis.unwrap().item.title(), "거대한 나사선");
+        }
     }
 
     #[test]
