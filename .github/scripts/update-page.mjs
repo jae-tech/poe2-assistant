@@ -17,7 +17,7 @@ const path = process.argv[2] === 'start-with-windows' ? '/settings/startup' : '/
 
 async function target() {
   const pages = await (await fetch('http://127.0.0.1:9222/json')).json();
-  return pages.find((p) => p.type === 'page' && p.url.includes('tauri.localhost') && !p.url.includes('/overlay'));
+  return pages.find((p) => p.type === 'page' && p.url.includes('tauri.localhost') && !/\/(overlay|hint)\b/.test(p.url));
 }
 
 async function evaluate(expression) {
