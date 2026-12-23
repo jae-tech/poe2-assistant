@@ -27,6 +27,29 @@ fn keeps_what_is_in_use_at_a_level() {
 }
 
 #[test]
+fn skills_come_with_their_supports_and_levels() {
+    let skills = file().skills(|id| id.ends_with("Sunder").then(|| "산산조각".to_owned()));
+    assert_eq!(skills.len(), 2);
+    assert_eq!(skills[0].gem.name, "Rolling Slam");
+    assert_eq!((skills[0].gem.min_level, skills[0].gem.max_level), (1, 30));
+    assert!(skills[0].supports.is_empty());
+    assert_eq!(skills[1].gem.name, "산산조각");
+    let supports: Vec<_> = skills[1]
+        .supports
+        .iter()
+        .map(|s| (s.name.as_str(), s.min_level, s.max_level))
+        .collect();
+    assert_eq!(
+        supports,
+        [
+            ("Aftershock", 31, 44),
+            ("Aftershock Two", 45, 100),
+            ("Brutality Two", 1, 100)
+        ]
+    );
+}
+
+#[test]
 fn slot_notes_become_ordered_wants() {
     let guides = file().guides();
     assert_eq!(guides.len(), 3, "the flask note is not about equipment");
