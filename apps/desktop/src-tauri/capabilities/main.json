@@ -16,6 +16,7 @@
     "allow-open-trade",
     "allow-save-item",
     "allow-delete-saved-item",
+    "allow-item-picture",
     "allow-character-view",
     "allow-build-types",
     "allow-save-profile",

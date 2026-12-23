@@ -21,6 +21,7 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 analysis.workspace = true
+base64 = "0.22"
 build-file.workspace = true
 build-fit.workspace = true
 campaign.workspace = true
@@ -38,12 +39,13 @@ rustls.workspace = true
 roadmap.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+sha2.workspace = true
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }
 tauri = { version = "2", features = ["tray-icon"] }
 tauri-plugin-clipboard-manager = "2"
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-updater = "2"
-tokio = { workspace = true, features = ["sync", "time"] }
+tokio = { workspace = true, features = ["fs", "sync", "time"] }
 trial.workspace = true
 ts-rs.workspace = true
 

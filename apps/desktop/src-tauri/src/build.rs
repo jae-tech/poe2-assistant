@@ -114,6 +114,13 @@ impl Judge {
             .ok()?
     }
 
+    /// The address of the item's picture, as far as the word list has one.
+    pub async fn picture(&self, item: &Item) -> Option<String> {
+        let (calculator, item) = (self.calculator.clone(), item.clone());
+        let find = move || calculator.words().ok()?.picture(&item).map(str::to_owned);
+        spawn_blocking(find).await.ok()?
+    }
+
     /// The skills in the build file, named in Korean where that is possible.
     pub async fn skills(&self, file: &BuildFile) -> Result<Vec<BuildSkill>, String> {
         let (calculator, file) = (self.calculator.clone(), file.clone());

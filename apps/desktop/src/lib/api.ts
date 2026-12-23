@@ -41,6 +41,7 @@ export const api = {
   savedItems: () => invoke<ListedItem[]>('saved_items'),
   saveItem: (raw: string) => invoke<void>('save_item', { raw }),
   deleteSavedItem: (id: number) => invoke<void>('delete_saved_item', { id }),
+  itemPicture: (raw: string, keptOnly = false) => invoke<string | null>('item_picture', { raw, keptOnly }),
   characterView: () => invoke<CharacterView>('character_view'),
   buildTypes: () => invoke<BuildTypeInfo[]>('build_types'),
   saveProfile: (profile: Profile) => invoke<Profile>('save_profile', { profile }),

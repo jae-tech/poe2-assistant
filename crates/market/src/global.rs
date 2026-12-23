@@ -70,6 +70,7 @@ struct Line {
     id: serde_json::Value,
     name: Option<String>,
     base_type: Option<String>,
+    icon: Option<String>,
     primary_value: Option<f64>,
     listing_count: Option<u32>,
 }
@@ -88,6 +89,8 @@ pub struct PriceTable {
     primary: String,
     rates: HashMap<String, f64>,
     quotes: HashMap<String, Vec<Quote>>,
+    /// Where the pictures of uniques are, also of those without a price.
+    pictures: HashMap<String, String>,
 }
 
 const DIVINE: &str = "divine";
@@ -112,9 +115,13 @@ impl PriceTable {
             .map(|n| (n.id.as_str(), n.name.as_str()))
             .collect();
         let mut quotes: HashMap<String, Vec<Quote>> = HashMap::new();
+        let mut pictures = HashMap::new();
         for line in answer.lines {
             let listed = line.id.as_str().and_then(|id| names.get(id).copied());
             let name = line.name.as_deref().or(listed);
+            if let (Some(name), Some(icon)) = (name, line.icon) {
+                pictures.insert(name.to_owned(), icon);
+            }
             let (Some(name), Some(value)) = (name, line.primary_value.filter(|v| *v > 0.0)) else {
                 continue;
             };
@@ -138,6 +145,7 @@ impl PriceTable {
             primary: answer.core.primary,
             rates: answer.core.rates,
             quotes,
+            pictures,
         })
     }
 
@@ -159,6 +167,11 @@ impl PriceTable {
             Some(rate) => (value * rate, EXALTED),
             None => (value, &self.primary),
         }
+    }
+
+    /// The address of a unique's picture. Its versions look the same.
+    pub fn picture(&self, name: &str) -> Option<&str> {
+        self.pictures.get(name).map(String::as_str)
     }
 
     /// `None` also when several versions exist and none has this base.
@@ -233,5 +246,18 @@ mod tests {
         assert_eq!(price(EXCHANGE, "Orb of Alchemy", "Orb of Alchemy"), ex(1.2));
         assert_eq!(price(EXCHANGE, "Exalted Orb", "Exalted Orb"), ex(1.0));
         assert_eq!(price(EXCHANGE, "Divine Orb", "Divine Orb"), ex(300.0));
+    }
+
+    #[test]
+    fn a_unique_has_the_picture_the_site_shows() {
+        let table = r#"{"core":{"primary":"divine"},"lines":[
+            {"id":1,"name":"Temporalis","baseType":"Silk Robe","icon":"https://web.poecdn.com/a.png"},
+            {"id":2,"name":"Plain","baseType":"Silk Robe","primaryValue":1}]}"#;
+        let table = PriceTable::read(table).unwrap();
+        assert_eq!(
+            table.picture("Temporalis"),
+            Some("https://web.poecdn.com/a.png")
+        );
+        assert_eq!(table.picture("Plain"), None);
     }
 }

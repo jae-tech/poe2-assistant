@@ -199,3 +199,17 @@ fn a_jewel_counts_in_whatever_socket_it_is() {
     let weapon = swap(&worn, EquipSlot::MainHand, &worn[&EquipSlot::MainHand]);
     assert!(change(&weapon, Enemy::Normal).abs() < 1e-9);
 }
+
+#[test]
+#[ignore = "needs engine/build.sh"]
+fn the_word_list_knows_where_pictures_are() {
+    let words = calculator().words().unwrap();
+    for name in [
+        "ring_rare_ruby",
+        "ring_unique_polcirkeln",
+        "crossbow_rare_alloy",
+    ] {
+        let picture = words.picture(&korean(name)).unwrap();
+        assert!(picture.starts_with("https://web.poecdn.com/"), "{picture}");
+    }
+}

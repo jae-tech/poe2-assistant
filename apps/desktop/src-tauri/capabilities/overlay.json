@@ -11,6 +11,7 @@
     "core:window:allow-outer-position",
     "core:window:allow-scale-factor",
     "allow-overlay-state",
+    "allow-item-picture",
     "allow-hide-overlay",
     "allow-overlay-window",
     "allow-save-overlay-layout",

@@ -5,7 +5,7 @@ use crate::build::{Build, Judge};
 use crate::prices::Prices;
 use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
-use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile};
+use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity};
 use game_log::{Happening, Seen};
 use market::EnglishName;
 use persistence::{Store, StoreError, now};
@@ -97,6 +97,12 @@ pub struct Followed {
     pub hidden: Vec<String>,
 }
 
+const PICTURES: &str = "pictures";
+
+/// Addresses of pictures that the installed word list may not have, by the
+/// name of a unique or the base of anything else.
+type Addresses = BTreeMap<String, String>;
+
 fn confirmed_key(profile: i64) -> String {
     format!("roadmap.{profile}")
 }
@@ -139,6 +145,8 @@ pub struct Session {
     shown: Mutex<Option<Shown>>,
     /// Held while the running trial is changed.
     trial: tokio::sync::Mutex<()>,
+    /// Held while the known pictures are changed.
+    pictures: tokio::sync::Mutex<()>,
 }
 
 /// Brings class and level up to date. The log and the site are each behind at
@@ -183,6 +191,7 @@ impl Session {
             recent: Mutex::default(),
             shown: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
+            pictures: tokio::sync::Mutex::default(),
         }
     }
 
@@ -296,6 +305,62 @@ impl Session {
             characters: read.characters.len() as u32,
         };
         self.store.set_setting(ACCOUNT, &read).await
+    }
+
+    /// Remembers where the pictures of the account's items are, and returns the
+    /// addresses. Only of sites the app may ask.
+    pub async fn learn_pictures(&self, read: &Read) -> Result<Vec<String>, StoreError> {
+        let mut found = Addresses::new();
+        for worn in read.worn.values() {
+            let all = item_parser::site::pictures(worn);
+            let allowed = all.filter(|(_, at)| crate::pictures::is_allowed(at));
+            found.extend(allowed.map(|(name, at)| (name, at.to_owned())));
+        }
+        let addresses = found.values().cloned().collect();
+        self.keep_pictures(found).await?;
+        Ok(addresses)
+    }
+
+    async fn keep_pictures(&self, found: Addresses) -> Result<(), StoreError> {
+        let _alone = self.pictures.lock().await;
+        let mut known = self.known_pictures().await?;
+        known.extend(found);
+        self.store.set_setting(PICTURES, &known).await
+    }
+
+    async fn known_pictures(&self) -> Result<Addresses, StoreError> {
+        Ok(self.store.setting(PICTURES).await?.unwrap_or_default())
+    }
+
+    /// Where the item's picture is. `ask` allows asking poe.ninja for it.
+    pub async fn picture_address(&self, item: &Item, ask: bool) -> Option<String> {
+        let known = self.known_pictures().await.unwrap_or_default();
+        let is_unique = item.rarity == Rarity::Unique && item.name.is_some();
+        let found = if is_unique {
+            known.get(item.title())
+        } else {
+            // The base of a magic item stands behind other words.
+            let base = item.base.as_str();
+            let ends = base.match_indices(' ').map(|(i, _)| &base[i + 1..]);
+            std::iter::once(base).chain(ends).find_map(|b| known.get(b))
+        };
+        if let Some(address) = found {
+            return Some(address.clone());
+        }
+        if let Some(address) = self.judge.picture(item).await {
+            return Some(address);
+        }
+        if !ask || !is_unique {
+            return None;
+        }
+        let (name, base) = self.judge.english(item).await?;
+        let league = self.store.active_profile().await.ok().flatten();
+        let league = league.map(|p| p.league).unwrap_or_default();
+        let asked = EnglishName { name, base };
+        let address = self.prices.picture(item, &asked, &league).await?;
+        let found = Addresses::from([(item.title().to_owned(), address.clone())]);
+        let _ = self.keep_pictures(found).await;
+        Some(address)
     }
 
     async fn wear(&self, profile: i64, worn: &[serde_json::Value]) -> Result<(), StoreError> {
@@ -808,6 +873,31 @@ mod tests {
         };
         block_on(s.save_progress(p.id, progress)).unwrap();
         assert_eq!(label(), "다음 전직에 사용");
+    }
+
+    #[test]
+    fn the_account_teaches_what_items_look_like() {
+        const AT: &str = "https://web.poecdn.com/gen/image/a.png";
+        let s = session();
+        let read: Read = serde_json::from_value(serde_json::json!({
+            "latest": "Mine",
+            "characters": [],
+            "worn": {"Mine": [
+                {"frameType": 2, "name": "거대한 나사선", "typeLine": "루비 반지", "baseType": "루비 반지", "icon": AT},
+                {"frameType": 0, "typeLine": "허리띠", "baseType": "허리띠", "icon": "https://example.com/a.png"}
+            ]}
+        }))
+        .unwrap();
+        assert_eq!(block_on(s.learn_pictures(&read)).unwrap(), [AT]);
+        let address = |rarity: &str, names: &str| {
+            let raw = format!("아이템 희귀도: {rarity}\n{names}\n--------\n아이템 레벨: 3\n");
+            block_on(s.picture_address(&item_parser::parse(&raw).unwrap(), true))
+        };
+        assert_eq!(address("희귀", "다른 이름\n루비 반지").as_deref(), Some(AT));
+        assert_eq!(address("마법", "건강한 루비 반지").as_deref(), Some(AT));
+        // A unique does not look like its base.
+        assert_eq!(address("고유", "이름\n루비 반지"), None);
+        assert_eq!(address("일반", "허리띠"), None);
     }
 
     fn site() -> Read {

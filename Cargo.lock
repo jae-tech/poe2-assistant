@@ -3349,6 +3349,7 @@ name = "poe2-companion"
 version = "0.16.0"
 dependencies = [
  "analysis",
+ "base64 0.22.1",
  "build-file",
  "build-fit",
  "campaign",
@@ -3367,6 +3368,7 @@ dependencies = [
  "rustls",
  "serde",
  "serde_json",
+ "sha2",
  "sysinfo",
  "tauri",
  "tauri-build",

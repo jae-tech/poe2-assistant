@@ -3,6 +3,7 @@
 use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
 use crate::overlay::{ClickThrough, OverlayLayout};
+use crate::pictures::Pictures;
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::startup;
@@ -144,6 +145,25 @@ pub async fn delete_saved_item(app: AppHandle, session: State<'_, Session>, id: 
     session.store.delete_item(id).await.map_err(text)?;
     changed(&app);
     Ok(())
+}
+
+/// The item's picture as a `data:` address, or `None` if there is none to be
+/// had. With `kept_only` nothing is asked for on the internet.
+#[tauri::command]
+pub async fn item_picture(
+    session: State<'_, Session>,
+    pictures: State<'_, Pictures>,
+    raw: String,
+    kept_only: bool,
+) -> Reply<Option<String>> {
+    let item = item_parser::parse(&raw).map_err(text)?;
+    let Some(address) = session.picture_address(&item, !kept_only).await else {
+        return Ok(None);
+    };
+    Ok(match kept_only {
+        true => pictures.kept(&address).await,
+        false => pictures.get(&address).await,
+    })
 }
 
 #[derive(Serialize, TS)]

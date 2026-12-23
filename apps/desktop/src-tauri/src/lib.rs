@@ -16,6 +16,7 @@ mod hint;
 mod hotkey;
 mod notice;
 mod overlay;
+mod pictures;
 mod portal;
 mod prices;
 mod session;
@@ -226,6 +227,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         let _ = handle.emit("data-changed", ());
     });
     app.manage(Session::new(store, judge, prices));
+    app.manage(pictures::Pictures::new(&folder, prices::client()));
     app.manage(trade::Trade::default());
     app.manage(HotkeyStatus::default());
     app.manage(overlay::ClickThrough::default());
@@ -301,6 +303,7 @@ pub fn run() {
             commands::saved_items,
             commands::save_item,
             commands::delete_saved_item,
+            commands::item_picture,
             commands::character_view,
             commands::build_types,
             commands::save_profile,
