@@ -6,6 +6,7 @@
 
 mod glossary;
 mod process;
+mod tree;
 mod words;
 
 use domain::{EquipSlot, Item, Rarity};
@@ -16,6 +17,7 @@ use serde_json::{Value, json};
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock};
+use tree::TreePassive;
 use words::ItemText;
 pub use words::Words;
 
@@ -29,6 +31,14 @@ pub enum EngineError {
     Failed(String),
     #[error("PoB2에서 지원하지 않는 아이템 종류입니다: {0}")]
     UnknownBase(String),
+}
+
+/// What to call a passive, in Korean where the player's glossary has it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PassiveLabel {
+    pub name: String,
+    /// The closest notable or keystone, to find a small passive in the tree.
+    pub near: Option<String>,
 }
 
 type Result<T> = std::result::Result<T, EngineError>;
@@ -84,6 +94,7 @@ pub struct Calculator {
     /// `None` until they are read for the first time.
     words: Mutex<Option<Option<Arc<Words>>>>,
     gem_ids: OnceLock<HashMap<String, String>>,
+    passives: OnceLock<HashMap<String, TreePassive>>,
     state: Mutex<State>,
 }
 
@@ -113,6 +124,7 @@ impl Calculator {
             glossary: None,
             words: Mutex::default(),
             gem_ids: OnceLock::new(),
+            passives: OnceLock::new(),
             state: Mutex::default(),
         }
     }
@@ -171,6 +183,33 @@ impl Calculator {
             Ok(words) => words.gem(english).to_owned(),
             Err(_) => english.clone(),
         })
+    }
+
+    /// The passive with the game's id. Path of Building does not have to run
+    /// for it. An unknown one keeps its id as the name.
+    pub fn passive(&self, id: &str) -> PassiveLabel {
+        let tree = self
+            .passives
+            .get_or_init(|| self.read_tree().unwrap_or_default());
+        let words = self.words().ok();
+        let name = |id: &str| {
+            let korean = words.as_ref().and_then(|w| w.passive(id));
+            let known = korean.or_else(|| Some(tree.get(id)?.name.as_str()));
+            known.unwrap_or(id).to_owned()
+        };
+        let near = tree.get(id).and_then(|p| p.near.as_deref());
+        PassiveLabel {
+            name: name(id),
+            near: near.map(name),
+        }
+    }
+
+    /// `engine/build.sh` puts the tree of one game version there.
+    fn read_tree(&self) -> Option<HashMap<String, TreePassive>> {
+        let versions = std::fs::read_dir(self.folder.join("pob/TreeData")).ok()?;
+        let mut files = versions.filter_map(|v| Some(v.ok()?.path().join("tree.lua")));
+        let lua = std::fs::read_to_string(files.find(|f| f.is_file())?).ok()?;
+        Some(tree::passives(&lua))
     }
 
     /// Takes seconds the first time, because the program has to start.

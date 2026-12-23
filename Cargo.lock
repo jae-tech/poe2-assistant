@@ -3658,6 +3658,7 @@ dependencies = [
  "build-file",
  "data-catalog",
  "domain",
+ "game-log",
  "item-parser",
  "serde",
  "ts-rs",

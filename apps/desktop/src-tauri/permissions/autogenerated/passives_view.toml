@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-passives-view"
+description = "Enables the passives_view command without any pre-configured scope."
+commands.allow = ["passives_view"]
+
+[[permission]]
+identifier = "deny-passives-view"
+description = "Denies the passives_view command without any pre-configured scope."
+commands.deny = ["passives_view"]

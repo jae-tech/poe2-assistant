@@ -40,11 +40,18 @@ pub enum Happening {
     /// Came to an area, by the name the game shows.
     Area(String),
     /// The game made a campaign area: the act and the area's level.
-    Made { act: u32, level: u32 },
+    Made {
+        act: u32,
+        level: u32,
+    },
     /// A lasting reward, in the game's words.
     Reward(String),
-    /// An ascendancy passive was taken, or given back.
-    Ascendancy { id: String, taken: bool },
+    /// A passive was taken, or given back. The id is the one build files use.
+    Passive {
+        id: String,
+        taken: bool,
+    },
+    Level(u32),
 }
 
 impl<'a> Event<'a> {
@@ -115,11 +122,10 @@ impl<'a> Event<'a> {
                 None => (false, text.strip_prefix("Successfully unallocated ")?),
             };
             let (id, _) = rest.strip_prefix("passive skill id: ")?.split_once(',')?;
-            id.starts_with("Ascendancy")
-                .then(|| Happening::Ascendancy {
-                    id: id.to_owned(),
-                    taken,
-                })?
+            Happening::Passive {
+                id: id.to_owned(),
+                taken,
+            }
         };
         Some(Self::Happened(None, happening))
     }
@@ -257,6 +263,9 @@ impl GameLog {
                     level,
                 };
                 self.seen.insert(name.to_owned(), (seen, self.events));
+                if self.playing.as_deref() == Some(name) {
+                    self.happened(Happening::Level(level));
+                }
             }
             Event::Death(name) => {
                 self.plays(name);
@@ -424,6 +433,24 @@ mod tests {
         log.catch_up().unwrap();
         assert!(rewards(&log, "Old").is_empty());
         assert_eq!(rewards(&log, "New"), ["무기 세트 패시브 스킬 포인트 +2"]);
+    }
+
+    #[test]
+    fn passives_and_levels_are_kept_in_order() {
+        let (mut file, mut log) = Written::new();
+        let took = "Successfully allocated passive skill id: strength34, name: Attribute";
+        client(&mut file, took);
+        file.level("Mine", 3);
+        client(&mut file, &took.replace("allocated", "unallocated"));
+        file.system(took);
+        client(&mut file, &format!("#Someone: {took}"));
+        log.catch_up().unwrap();
+        let passive = |taken| Happening::Passive {
+            id: "strength34".into(),
+            taken,
+        };
+        let expected = [passive(true), Happening::Level(3), passive(false)];
+        assert_eq!(log.histories()["Mine"], expected);
     }
 
     #[test]

@@ -72,6 +72,7 @@ fn at(level: u32, profile: &Profile, equipment: &Equipment, confirmed: Confirmed
         skills: &file.skills(|_| None),
         passives: &file.passives(),
         confirmed,
+        taken: None,
     };
     steps(&situation, Catalog::embedded(), Vec::new())
 }
@@ -203,4 +204,44 @@ fn three_steps_at_most_the_most_urgent_first() {
     let kinds: Vec<_> = steps.iter().map(|s| s.kind).collect();
     assert_eq!(kinds, [StepKind::Gear, StepKind::Gems, StepKind::Passives]);
     assert!(steps[0].text.starts_with("빈 부위 채우기: 주무기"));
+}
+
+fn with_taken(ids: &[&str], unspent: u32) -> Vec<Step> {
+    let file = BuildFile::parse(BUILD).unwrap();
+    let ids = ids.iter().map(|id| (*id).to_owned()).collect();
+    let situation = Situation {
+        level: 45,
+        profile: &Profile::named("나"),
+        equipment: &good(),
+        guides: &file.guides(),
+        skills: &file.skills(|_| None),
+        passives: &file.passives(),
+        confirmed: DONE,
+        taken: Some(TakenPassives {
+            ids: &ids,
+            unspent,
+            name: &|id| format!("[{id}]"),
+        }),
+    };
+    steps(&situation, Catalog::embedded(), Vec::new())
+}
+
+#[test]
+fn passives_from_the_log_are_named_without_asking_the_player() {
+    assert_eq!(with_taken(&["a", "b"], 0), []);
+
+    let skipped = &with_taken(&["a", "c"], 0)[0];
+    assert_eq!(skipped.text, "빠뜨린 패시브 1개 확인");
+    assert_eq!(skipped.details, ["[b]"]);
+
+    let swapped = &with_taken(&["a", "x"], 0)[0];
+    assert_eq!(
+        swapped.details[1],
+        "대신 빌드에 없는 패시브를 1개 찍었습니다."
+    );
+
+    let unspent = &with_taken(&["a", "b"], 2)[0];
+    assert_eq!(unspent.text, "패시브 포인트 2점 쓰기");
+    // The build has only one more; ascendancy points are something else.
+    assert_eq!(unspent.details, ["다음 추천: [c]"]);
 }

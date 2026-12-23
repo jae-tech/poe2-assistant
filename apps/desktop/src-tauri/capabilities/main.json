@@ -38,6 +38,7 @@
     "allow-build-check",
     "allow-roadmap",
     "allow-confirm-roadmap",
+    "allow-passives-view",
     "allow-campaign-view",
     "allow-save-progress",
     "allow-trial-view",

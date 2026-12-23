@@ -6,4 +6,8 @@ export type Roadmap = { level: number,
 /**
  * The most urgent first, three at most.
  */
-steps: Array<Step>, confirmed: Confirmed, };
+steps: Array<Step>, confirmed: Confirmed, 
+/**
+ * The game's log has them, so the player does not have to say so.
+ */
+passivesKnown: boolean, };

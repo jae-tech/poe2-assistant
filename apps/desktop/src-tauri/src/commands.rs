@@ -9,12 +9,12 @@ use crate::startup;
 use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
-use build_file::{BuildFile, BuildSkill, SlotGuide, WANTS, Want, want};
+use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, want};
 use campaign::{Ascent, Campaign, Progress, Reward};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
-use roadmap::{Confirmed, Situation, Step};
+use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use trial::{Build as TrialBuild, Known, Run, Trial, Verdict};
@@ -485,6 +485,8 @@ pub struct Roadmap {
     /// The most urgent first, three at most.
     steps: Vec<Step>,
     confirmed: Confirmed,
+    /// The game's log has them, so the player does not have to say so.
+    passives_known: bool,
 }
 
 /// What to change next. `None` without a build file or a level.
@@ -500,14 +502,26 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
     };
     let confirmed = session.confirmed(profile.id).await.map_err(text)?;
     let progress = session.progress(profile.id).await.map_err(text)?;
+    let taken = session.taken(profile.id).await.map_err(text)?;
+    let (from_quests, _) = campaign::passive_points(level, &progress);
+    let unspent = taken.unspent(from_levels(level) + from_quests);
+    let passives = build.file.passives();
+    let ids = passives.iter().map(|p| p.id.clone()).collect();
+    let labels = session.judge.passives(ids).await?;
+    let name = |id: &str| labels.get(id).map_or(id, |l| &l.name).to_owned();
     let situation = Situation {
         level,
         profile: &profile,
         equipment: &equipment,
         guides: &build.guides,
         skills: &session.judge.skills(&build.file).await?,
-        passives: &build.file.passives(),
+        passives: &passives,
         confirmed,
+        taken: unspent.map(|unspent| TakenPassives {
+            ids: &taken.ids,
+            unspent,
+            name: &name,
+        }),
     };
     Ok(Some(Roadmap {
         level,
@@ -517,6 +531,99 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
             campaign::steps(level, &progress),
         ),
         confirmed,
+        passives_known: unspent.is_some(),
+    }))
+}
+
+/// Every level after the first gives a point.
+fn from_levels(level: u32) -> u32 {
+    level.saturating_sub(1)
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PassiveRow {
+    name: String,
+    /// A notable or keystone close to it in the tree.
+    near: Option<String>,
+    ascendancy: bool,
+    /// The build file's level and words, if it has the passive.
+    level: Option<u32>,
+    note: String,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct PassivesView {
+    level: u32,
+    has_build: bool,
+    /// The lowest level-up in the game's log. `None` if it has none.
+    since: Option<u32>,
+    /// Whether the log seems to have every passive. Without that, nothing can
+    /// be called missing.
+    whole: bool,
+    /// Points used, without ascendancy ones.
+    used: u32,
+    from_levels: u32,
+    /// Points from quests that are ticked, and from those that are not
+    /// although their area is behind.
+    from_quests: u32,
+    quests_left: u32,
+    taken: Vec<PassiveRow>,
+    missing: Vec<PassiveRow>,
+    next: Vec<PassiveRow>,
+    extra: Vec<PassiveRow>,
+}
+
+/// The passives the character took, next to the build file's. `None` without
+/// a character or its level.
+#[tauri::command]
+pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<PassivesView>> {
+    let profile = session.store.active_profile().await.map_err(text)?;
+    let Some((id, level)) = profile.and_then(|p| Some((p.id, p.stats.level?))) else {
+        return Ok(None);
+    };
+    let build = session.build().await.map_err(text)?;
+    let plan = build.as_ref().map(|b| b.file.passives());
+    let has_build = plan.is_some();
+    let plan = plan.unwrap_or_default();
+    let taken = session.taken(id).await.map_err(text)?;
+    let progress = session.progress(id).await.map_err(text)?;
+    let (from_quests, quests_left) = campaign::passive_points(level, &progress);
+
+    let ids = plan.iter().map(|p| &p.id).chain(&taken.ids);
+    let labels = session.judge.passives(ids.cloned().collect()).await?;
+    let row = |id: &str| {
+        let label = labels.get(id);
+        let planned = plan.iter().find(|p| p.id == id);
+        PassiveRow {
+            name: label.map_or(id, |l| &l.name).to_owned(),
+            near: label.and_then(|l| l.near.clone()),
+            ascendancy: id.starts_with("Ascendancy"),
+            level: planned.map(|p| p.min_level),
+            note: planned.map(|p| p.note.clone()).unwrap_or_default(),
+        }
+    };
+    let compared = compare(&plan, &taken.ids, level);
+    let rows = |list: &[&BuildPassive]| list.iter().map(|p| row(&p.id)).collect();
+    Ok(Some(PassivesView {
+        level,
+        has_build,
+        since: taken.since,
+        whole: taken.unspent(from_levels(level) + from_quests).is_some(),
+        used: taken.ordinary(),
+        from_levels: from_levels(level),
+        from_quests,
+        quests_left,
+        taken: taken.ids.iter().map(|id| row(id)).collect(),
+        missing: rows(&compared.missing),
+        next: rows(&compared.next),
+        extra: match has_build {
+            true => compared.extra.iter().map(|id| row(id)).collect(),
+            false => Vec::new(),
+        },
     }))
 }
 

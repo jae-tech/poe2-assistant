@@ -128,7 +128,12 @@ pub fn found(history: &[Happening]) -> Found {
                 // visited last: a book can be read, and a quest handed in,
                 // only after having been there. The area's level helps where
                 // its name differs from ours.
-                let visits = || history[..at].iter().rev().take(LOOK_BACK);
+                let visits = || {
+                    let before = history[..at].iter().rev();
+                    before
+                        .filter(|h| !matches!(h, Happening::Passive { .. } | Happening::Level(_)))
+                        .take(LOOK_BACK)
+                };
                 let one = match same[..] {
                     [only] if is_unique(text) => Some(only),
                     _ => visits()
@@ -146,7 +151,7 @@ pub fn found(history: &[Happening]) -> Found {
                 };
                 found.rewards.extend(one.map(|r| r.id.clone()));
             }
-            Happening::Ascendancy { id, taken } => {
+            Happening::Passive { id, taken } if id.starts_with("Ascendancy") => {
                 if *taken {
                     nodes.insert(id);
                 } else {
@@ -194,6 +199,22 @@ impl Progress {
             .filter(|p| *p == 0 || data.ascents.iter().any(|a| a.points == *p));
         self
     }
+}
+
+/// Passive points from quests at this level: the ones the character has, and
+/// the ones that are not ticked although their area lies behind.
+pub fn passive_points(level: u32, progress: &Progress) -> (u32, u32) {
+    let (mut got, mut left) = (0, 0);
+    for r in &Campaign::embedded().rewards {
+        let points = r.reward.strip_prefix("무기 세트 패시브 스킬 포인트 +");
+        let points = points.and_then(|n| n.parse().ok()).unwrap_or(0);
+        if progress.rewards.contains(&r.id) {
+            got += points;
+        } else if r.level < level {
+            left += points;
+        }
+    }
+    (got, left)
 }
 
 const NAMED: usize = 3;

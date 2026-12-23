@@ -55,11 +55,15 @@ impl BuildGem {
 }
 
 /// One passive of the build. The file gives no name a player would know.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BuildPassive {
+    /// The game's id, which its log uses as well.
+    pub id: String,
     pub min_level: u32,
     pub max_level: u32,
     pub ascendancy: bool,
+    /// The author's words, unchanged. Often empty.
+    pub note: String,
 }
 
 impl BuildPassive {
@@ -152,18 +156,18 @@ impl BuildFile {
     }
 
     pub fn passives(&self) -> Vec<BuildPassive> {
-        let ascendancy = |entry: &Value| {
-            let id = entry.as_str().or_else(|| entry.get("id")?.as_str())?;
-            Some(id.starts_with("Ascendancy"))
-        };
         self.passives
             .iter()
             .filter_map(|entry| {
+                let id = entry.as_str().or_else(|| entry.get("id")?.as_str())?;
                 let (min_level, max_level) = levels(entry);
+                let note = entry.get("additional_text").and_then(Value::as_str);
                 Some(BuildPassive {
+                    id: id.to_owned(),
                     min_level,
                     max_level,
-                    ascendancy: ascendancy(entry)?,
+                    ascendancy: id.starts_with("Ascendancy"),
+                    note: plain(note.unwrap_or_default()),
                 })
             })
             .collect()

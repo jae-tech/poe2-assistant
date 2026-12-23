@@ -14,6 +14,7 @@ import type { NewPrice } from './bindings/NewPrice';
 import type { OverlayLayout } from './bindings/OverlayLayout';
 import type { OverlayState } from './bindings/OverlayState';
 import type { OverlayWindow } from './bindings/OverlayWindow';
+import type { PassivesView } from './bindings/PassivesView';
 import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
@@ -61,6 +62,7 @@ export const api = {
   buildCheck: () => invoke<BuildCheck | null>('build_check'),
   roadmap: () => invoke<Roadmap | null>('roadmap'),
   confirmRoadmap: (confirmed: Confirmed) => invoke<void>('confirm_roadmap', { confirmed }),
+  passivesView: () => invoke<PassivesView | null>('passives_view'),
   campaignView: () => invoke<CampaignView>('campaign_view'),
   saveProgress: (progress: Progress) => invoke<void>('save_progress', { progress }),
   trialView: () => invoke<TrialView>('trial_view'),
