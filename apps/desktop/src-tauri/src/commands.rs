@@ -7,7 +7,7 @@ use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::startup;
 use crate::update::{self, After, UpdateView, Updates};
-use crate::{HotkeyStatus, overlay, portal, register_hotkeys, trade};
+use crate::{HotkeyStatus, hint, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
 use build_file::{BuildFile, BuildSkill, SlotGuide, WANTS, Want, want};
 use campaign::{Ascent, Campaign, Progress, Reward};
@@ -69,6 +69,12 @@ pub async fn overlay_state(session: State<'_, Session>) -> Reply<OverlayState> {
 #[tauri::command]
 pub async fn hide_overlay(app: AppHandle) -> Reply<()> {
     overlay::hide(&app).await.map_err(text)
+}
+
+/// The hint's page has drawn the verdict. False once the hint is over.
+#[tauri::command]
+pub async fn show_hint(app: AppHandle, height: f64) -> Reply<bool> {
+    hint::show(&app, height).map_err(text)
 }
 
 #[derive(Serialize, TS)]

@@ -9,6 +9,8 @@ pub struct Settings {
     pub hotkeys: Hotkeys,
     /// Background opacity of the overlay in percent. Text stays opaque.
     pub overlay_opacity: u32,
+    /// Copying an item in the game shows its verdict next to the mouse.
+    pub copy_hint: bool,
     /// Also confirm Kakao's notice about reading PC data when starting.
     pub confirm_pc: bool,
     /// Show the character that the game's log names.
@@ -27,6 +29,7 @@ impl Default for Settings {
         Self {
             hotkeys: Hotkeys::default(),
             overlay_opacity: 94,
+            copy_hint: true,
             confirm_pc: false,
             follow_log: true,
             game_folder: String::new(),
@@ -77,7 +80,7 @@ mod tests {
     fn settings_from_an_older_version_never_confirm_the_pc_notice() {
         let old: Settings = serde_json::from_str(r#"{"overlayOpacity":80}"#).unwrap();
         assert!(!old.confirm_pc);
-        assert!(old.follow_log);
+        assert!(old.follow_log && old.copy_hint);
     }
 
     #[test]

@@ -30,6 +30,7 @@ export const api = {
   analyzeText: (raw: string) => invoke<Analysis>('analyze_text', { raw }),
   overlayState: () => invoke<OverlayState>('overlay_state'),
   hideOverlay: () => invoke<void>('hide_overlay'),
+  showHint: (height: number) => invoke<boolean>('show_hint', { height }),
   overlayWindow: () => invoke<OverlayWindow>('overlay_window'),
   saveOverlayLayout: (layout: OverlayLayout) => invoke<void>('save_overlay_layout', { layout }),
   startClickThrough: () => invoke<void>('start_click_through'),

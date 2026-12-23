@@ -40,6 +40,23 @@
         "skipTaskbar": true,
         "resizable": false,
         "maximizable": false
+      },
+      {
+        "label": "hint",
+        "title": "POE2 Companion 아이템 판단",
+        "url": "/hint",
+        "width": 320,
+        "height": 160,
+        "visible": false,
+        "focus": false,
+        "focusable": false,
+        "decorations": false,
+        "transparent": true,
+        "shadow": false,
+        "alwaysOnTop": true,
+        "skipTaskbar": true,
+        "resizable": false,
+        "maximizable": false
       }
     ],
     "security": {

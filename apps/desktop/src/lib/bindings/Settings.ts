@@ -7,6 +7,10 @@ export type Settings = { hotkeys: Hotkeys,
  */
 overlayOpacity: number, 
 /**
+ * Copying an item in the game shows its verdict next to the mouse.
+ */
+copyHint: boolean, 
+/**
  * Also confirm Kakao's notice about reading PC data when starting.
  */
 confirmPc: boolean, 

@@ -29,6 +29,8 @@ function Check([string]$what, [scriptblock]$test, [int]$seconds = 10) {
   throw "not so: $what"
 }
 function Overlay { [Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion 오버레이') }
+function Hint { [Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion 아이템 판단') }
+function Hinted { [Win.Api]::IsWindowVisible((Hint)) }
 function Shown { [Win.Api]::IsWindowVisible((Overlay)) }
 function Box { $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect((Overlay), [ref]$r); $r }
 function Width { $r = Box; $r.Right - $r.Left }
@@ -70,7 +72,10 @@ $A, $S, $V, $X = 0x41, 0x53, 0x56, 0x58
 $app = Start-Process target\debug\poe2-companion.exe -PassThru
 Check 'the app opens' { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion')) } 60
 Start-Sleep 5
-$game = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.github\scripts\overlay-game.ps1' -PassThru
+# The app tells the game by the name of its program.
+$named = "$env:RUNNER_TEMP\PathOfExile2.exe"
+Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" $named
+$game = Start-Process $named -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.github\scripts\overlay-game.ps1' -PassThru
 Check 'the game opens' { (Title) -like 'game*' } 30
 Click @(100, 600)
 Check 'the game is in front' { Game-In-Front }
@@ -198,9 +203,36 @@ if (-not (Says 'Gloom Bite')) { throw 'a text that is no item changed the overla
 Write-Host 'ok: other text leaves the overlay as it is'
 Press $X -Alt
 Check 'the overlay closes again' { -not (Shown) }
+
+# Without the overlay, a copy in the game shows the verdict at the mouse.
+Click @(700, 300)
 Set-Clipboard $item
-Start-Sleep 2
+Check 'a copy in the game shows the hint' { Hinted }
 if (Shown) { throw 'copying opened a closed overlay' }
-if (Says 'Doom Roar') { throw 'a closed overlay followed a copy' }
-Write-Host 'ok: a closed overlay does not follow copies'
+Shot 'hint'
+$r = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect((Hint), [ref]$r)
+Write-Host "the hint is at $($r.Left) $($r.Top) $($r.Right) $($r.Bottom)"
+if ($r.Left -gt 700 -or $r.Right -lt 700 -or $r.Top -le 300 -or $r.Top -gt 420) { throw 'the hint is not below the mouse' }
+$tall = [int](node .github/scripts/overlay-page.mjs 'document.body.firstElementChild.querySelector(".border").offsetHeight * devicePixelRatio' hint)
+if ([math]::Abs($r.Bottom - $r.Top - $tall) -gt 3) { throw "the hint is not as tall as its text: $tall" }
+Game-Keeps-Keys 'while the hint is open'
+[void][Win.Api]::SetCursorPos(710, 305)
+Start-Sleep 1
+if (-not (Hinted)) { throw 'the hint went while the mouse was on the item' }
+[void][Win.Api]::SetCursorPos(($r.Left + $r.Right) / 2, ($r.Top + $r.Bottom) / 2)
+Check 'the hint goes when the mouse leaves the item' { -not (Hinted) } 3
+Set-Clipboard 'not an item'
+Start-Sleep 2
+if (Hinted) { throw 'a text that is no item opened the hint' }
+
+# A copy in another program is not even read.
+$other = Start-Process notepad -PassThru
+Check 'another program is in front' { -not (Game-In-Front) }
+Start-Sleep 1
+Set-Clipboard $item.Replace('Doom Roar', 'Grim Maw')
+Start-Sleep 3
+if (Hinted) { throw 'a copy in another program opened the hint' }
+if (Says 'Grim Maw') { throw 'a copy in another program was read' }
+Write-Host 'ok: copies in other programs are left alone'
+Stop-Process -Name notepad
 Stop-Process $app, $game

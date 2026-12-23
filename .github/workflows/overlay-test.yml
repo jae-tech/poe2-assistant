@@ -19,7 +19,9 @@ on:
       - .github/workflows/overlay-test.yml
       - .github/scripts/overlay-*
       - apps/desktop/src/routes/overlay/**
+      - apps/desktop/src/routes/hint/**
       - apps/desktop/src-tauri/src/overlay.rs
+      - apps/desktop/src-tauri/src/hint.rs
       - apps/desktop/src-tauri/src/hotkey.rs
       - apps/desktop/src-tauri/src/copied.rs
       - apps/desktop/src-tauri/src/trial_screen.rs

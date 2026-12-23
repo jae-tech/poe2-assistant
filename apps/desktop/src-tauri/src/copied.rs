@@ -1,11 +1,11 @@
-//! Notices that something was copied while the overlay is open.
+//! Notices that something was copied in the game or while the overlay is open.
 //!
 //! Windows counts the changes of its clipboard. Only that number is looked at
-//! until it changes under an open overlay; then the text is read once.
+//! until it changes in one of the two situations; then the text is read once.
 
 use std::num::NonZeroU32;
 use std::time::Duration;
-use tauri::{AppHandle, Manager};
+use tauri::AppHandle;
 
 const PAUSE: Duration = Duration::from_millis(150);
 
@@ -69,10 +69,14 @@ pub fn watch(app: AppHandle) {
             if !copies.finished(changes()) || is_private() {
                 continue;
             }
-            let open = app
-                .get_webview_window(crate::overlay::LABEL)
-                .is_some_and(|w| w.is_visible().unwrap_or(false));
-            if open && let Err(e) = crate::follow_copy(&app).await {
+            let done = if crate::overlay::is_open(&app) {
+                crate::follow_copy(&app).await
+            } else if crate::game::in_front() {
+                crate::hint_at_copy(&app).await
+            } else {
+                Ok(())
+            };
+            if let Err(e) = done {
                 eprintln!("copied: {e}");
             }
         }

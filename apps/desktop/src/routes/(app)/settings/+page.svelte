@@ -70,6 +70,15 @@
         {/each}
       </div>
     </section>
+    <label class="flex items-start gap-3">
+      <input class="mt-1 accent-accent" type="checkbox" bind:checked={view.settings.copyHint} />
+      <span>
+        복사하면 마우스 옆에 바로 표시
+        <span class="block text-[13px] text-muted">
+          게임에서 아이템을 Ctrl+C로 복사하면 추천, 판매 가치, 시세가 마우스 옆에 나타나고, 마우스를 옮기면 사라집니다. 오버레이가 떠 있으면 오버레이에 표시됩니다.
+        </span>
+      </span>
+    </label>
     <label class="flex items-center gap-4">
       <span class="flex-1">오버레이 배경 불투명도</span>
       <input class="w-56 accent-accent" type="range" min="70" max="100" bind:value={view.settings.overlayOpacity} />

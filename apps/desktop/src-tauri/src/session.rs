@@ -18,7 +18,7 @@ use trial::{Added, Reading, Run};
 use ts_rs::TS;
 
 /// Read by the app only when the player presses a hotkey, or copies something
-/// while the overlay is open.
+/// in the game or while the overlay is open.
 pub trait ReadClipboard {
     fn read_text(&self) -> Option<String>;
 }
@@ -518,9 +518,9 @@ impl Session {
         self.overlay_state().await
     }
 
-    /// Something was copied while the overlay was open: exactly one read. An
-    /// item takes the overlay over at once and is returned for the recent
-    /// list. Any other text leaves the overlay as it is.
+    /// Something was copied in the game or while the overlay was open: exactly
+    /// one read. An item takes the overlay over at once and is returned for the
+    /// recent list. Any other text leaves the overlay as it is.
     pub fn take_copied(&self, clipboard: &impl ReadClipboard) -> Option<String> {
         let text = clipboard.read_text()?;
         item_parser::parse(&text).ok()?;

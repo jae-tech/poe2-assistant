@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "analyze_text",
     "overlay_state",
     "hide_overlay",
+    "show_hint",
     "overlay_window",
     "save_overlay_layout",
     "start_click_through",
