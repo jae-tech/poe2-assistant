@@ -67,7 +67,9 @@ export const api = {
   checkUpdate: () => invoke<void>('check_update'),
   installUpdate: () => invoke<void>('install_update'),
   setAutoUpdate: (enabled: boolean) => invoke<void>('set_auto_update', { enabled }),
-  setUpdateNotice: (enabled: boolean) => invoke<void>('set_update_notice', { enabled })
+  setUpdateNotice: (enabled: boolean) => invoke<void>('set_update_notice', { enabled }),
+  startWithWindows: () => invoke<boolean>('start_with_windows'),
+  setStartWithWindows: (enabled: boolean) => invoke<void>('set_start_with_windows', { enabled })
 };
 
 /** Runs `load` now and again whenever an event arrives. Use inside `onMount`. */
