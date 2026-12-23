@@ -6,6 +6,16 @@ mod profile;
 pub use item::*;
 pub use profile::*;
 
+/// A line of text read from the screen, and where it was in pixels.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ScreenLine {
+    pub text: String,
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
 /// One physical weapon hit range times attacks per second.
 ///
 /// The printed weapon numbers already contain its local modifiers, so they

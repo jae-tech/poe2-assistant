@@ -12,6 +12,7 @@ analysis = { path = "crates/analysis" }
 build-file = { path = "crates/build-file" }
 build-fit = { path = "crates/build-fit" }
 campaign = { path = "crates/campaign" }
+capture = { path = "crates/capture" }
 data-catalog = { path = "crates/data-catalog" }
 domain = { path = "crates/domain" }
 enhance = { path = "crates/enhance" }
@@ -22,6 +23,7 @@ market = { path = "crates/market" }
 persistence = { path = "crates/persistence" }
 pob = { path = "crates/pob" }
 roadmap = { path = "crates/roadmap" }
+trial = { path = "crates/trial" }
 
 proptest = "1.12"
 regex = "1"
