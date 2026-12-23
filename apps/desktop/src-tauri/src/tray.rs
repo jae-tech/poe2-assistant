@@ -114,13 +114,13 @@ fn marked(icon: &Image) -> Image<'static> {
     let mut pixels = icon.rgba().to_vec();
     let outer = width as f32 * 0.25;
     let (x0, y0) = (width as f32 - outer, height as f32 - outer);
-    for (i, pixel) in pixels.chunks_exact_mut(4).enumerate() {
+    for (i, pixel) in pixels.as_chunks_mut::<4>().0.iter_mut().enumerate() {
         let (x, y) = (i as u32 % width, i as u32 / width);
         let away = (x as f32 + 0.5 - x0).hypot(y as f32 + 0.5 - y0);
         if away <= outer * 0.75 {
-            pixel.copy_from_slice(&DOT);
+            *pixel = DOT;
         } else if away <= outer {
-            pixel.copy_from_slice(&EDGE);
+            *pixel = EDGE;
         }
     }
     Image::new_owned(pixels, width, height)
