@@ -7,7 +7,7 @@ use crate::settings::{Settings, SettingsView};
 use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, overlay, portal, register_hotkeys};
 use analysis::Analysis;
-use build_file::{BuildFile, SlotGuide, WANTS, Want, want};
+use build_file::{BuildFile, BuildSkill, SlotGuide, WANTS, Want, want};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
@@ -372,6 +372,7 @@ pub struct BuildView {
     name: String,
     author: Option<String>,
     description: Option<String>,
+    skills: Vec<BuildSkill>,
     guides: Vec<SlotGuide>,
     /// Everything a slot can want, for the choices on the page.
     wants: Vec<Want>,
@@ -380,8 +381,11 @@ pub struct BuildView {
 /// `None` without a character or a build file.
 #[tauri::command]
 pub async fn build_view(session: State<'_, Session>) -> Reply<Option<BuildView>> {
-    let build = session.build().await.map_err(text)?;
-    Ok(build.map(|b| BuildView {
+    let Some(b) = session.build().await.map_err(text)? else {
+        return Ok(None);
+    };
+    Ok(Some(BuildView {
+        skills: session.judge.skills(&b.file).await?,
         name: b.file.name,
         author: b.file.author,
         description: b.file.description,
