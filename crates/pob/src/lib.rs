@@ -299,6 +299,14 @@ fn slot_name(slot: EquipSlot) -> &'static str {
         EquipSlot::Charm1 => "Charm 1",
         EquipSlot::Charm2 => "Charm 2",
         EquipSlot::Charm3 => "Charm 3",
+        EquipSlot::Jewel1 => "Jewel 1",
+        EquipSlot::Jewel2 => "Jewel 2",
+        EquipSlot::Jewel3 => "Jewel 3",
+        EquipSlot::Jewel4 => "Jewel 4",
+        EquipSlot::Jewel5 => "Jewel 5",
+        EquipSlot::Jewel6 => "Jewel 6",
+        EquipSlot::Jewel7 => "Jewel 7",
+        EquipSlot::Jewel8 => "Jewel 8",
     }
 }
 

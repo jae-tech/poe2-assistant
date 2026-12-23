@@ -137,6 +137,7 @@ fn changes(worn: &Item, new: &Item, catalog: &Catalog) -> Vec<(StatDelta, f64)> 
                 percent: row.percent,
                 before,
                 after,
+                matters: true,
             };
             score.is_finite().then_some((delta, score))
         })

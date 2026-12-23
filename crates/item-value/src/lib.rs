@@ -94,6 +94,9 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
     if item.class.is_flask() && item.rarity != Rarity::Unique {
         return withheld("플라스크와 호신부는 점수 없이 지금 것과 비교만 합니다.");
     }
+    if item.class == ItemClass::Jewel && item.rarity != Rarity::Unique {
+        return withheld("주얼은 점수 없이 내 빌드에 맞는지와 판매 가치만 봅니다.");
+    }
     match item.rarity {
         Rarity::Rare => {}
         Rarity::Unique => return withheld("고유 아이템은 아직 점수를 매기지 않습니다."),
