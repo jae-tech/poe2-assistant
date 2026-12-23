@@ -3,12 +3,15 @@
 use crate::update::{self, After, UpdateStatus, UpdateView, Updates};
 use crate::{overlay, show_main};
 use tauri::image::Image;
-use tauri::menu::{MenuBuilder, MenuItem, MenuItemBuilder};
+use tauri::menu::{CheckMenuItem, CheckMenuItemBuilder, MenuBuilder, MenuItem, MenuItemBuilder};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, Wry};
 
 /// The menu entry whose text follows the state of the update.
 struct UpdateEntry(MenuItem<Wry>);
+
+/// The way back that always works, even when another program has the hotkey.
+struct ClickThroughEntry(CheckMenuItem<Wry>);
 
 /// The entry's text, and whether it can be clicked.
 fn entry(view: &UpdateView) -> (String, bool) {
@@ -27,13 +30,17 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItemBuilder::with_id("open", "열기").build(app)?;
     let (text, _) = entry(&UpdateView::default());
     let update = MenuItemBuilder::with_id("update", text).build(app)?;
+    let through = CheckMenuItemBuilder::with_id("click-through", "오버레이 클릭 통과")
+        .checked(false)
+        .build(app)?;
     let quit = MenuItemBuilder::with_id("quit", "종료").build(app)?;
     let menu = MenuBuilder::new(app)
-        .items(&[&open, &update])
+        .items(&[&open, &update, &through])
         .separator()
         .item(&quit)
         .build()?;
     app.manage(UpdateEntry(update));
+    app.manage(ClickThroughEntry(through));
     let mut tray = TrayIconBuilder::with_id("main")
         .tooltip("POE2 Companion")
         .menu(&menu)
@@ -49,6 +56,10 @@ pub fn create(app: &AppHandle) -> tauri::Result<()> {
                         update::check(&app).await;
                     }
                 });
+            }
+            "click-through" => {
+                let on = !app.state::<overlay::ClickThrough>().on();
+                let _ = overlay::set_click_through(app, on);
             }
             "quit" => quit_app(app),
             _ => {}
@@ -80,6 +91,10 @@ fn quit_app(app: &AppHandle) {
         }
         app.exit(0);
     });
+}
+
+pub fn show_click_through(app: &AppHandle, on: bool) {
+    let _ = app.state::<ClickThroughEntry>().0.set_checked(on);
 }
 
 pub fn refresh(app: &AppHandle) {

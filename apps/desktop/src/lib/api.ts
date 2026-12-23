@@ -11,7 +11,9 @@ import type { EquipSlot } from './bindings/EquipSlot';
 import type { GameView } from './bindings/GameView';
 import type { ListedItem } from './bindings/ListedItem';
 import type { NewPrice } from './bindings/NewPrice';
+import type { OverlayLayout } from './bindings/OverlayLayout';
 import type { OverlayState } from './bindings/OverlayState';
+import type { OverlayWindow } from './bindings/OverlayWindow';
 import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
@@ -25,6 +27,10 @@ export const api = {
   analyzeText: (raw: string) => invoke<Analysis>('analyze_text', { raw }),
   overlayState: () => invoke<OverlayState>('overlay_state'),
   hideOverlay: () => invoke<void>('hide_overlay'),
+  overlayWindow: () => invoke<OverlayWindow>('overlay_window'),
+  saveOverlayLayout: (layout: OverlayLayout) => invoke<void>('save_overlay_layout', { layout }),
+  startClickThrough: () => invoke<void>('start_click_through'),
+  resetOverlay: () => invoke<void>('reset_overlay'),
   openTrade: (raw: string) => invoke<void>('open_trade', { raw }),
   recentItems: () => invoke<ListedItem[]>('recent_items'),
   savedItems: () => invoke<ListedItem[]>('saved_items'),
