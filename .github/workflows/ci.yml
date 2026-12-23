@@ -106,7 +106,7 @@ jobs:
           cp target/release/bundle/nsis/*_"$VERSION"_x64-setup.exe.sig "out/$file.sig"
           node .github/scripts/latest.mjs "$VERSION" "out/$file.sig" \
             "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/$file" > out/latest.json
-          jq -r .notes out/latest.json > notes.md
+          jq -r .notes out/latest.json | sed 's/^[^-]/### &/' > notes.md
           # The installer and latest.json become visible together.
           gh release create "v$VERSION" "out/$file" out/latest.json \
             --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md

@@ -66,7 +66,8 @@ export const api = {
   updateView: () => invoke<UpdateView>('update_view'),
   checkUpdate: () => invoke<void>('check_update'),
   installUpdate: () => invoke<void>('install_update'),
-  setAutoUpdate: (enabled: boolean) => invoke<void>('set_auto_update', { enabled })
+  setAutoUpdate: (enabled: boolean) => invoke<void>('set_auto_update', { enabled }),
+  setUpdateNotice: (enabled: boolean) => invoke<void>('set_update_notice', { enabled })
 };
 
 /** Runs `load` now and again whenever an event arrives. Use inside `onMount`. */

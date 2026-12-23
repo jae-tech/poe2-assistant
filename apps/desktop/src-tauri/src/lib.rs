@@ -11,6 +11,7 @@ mod commands;
 mod fit;
 mod game;
 mod hotkey;
+mod notice;
 mod overlay;
 mod portal;
 mod prices;
@@ -160,11 +161,16 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Updates::default());
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
-    tauri::async_runtime::block_on(update::load_automatic(
+    tauri::async_runtime::block_on(update::load_choices(
+        &app.state::<Session>(),
+        &app.state::<Updates>(),
+    ));
+    tauri::async_runtime::block_on(update::load_outcome(
         &app.state::<Session>(),
         &app.state::<Updates>(),
     ));
     tray::create(app.handle())?;
+    notice::prepare(app.handle());
     if !tauri::async_runtime::block_on(update::starts_quietly(&app.state::<Session>())) {
         show_main(app.handle());
     }
@@ -245,6 +251,7 @@ pub fn run() {
             commands::check_update,
             commands::install_update,
             commands::set_auto_update,
+            commands::set_update_notice,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");
