@@ -4,7 +4,8 @@ import releases from '../../changelog.json';
 export interface Release {
   version: string;
   date: string;
-  changes: string[];
+  added: string[];
+  fixed: string[];
 }
 
 /** Newest first. The first one is the version this app was built as. */

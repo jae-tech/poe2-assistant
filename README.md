@@ -46,7 +46,7 @@ pnpm tauri build --config src-tauri/tauri.engine.conf.json
 ## 새 버전 내보내기
 
 1. `Cargo.toml`, `apps/desktop/package.json`, `apps/desktop/src-tauri/tauri.conf.json`의 버전을 올립니다.
-2. `apps/desktop/changelog.json` 맨 위에 그 버전의 바뀐 내용을 적습니다. 업데이트 탭에 그대로 나옵니다.
+2. `apps/desktop/changelog.json` 맨 위에 그 버전의 바뀐 내용을 적습니다. 새 기능은 `added`에, 버그 수정은 `fixed`에 한 줄에 한 가지씩 40자 이내로 적습니다. 전에 어떻게 잘못 나왔는지, 내부 이름, 원인은 적지 않습니다. 업데이트 탭에 그대로 나옵니다.
 3. `main`에 합치면 CI가 검사한 뒤 서명한 설치 파일을 GitHub 릴리스로 올리고, 설치된 앱들이 받아 갑니다.
 
 방법과 서명 키는 [ADR-006](docs/adr/0006-updates.md)에 있습니다.

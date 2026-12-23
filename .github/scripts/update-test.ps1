@@ -77,6 +77,15 @@ $checks = Checks
 Move-Item "$latest.later" $latest
 Wait-Until 'the running app notices the release' 360 { (Checks) -gt $checks }
 
+# Windows PowerShell, because the newer one cannot call this Windows API.
+function Notices {
+  powershell -NoProfile -Command {
+    [void][Windows.UI.Notifications.ToastNotificationManager, Windows.UI.Notifications, ContentType = WindowsRuntime]
+    [Windows.UI.Notifications.ToastNotificationManager]::History.GetHistory('dev.jaetech.poe2companion') | ForEach-Object { $_.Content.GetXml() }
+  }
+}
+Wait-Until 'a notification names the new version' 120 { "$(Notices)" -match '99\.0\.0' }
+
 # The app waits until nobody has used it for ten minutes.
 Wait-Until 'the new version is installed' 900 { (Version) -eq '99.0.0' }
 if (((Get-Date) - $old.StartTime).TotalMinutes -lt 10) { throw 'it did not wait until the app was idle' }
