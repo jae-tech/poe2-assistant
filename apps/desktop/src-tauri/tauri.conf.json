@@ -1,7 +1,7 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
   "productName": "POE2 Companion",
-  "version": "0.5.3",
+  "version": "0.7.1",
   "identifier": "dev.jaetech.poe2companion",
   "build": {
     "beforeDevCommand": "pnpm dev",

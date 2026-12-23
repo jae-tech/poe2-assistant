@@ -4,6 +4,7 @@
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { api, live } from '#lib/api.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
+  import { version } from '#lib/changelog.ts';
   import { updates } from '#lib/updates.svelte.ts';
   import Icon from './Icon.svelte';
 
@@ -21,6 +22,7 @@
 
 <header class="flex h-12 shrink-0 items-center border-b border-line bg-well pl-4" data-tauri-drag-region>
   <span class="title pointer-events-none text-[15px] text-accent">POE2 Companion</span>
+  <a class="ml-2 shrink-0 text-[12px] text-muted hover:text-text" href="/updates" aria-label="현재 버전 {version}">v{version}</a>
   <div class="ml-6 flex min-w-0 items-center gap-2 text-[13px]">
     {#if view?.active}
       {#if view.profiles.length > 1}
