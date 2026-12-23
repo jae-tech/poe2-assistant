@@ -69,6 +69,7 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
                 portal::hide_trade(&app);
                 overlay::hide(&app).await
             }
+            HotkeyAction::ClickThrough => overlay::toggle_click_through(&app),
             HotkeyAction::Trade => search_trade(&app).await,
             HotkeyAction::Analyze => analyze(&app, OverlayView::Summary).await,
             HotkeyAction::Compare => analyze(&app, OverlayView::Compare).await,
@@ -157,6 +158,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Session::new(store, judge, prices));
     app.manage(trade::Trade::default());
     app.manage(HotkeyStatus::default());
+    app.manage(overlay::ClickThrough::default());
     app.manage(game::Game::default());
     app.manage(account::Account::default());
     app.manage(Updates::default());
@@ -214,6 +216,10 @@ pub fn run() {
             commands::analyze_text,
             commands::overlay_state,
             commands::hide_overlay,
+            commands::overlay_window,
+            commands::save_overlay_layout,
+            commands::start_click_through,
+            commands::reset_overlay,
             commands::open_trade,
             commands::recent_items,
             commands::saved_items,

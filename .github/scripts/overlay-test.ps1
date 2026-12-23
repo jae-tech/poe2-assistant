@@ -1,0 +1,169 @@
+$ErrorActionPreference = 'Stop'
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -Namespace Win -Name Api -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr cls, string title);
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+[DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+[DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+[DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+[DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
+[DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, IntPtr extra);
+[DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+'@
+[void][Win.Api]::SetProcessDPIAware()
+$screens = "$env:RUNNER_TEMP\screens"
+New-Item -ItemType Directory -Force $screens | Out-Null
+
+function Shot([string]$name) {
+  $b = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $image = [Drawing.Bitmap]::new($b.Width, $b.Height)
+  [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
+  $image.Save("$screens\$name.png")
+}
+function Check([string]$what, [scriptblock]$test, [int]$seconds = 10) {
+  $end = (Get-Date).AddSeconds($seconds)
+  do { if (& $test) { Write-Host "ok: $what"; return }; Start-Sleep -Milliseconds 300 } while ((Get-Date) -lt $end)
+  Shot 'failed'
+  Write-Host "game: $(Title); overlay: $(Box | Out-String); front is game: $(Game-In-Front)"
+  throw "not so: $what"
+}
+function Overlay { [Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion 오버레이') }
+function Shown { [Win.Api]::IsWindowVisible((Overlay)) }
+function Box { $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect((Overlay), [ref]$r); $r }
+function Width { $r = Box; $r.Right - $r.Left }
+function Title { $game.Refresh(); $game.MainWindowTitle }
+function Clicks { [int](Title).Split(' ')[1] }
+function Keys { [int](Title).Split(' ')[2] }
+function Game-In-Front { [Win.Api]::GetForegroundWindow() -eq $game.MainWindowHandle }
+function Press([byte]$key, [switch]$Alt) {
+  if ($Alt) { [Win.Api]::keybd_event(0x12, 0, 0, 0) }
+  [Win.Api]::keybd_event($key, 0, 0, 0); Start-Sleep -Milliseconds 60; [Win.Api]::keybd_event($key, 0, 2, 0)
+  if ($Alt) { [Win.Api]::keybd_event(0x12, 0, 2, 0) }
+  Start-Sleep -Milliseconds 700
+}
+function Page([string]$expression) {
+  $value = node .github/scripts/overlay-page.mjs $expression
+  if ($LASTEXITCODE) { throw "the overlay's page could not: $expression" }
+  $value
+}
+function Place([string]$expression) {
+  $x, $y = (Page $expression).Split(' '); $r = Box
+  @(($r.Left + [int]$x), ($r.Top + [int]$y))
+}
+function Drag($from, [int]$dx, [int]$dy) {
+  [void][Win.Api]::SetCursorPos($from[0], $from[1]); Start-Sleep -Milliseconds 200
+  [Win.Api]::mouse_event(2, 0, 0, 0, 0); Start-Sleep -Milliseconds 200
+  if ($dx -or $dy) {
+    1..10 | ForEach-Object { [void][Win.Api]::SetCursorPos($from[0] + $dx * $_ / 10, $from[1] + $dy * $_ / 10); Start-Sleep -Milliseconds 40 }
+  }
+  [Win.Api]::mouse_event(4, 0, 0, 0, 0); Start-Sleep -Milliseconds 700
+}
+function Click($at) { Drag $at 0 0 }
+function Game-Keeps-Keys([string]$when) {
+  Check "the game has the keyboard $when" { Game-In-Front }
+  $before = Keys; Press 0x57
+  Check "the game gets a key $when" { (Keys) -gt $before }
+}
+$A, $V, $X = 0x41, 0x56, 0x58
+
+$app = Start-Process target\debug\poe2-companion.exe -PassThru
+Check 'the app opens' { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion')) } 60
+Start-Sleep 5
+$game = Start-Process powershell -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.github\scripts\overlay-game.ps1' -PassThru
+Check 'the game opens' { (Title) -like 'game*' } 30
+Click @(100, 600)
+Check 'the game is in front' { Game-In-Front }
+
+Set-Clipboard @'
+Item Class: Two Hand Maces
+Rarity: Rare
+Doom Roar
+Giant Maul
+--------
+Physical Damage: 100-150
+Critical Hit Chance: 5.00%
+Attacks per Second: 1.05
+--------
+Item Level: 60
+--------
+20% increased Physical Damage
++30 to Strength
+'@
+Press $A -Alt
+Check 'the overlay appears' { Shown } 20
+Start-Sleep 2
+Shot 'shown'
+Game-Keeps-Keys 'after the overlay appears'
+
+# Resizing by the corner.
+$width = Width
+$corner = "middle(document.querySelector('[data-side=right]'))"
+$other = "middle(document.querySelector('[data-side=left]'))"
+Drag (Place $corner) -30 0
+$narrow = Width
+if ($narrow -ge $width) { throw "the corner did not make it narrower: $width to $narrow" }
+$right = (Box).Right
+Drag (Place $other) -120 0
+if ([math]::Abs((Box).Right - $right) -gt 2) { throw "the right edge moved: $right to $((Box).Right)" }
+if ((Width) -lt $narrow + 100) { throw "the corner did not make it wider: $narrow to $(Width)" }
+Write-Host "ok: the corners change the width: $width, $narrow, $(Width)"
+$wide = Width
+Shot 'wide'
+
+# Moving, and not moving once pinned.
+$bar = "middle(document.querySelector('[data-tauri-drag-region] span'))"
+$left = (Box).Left
+Drag (Place $bar) -200 100
+if ([math]::Abs((Box).Left - $left + 200) -gt 5) { throw "the bar did not move it: $left to $((Box).Left)" }
+Write-Host 'ok: the bar moves it'
+Click (Place "at('고정')")
+$left = (Box).Left
+$span = "middle(document.querySelector('span'))"
+Drag (Place $span) -100 50
+if ((Box).Left -ne $left) { throw 'a pinned overlay moved' }
+if ((Page "document.querySelectorAll('[data-side]').length") -ne '0') { throw 'a pinned overlay can be resized' }
+Write-Host 'ok: a pinned overlay stays'
+Shot 'pinned'
+
+# Without click-through the overlay keeps the clicks.
+$r = Box
+$inside = @([int](($r.Left + $r.Right) / 2), ($r.Top + 12))
+$before = Clicks
+Click $inside
+if ((Clicks) -ne $before) { throw 'a click went through although that is off' }
+
+# Its own button takes the keyboard when clicked and must give it back.
+Click (Place "at('클릭 통과')")
+Game-Keeps-Keys 'after the button turns click-through on'
+Check 'the overlay is still there' { Shown }
+Shot 'click-through'
+$before = Clicks
+Click $inside
+Check 'a click goes through to the game' { (Clicks) -eq $before + 1 }
+Game-Keeps-Keys 'after a click through the overlay'
+
+# Closing keeps it on, and the hotkey turns it off without taking the keyboard.
+Press $X -Alt
+Check 'the overlay closes' { -not (Shown) }
+Press $A -Alt
+Check 'the overlay appears again' { Shown } 20
+if ((Width) -ne $wide) { throw "it forgot its width: $wide, now $(Width)" }
+if ((Box).Left -ne $left) { throw 'it forgot its place' }
+$before = Clicks
+Click $inside
+Check 'clicks still go through' { (Clicks) -eq $before + 1 }
+Press $V -Alt
+Game-Keeps-Keys 'after the hotkey turns click-through off'
+$before = Clicks
+Click $inside
+if ((Clicks) -ne $before) { throw 'the hotkey did not turn click-through off' }
+Write-Host 'ok: the hotkey gives the overlay its clicks back'
+Click @(100, 600)
+Press $V -Alt
+Game-Keeps-Keys 'after the hotkey turns click-through on'
+$before = Clicks
+Click $inside
+Check 'the hotkey lets clicks through' { (Clicks) -eq $before + 1 }
+Press $X -Alt
+Stop-Process $app, $game

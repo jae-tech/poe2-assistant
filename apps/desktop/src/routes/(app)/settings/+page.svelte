@@ -13,7 +13,8 @@
     ['analyze', '복사한 아이템 분석', '복사한 아이템을 분석해 오버레이로 보여줍니다.'],
     ['compare', '착용 장비와 비교', '복사한 아이템을 분석해 비교표부터 보여줍니다.'],
     ['trade', '거래소에서 비슷한 매물 보기', '복사한 아이템과 비슷한 매물을 게임 위에 거래소 창으로 띄웁니다.'],
-    ['close', '오버레이와 거래소 창 닫기', '']
+    ['close', '오버레이와 거래소 창 닫기', ''],
+    ['clickThrough', '오버레이 클릭 통과', '오버레이가 떠 있을 때 누르면 클릭이 게임에 전달됩니다. 다시 누르면 해제됩니다.']
   ];
 
   const load = async () => (view = await api.settingsView());
@@ -24,6 +25,16 @@
     e.preventDefault();
     const text = shortcutText(e);
     if (text && view) view.settings.hotkeys[key] = text;
+  }
+
+  async function reset() {
+    note = error = '';
+    try {
+      await api.resetOverlay();
+      note = '오버레이를 처음 위치와 크기로 되돌렸습니다.';
+    } catch (err) {
+      error = String(err);
+    }
   }
 
   async function save(e: SubmitEvent) {
@@ -60,12 +71,19 @@
     </section>
     <label class="flex items-center gap-4">
       <span class="flex-1">오버레이 배경 불투명도</span>
-      <input class="w-56 accent-accent" type="range" min="60" max="100" bind:value={view.settings.overlayOpacity} />
+      <input class="w-56 accent-accent" type="range" min="70" max="100" bind:value={view.settings.overlayOpacity} />
       <span class="w-12 text-right">{view.settings.overlayOpacity}%</span>
     </label>
     <p class="text-[13px] text-muted">
       오버레이가 보이지 않으면 게임 화면 설정을 '테두리 없는 창 모드'로 변경해 주세요. 전체 화면 모드에서는 오버레이를 표시할 수 없습니다.
     </p>
+    <div class="flex items-center gap-4">
+      <span class="flex-1">
+        오버레이 위치와 크기
+        <span class="block text-[13px] text-muted">오버레이의 위쪽 막대로 옮기고, 아래쪽 양 모서리로 크기를 조절합니다.</span>
+      </span>
+      <button type="button" class="btn" onclick={reset}>초기화</button>
+    </div>
     {#if error}<p class="text-negative" role="alert">{error}</p>{/if}
     <div class="flex items-center gap-3">
       <button class="btn btn-main">저장</button>

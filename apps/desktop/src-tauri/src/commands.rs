@@ -2,6 +2,7 @@
 
 use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
+use crate::overlay::{ClickThrough, OverlayLayout};
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::startup;
@@ -67,6 +68,42 @@ pub async fn overlay_state(session: State<'_, Session>) -> Reply<OverlayState> {
 #[tauri::command]
 pub async fn hide_overlay(app: AppHandle) -> Reply<()> {
     overlay::hide(&app).await.map_err(text)
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OverlayWindow {
+    layout: OverlayLayout,
+    /// Clicks go to the game.
+    click_through: bool,
+}
+
+#[tauri::command]
+pub async fn overlay_window(
+    session: State<'_, Session>,
+    click_through: State<'_, ClickThrough>,
+) -> Reply<OverlayWindow> {
+    Ok(OverlayWindow {
+        layout: overlay::layout(&session).await,
+        click_through: click_through.on(),
+    })
+}
+
+#[tauri::command]
+pub async fn save_overlay_layout(app: AppHandle, layout: OverlayLayout) -> Reply<()> {
+    overlay::save_layout(&app, layout).await
+}
+
+/// The overlay can only turn this on: it gets no click to turn it off with.
+#[tauri::command]
+pub async fn start_click_through(app: AppHandle) -> Reply<()> {
+    overlay::set_click_through(&app, true).map_err(text)
+}
+
+#[tauri::command]
+pub async fn reset_overlay(app: AppHandle) -> Reply<()> {
+    overlay::reset(&app).await
 }
 
 /// Searches the official trade site for items like this one.
@@ -676,7 +713,7 @@ pub async fn load_settings(session: &Session) -> Settings {
         .flatten();
     stored
         .and_then(|mut s| {
-            s.hotkeys.make_room_for_trade();
+            s.hotkeys.make_room_for_new();
             s.checked().ok()
         })
         .unwrap_or_default()
