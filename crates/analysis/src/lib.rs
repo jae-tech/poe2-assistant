@@ -6,7 +6,7 @@ use data_catalog::Catalog;
 use domain::{Equipment, Item, Profile, Rarity};
 use item_parser::ParseError;
 use item_value::{Confidence, Grade, ItemValueResult};
-use market::{MarketPriceResult, PriceObservation};
+use market::{GlobalPrice, MarketPriceResult, PriceObservation};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -43,6 +43,8 @@ pub struct Analysis {
     pub value: ItemValueResult,
     pub fit: BuildFitResult,
     pub market: MarketPriceResult,
+    /// What it costs on the global realm, for uniques and materials.
+    pub global: Option<GlobalPrice>,
     pub advice: Advice,
     /// The character it was compared with.
     pub profile_name: Option<String>,
@@ -57,6 +59,7 @@ pub struct Context<'a> {
     pub equipment: &'a Equipment,
     /// From the imported build file, for the slots this item fits.
     pub guide: Option<&'a Guide>,
+    pub global: Option<GlobalPrice>,
 }
 
 /// `prices` receives the item's key and returns what the player recorded.
@@ -77,13 +80,15 @@ pub fn analyze(
         context.guide,
     );
     let market = market::summarize(&prices(&item_key));
-    let advice = advise(&item, &value, &fit, &market);
+    let global = context.global.clone();
+    let advice = advise(&item, &value, &fit, &market, global.as_ref());
     Ok(Analysis {
         item,
         item_key,
         value,
         fit,
         market,
+        global,
         advice,
         profile_name: context.profile.map(|p| p.name.clone()),
         catalog_version: catalog.version.clone(),
@@ -95,12 +100,16 @@ fn advise(
     value: &ItemValueResult,
     fit: &BuildFitResult,
     market: &MarketPriceResult,
+    global: Option<&GlobalPrice>,
 ) -> Advice {
     let best = fit.slots.first();
     let outlook = best.map_or(Outlook::Unknown, |s| s.outlook);
-    let price_note = match market {
-        MarketPriceResult::Unknown => "시세 정보가 없으니 거래소에서 확인해 보세요".to_owned(),
-        MarketPriceResult::Observed { .. } => "기록해 둔 가격이 있습니다".to_owned(),
+    let price_note = match (global, market) {
+        (Some(g), _) => format!("글로벌 시세는 {}입니다", g.text()),
+        (None, MarketPriceResult::Unknown) => {
+            "시세 정보가 없으니 거래소에서 확인해 보세요".to_owned()
+        }
+        (None, MarketPriceResult::Observed { .. }) => "기록해 둔 가격이 있습니다".to_owned(),
     };
 
     let named = best
@@ -153,7 +162,7 @@ fn advise(
         if reasons.is_empty() {
             reasons.push(reason.trim_end_matches('.').to_owned());
         }
-        if item.rarity == Rarity::Unique {
+        if item.rarity == Rarity::Unique || global.is_some() {
             reasons.push(price_note);
         }
         return advice(Action::Undecided, reasons);

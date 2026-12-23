@@ -14,6 +14,7 @@ fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis 
             profile,
             equipment,
             guide: None,
+            global: None,
         },
         |_| Vec::new(),
     )
@@ -226,6 +227,7 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
             profile: Some(&profile),
             equipment: &equipment,
             guide: Some(&guide),
+            global: None,
         };
         analyze(&ring("+12 to maximum Mana"), &context, |_| Vec::new())
             .unwrap()
@@ -235,4 +237,25 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
     assert_eq!(better.action, Action::Wear);
     assert_eq!(better.reasons[0], "산산조각 피해 +20%");
     assert!(judge(80.0).reasons[0].contains("나쁩니다"));
+}
+
+#[test]
+fn a_unique_is_told_with_its_global_price() {
+    let price = market::GlobalPrice {
+        amount: 3.04,
+        currency: "엑잘티드 오브".into(),
+        league: "리그".into(),
+        listings: Some(9),
+        at: 0,
+    };
+    let context = Context {
+        profile: None,
+        equipment: &Equipment::new(),
+        guide: None,
+        global: Some(price.clone()),
+    };
+    let a = analyze(ko!("ring_unique_polcirkeln.txt"), &context, |_| Vec::new()).unwrap();
+    assert_eq!(a.global, Some(price));
+    let told = "글로벌 시세는 3 엑잘티드 오브입니다";
+    assert!(a.advice.reasons.iter().any(|r| r == told), "{:?}", a.advice);
 }

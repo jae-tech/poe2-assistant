@@ -38,6 +38,12 @@
       await api.saveItem(item.raw);
       return { text: '저장했습니다.' };
     });
+  const trade = () =>
+    run(async () => {
+      await api.openTrade(item.raw);
+      return { text: '' };
+    });
+  const tradeLabel = $derived(item.rarity === 'unique' ? '거래소에서 보기' : '비슷한 매물 보기');
 </script>
 
 <div class="flex flex-wrap items-center gap-2">
@@ -46,6 +52,7 @@
       <button class="btn" onclick={() => equip(slot)}>{label}</button>
     {/each}
   {/if}
+  <button class="btn" onclick={trade}>{tradeLabel}</button>
   {#if !saved}<button class="btn" onclick={save}>아이템 저장</button>{/if}
   {#if shown}<span class="text-[13px] {shown.bad ? 'text-negative' : 'text-muted'}" role="status">{shown.text}</span>{/if}
   {#if shown?.undo}
