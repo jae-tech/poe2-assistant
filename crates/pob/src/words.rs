@@ -68,6 +68,8 @@ pub struct Words {
     shared: HashSet<String>,
     /// English to Korean.
     gems: HashMap<String, String>,
+    /// The game's id to Korean. Only the player's glossary has these.
+    passives: HashMap<String, String>,
     /// The player's own glossary. It is asked before `stats`.
     phrases: Phrases,
     glossary: Option<Summary>,
@@ -125,6 +127,9 @@ impl Words {
     /// Puts the player's glossary before the installed word list, which stays
     /// for what the glossary does not have.
     pub fn learn(&mut self, glossary: Glossary) {
+        let mut glossary = glossary;
+        let passives = std::mem::take(&mut glossary.passives).into_iter();
+        self.passives = passives.map(|p| (p.id, p.ko)).collect();
         let (names, phrases, summary) = glossary.split();
         let mut learned: HashMap<(bool, &str), &str> = HashMap::new();
         for name in &names {
@@ -157,6 +162,10 @@ impl Words {
     /// The Korean name of a gem, or the English one when it is not known.
     pub fn gem<'a>(&'a self, english: &'a str) -> &'a str {
         self.gems.get(english).map_or(english, String::as_str)
+    }
+
+    pub fn passive(&self, id: &str) -> Option<&str> {
+        self.passives.get(id).map(String::as_str)
     }
 
     /// The English name and base of a unique or a material. `None` when the
@@ -423,6 +432,7 @@ mod tests {
         assert_eq!(w.base("시험 방패"), Some("Test Shield"));
         assert_eq!(w.base("반지"), Some("Ring"));
         assert_eq!(w.gem("Test Gem"), "시험 젬");
+        assert_eq!(w.passive("test1"), Some("시험 패시브"));
         let line = |text: &str| {
             let raw = format!(
                 "아이템 희귀도: 희귀\n가\n루비 반지\n--------\n{{ 접두어 속성 부여 }}\n{text}\n"

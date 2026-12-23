@@ -1,15 +1,19 @@
 //! Picks what the character should change next to follow the build file.
 //!
-//! Worn items are known, so they are judged. The gems and passives in use are
-//! not: for those the player says up to which level they are done, and only
-//! what the build file changes after that is brought up.
+//! Worn items are known, so they are judged, and so are passives when the
+//! game's log has all of them. Otherwise, and for gems always, the player says
+//! up to which level they are done, and only what the build file changes after
+//! that is brought up.
 //!
 //! The weights are a starting hypothesis and only order the list. They are
 //! never shown.
 
+mod passives;
+
 use build_file::{BuildPassive, BuildSkill, SlotGuide, guide_at, want};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Equipment, Item, Profile, Rarity};
+pub use passives::{Compared, Taken, compare};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ts_rs::TS;
@@ -56,6 +60,16 @@ pub struct Situation<'a> {
     pub skills: &'a [BuildSkill],
     pub passives: &'a [BuildPassive],
     pub confirmed: Confirmed,
+    /// `None` when the game's log does not have them all.
+    pub taken: Option<TakenPassives<'a>>,
+}
+
+pub struct TakenPassives<'a> {
+    pub ids: &'a BTreeSet<String>,
+    /// Points that are known to be left, at least.
+    pub unspent: u32,
+    /// What to call a passive.
+    pub name: &'a dyn Fn(&str) -> String,
 }
 
 const MAX_STEPS: usize = 3;
@@ -82,7 +96,10 @@ pub fn steps(s: &Situation, catalog: &Catalog, others: Vec<Step>) -> Vec<Step> {
         .chain(empty_slots(s))
         .chain(resistances(s, catalog))
         .chain(gems(s))
-        .chain(passives(s))
+        .chain(match &s.taken {
+            Some(taken) => known_passives(s, taken),
+            None => passives(s),
+        })
         .chain(others)
         .collect();
     // Stable, so equal ones keep the order above.
@@ -397,5 +414,65 @@ fn passives(s: &Situation) -> Option<Step> {
         text,
         details,
         urgency: (0.4 + 0.1 * new.len() as f64).min(1.0),
+    })
+}
+
+const NAMED: usize = 5;
+
+/// "힘 2개, 양손 피해"
+fn named(passives: &[&BuildPassive], name: &dyn Fn(&str) -> String) -> String {
+    let mut names: Vec<(String, usize)> = Vec::new();
+    for p in passives {
+        let name = name(&p.id);
+        match names.iter_mut().find(|(n, _)| *n == name) {
+            Some((_, count)) => *count += 1,
+            None => names.push((name, 1)),
+        }
+    }
+    let names: Vec<_> = names
+        .into_iter()
+        .map(|(name, count)| match count {
+            1 => name,
+            _ => format!("{name} {count}개"),
+        })
+        .collect();
+    names.join(", ")
+}
+
+fn known_passives(s: &Situation, taken: &TakenPassives) -> Option<Step> {
+    let compared = compare(s.passives, taken.ids, s.level);
+    let unspent = taken.unspent as usize;
+    let missing = &compared.missing;
+    let mut details = Vec::new();
+    let (text, count) = if !missing.is_empty() {
+        let shown = &missing[..missing.len().min(NAMED)];
+        let more = match missing.len() - shown.len() {
+            0 => String::new(),
+            n => format!(" 외 {n}개"),
+        };
+        details.push(format!("{}{more}", named(shown, taken.name)));
+        if unspent > 0 {
+            details.push(format!("쓰지 않은 포인트가 {unspent}점 있는 것 같습니다."));
+        } else if !compared.extra.is_empty() {
+            let extra = compared.extra.len();
+            details.push(format!("대신 빌드에 없는 패시브를 {extra}개 찍었습니다."));
+        }
+        let text = format!("빠뜨린 패시브 {}개 확인", missing.len());
+        (text, missing.len())
+    } else {
+        // Ascendancy points come from elsewhere.
+        let next = compared.next.iter().filter(|p| !p.ascendancy);
+        let next: Vec<_> = next.copied().take(unspent.min(NAMED)).collect();
+        if next.is_empty() {
+            return None;
+        }
+        details.push(format!("다음 추천: {}", named(&next, taken.name)));
+        (format!("패시브 포인트 {unspent}점 쓰기"), unspent)
+    };
+    Some(Step {
+        kind: StepKind::Passives,
+        text,
+        details,
+        urgency: (0.4 + 0.1 * count as f64).min(1.0),
     })
 }

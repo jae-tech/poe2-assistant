@@ -32,6 +32,13 @@ pub(crate) struct Name {
     pub en: String,
 }
 
+/// The game's id of a passive with its Korean name.
+#[derive(Debug, Deserialize)]
+pub(crate) struct PassiveName {
+    pub id: String,
+    pub ko: String,
+}
+
 #[derive(Deserialize)]
 struct Stat {
     ko: String,
@@ -45,6 +52,9 @@ struct File {
     made: String,
     names: Vec<Name>,
     stats: Vec<Stat>,
+    /// Files made before 2026-12-24 have none.
+    #[serde(default)]
+    passives: Vec<PassiveName>,
 }
 
 #[derive(Deserialize)]
@@ -69,6 +79,7 @@ pub struct Summary {
 
 pub struct Glossary {
     pub(crate) names: Vec<Name>,
+    pub(crate) passives: Vec<PassiveName>,
     phrases: Phrases,
     summary: Summary,
 }
@@ -102,6 +113,7 @@ impl Glossary {
         };
         Ok(Self {
             names: file.names,
+            passives: file.passives,
             phrases: Phrases(file.stats.into_iter().map(phrase).collect()),
             summary,
         })
@@ -177,6 +189,7 @@ pub(crate) mod tests {
   {"kind": "item", "ko": "겹친 이름", "en": "One"},
   {"kind": "item", "ko": "겹친 이름", "en": "Other"},
   {"kind": "gem", "ko": "시험 젬", "en": "Test Gem"}],
+"passives": [{"id": "test1", "ko": "시험 패시브"}],
 "stats": [
   {"ko": "화염 저항 +#%", "en": "+#% to Fire Resistance"},
   {"ko": "화염 저항 #%", "en": "Fire Resistance is #%"},

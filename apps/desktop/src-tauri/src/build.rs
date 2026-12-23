@@ -4,7 +4,7 @@ use analysis::PlannedGem;
 use build_file::{BuildFile, BuildFileError, BuildGem, BuildSkill, SlotGuide, guide_at, want};
 use build_fit::{Guide, SkillDamage, SlotGuidance, overall};
 use domain::{EquipSlot, Equipment, Item, ItemClass, Profile};
-use pob::{Calculator, Enemy, EngineError, Glossary, Loadout, Summary, Swap};
+use pob::{Calculator, Enemy, EngineError, Glossary, Loadout, PassiveLabel, Summary, Swap};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -121,6 +121,20 @@ impl Judge {
         spawn_blocking(move || file.skills(|id| calculator.gem_name(id)))
             .await
             .map_err(|e| e.to_string())
+    }
+
+    /// What to call the passives with these ids.
+    pub async fn passives(
+        &self,
+        ids: BTreeSet<String>,
+    ) -> Result<BTreeMap<String, PassiveLabel>, String> {
+        let calculator = self.calculator.clone();
+        spawn_blocking(move || {
+            let label = |id: String| (id.clone(), calculator.passive(&id));
+            ids.into_iter().map(label).collect()
+        })
+        .await
+        .map_err(|e| e.to_string())
     }
 
     /// Every gem of the build file, at every level.

@@ -11,6 +11,7 @@ workspace = true
 build-file.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
+game-log.workspace = true
 serde.workspace = true
 ts-rs.workspace = true
 

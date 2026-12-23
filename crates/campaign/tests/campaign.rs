@@ -160,14 +160,19 @@ fn rewards_that_read_the_same_go_by_the_area_visited_last() {
 
 #[test]
 fn ascendancy_passives_tell_the_points() {
-    let node = |id: &str, taken| Happening::Ascendancy {
-        id: id.into(),
+    let node = |id: &str, taken| Happening::Passive {
+        id: format!("Ascendancy{id}"),
         taken,
     };
     let history = [node("A", true), node("B", true), node("C", true)];
     assert_eq!(found(&history).points, 4);
     let swapped = [node("A", true), node("A", false), node("B", true)];
     assert_eq!(found(&swapped).points, 2);
+    let ordinary = Happening::Passive {
+        id: "strength34".into(),
+        taken: true,
+    };
+    assert_eq!(found(&[ordinary]).points, 0);
 }
 
 #[test]
@@ -191,4 +196,27 @@ fn every_reward_can_be_found_in_the_log() {
         .flat_map(|r| [area(&r.area), reward(&r.log[0])])
         .collect();
     assert_eq!(found(&history).rewards.len(), all.len());
+}
+
+#[test]
+fn passive_points_come_from_ticked_quests() {
+    let mut p = Progress::default();
+    assert_eq!(passive_points(100, &p), (0, 24));
+    p.rewards.insert("a1-crowbell".into());
+    p.rewards.insert("a1-beira".into());
+    assert_eq!(passive_points(100, &p), (2, 22));
+    // Its area may still lie ahead.
+    assert_eq!(passive_points(12, &p), (2, 0));
+}
+
+#[test]
+fn passives_taken_on_the_way_do_not_hide_the_area_of_a_reward() {
+    let passive = |n: usize| Happening::Passive {
+        id: format!("p{n}"),
+        taken: true,
+    };
+    let mut history = vec![Happening::Area("사냥터".into())];
+    history.extend((0..60).map(passive));
+    history.push(reward("무기 세트 패시브 스킬 포인트 +2"));
+    assert!(found(&history).rewards.contains("a1-crowbell"));
 }

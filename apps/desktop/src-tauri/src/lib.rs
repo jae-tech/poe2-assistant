@@ -300,6 +300,7 @@ pub fn run() {
             commands::build_check,
             commands::roadmap,
             commands::confirm_roadmap,
+            commands::passives_view,
             commands::campaign_view,
             commands::save_progress,
             commands::trial_view,
