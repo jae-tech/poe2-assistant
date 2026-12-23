@@ -2374,8 +2374,11 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 name = "market"
 version = "0.8.0"
 dependencies = [
+ "data-catalog",
  "domain",
+ "item-parser",
  "serde",
+ "serde_json",
  "sha2",
  "ts-rs",
 ]
@@ -3100,7 +3103,9 @@ dependencies = [
  "open",
  "persistence",
  "pob",
+ "reqwest",
  "roadmap",
+ "rustls",
  "serde",
  "serde_json",
  "sysinfo",

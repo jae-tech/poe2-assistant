@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "analyze_text",
     "overlay_state",
     "hide_overlay",
+    "open_trade",
     "recent_items",
     "saved_items",
     "save_item",

@@ -341,7 +341,7 @@ mod tests {
         use tauri::async_runtime::block_on;
         let store = block_on(persistence::Store::in_memory()).unwrap();
         let judge = crate::build::Judge::new("nowhere".into(), || ());
-        let session = Session::new(store, judge);
+        let session = Session::new(store, judge, crate::prices::Prices::offline());
         let updates = Updates::default();
         block_on(load_automatic(&session, &updates));
         assert!(updates.view().automatic);
@@ -374,7 +374,7 @@ mod tests {
             let store = block_on(persistence::Store::in_memory()).unwrap();
             block_on(store.set_setting(QUIET_START_KEY, &Some(version))).unwrap();
             let judge = crate::build::Judge::new("nowhere".into(), || ());
-            let session = Session::new(store, judge);
+            let session = Session::new(store, judge, crate::prices::Prices::offline());
             [
                 block_on(starts_quietly(&session)),
                 block_on(starts_quietly(&session)),

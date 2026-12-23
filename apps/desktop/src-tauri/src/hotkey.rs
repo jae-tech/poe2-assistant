@@ -13,15 +13,17 @@ use ts_rs::TS;
 pub enum HotkeyAction {
     Analyze,
     Compare,
+    Trade,
     Close,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, TS)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 #[ts(export)]
 pub struct Hotkeys {
     pub analyze: String,
     pub compare: String,
+    pub trade: String,
     pub close: String,
 }
 
@@ -30,18 +32,31 @@ impl Default for Hotkeys {
         Self {
             analyze: "Alt+A".into(),
             compare: "Alt+C".into(),
+            trade: "Alt+D".into(),
             close: "Alt+X".into(),
         }
     }
 }
 
 impl Hotkeys {
-    pub fn entries(&self) -> [(HotkeyAction, &str); 3] {
+    pub fn entries(&self) -> [(HotkeyAction, &str); 4] {
         [
             (HotkeyAction::Analyze, &self.analyze),
             (HotkeyAction::Compare, &self.compare),
+            (HotkeyAction::Trade, &self.trade),
             (HotkeyAction::Close, &self.close),
         ]
+    }
+
+    /// Settings saved before the trade key existed may use its default for
+    /// something else. The player's own choice stays.
+    pub fn make_room_for_trade(&mut self) {
+        for key in ["Alt+Shift+D", "Alt+Shift+T", "Alt+Shift+F"] {
+            if self.parse().is_ok() {
+                return;
+            }
+            self.trade = key.into();
+        }
     }
 
     pub fn parse(&self) -> Result<Vec<(HotkeyAction, Shortcut)>, String> {
@@ -123,7 +138,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_valid() {
-        assert_eq!(Hotkeys::default().parse().unwrap().len(), 3);
+        assert_eq!(Hotkeys::default().parse().unwrap().len(), 4);
     }
 
     #[test]
@@ -135,6 +150,19 @@ mod tests {
     fn a_plain_letter_would_be_taken_from_the_game() {
         assert!(keys("A").parse().is_err());
         assert!(keys("F6").parse().is_ok());
+    }
+
+    #[test]
+    fn an_older_choice_of_the_trade_key_stays() {
+        let old = r#"{"analyze":"Alt+D","compare":"Alt+C","close":"Alt+X"}"#;
+        let mut old: Hotkeys = serde_json::from_str(old).unwrap();
+        assert!(old.parse().is_err());
+        old.make_room_for_trade();
+        assert_eq!(
+            (old.analyze.as_str(), old.trade.as_str()),
+            ("Alt+D", "Alt+Shift+D")
+        );
+        assert!(old.parse().is_ok());
     }
 
     #[test]

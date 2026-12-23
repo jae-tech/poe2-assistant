@@ -9,6 +9,7 @@
   import ItemActions from '#lib/features/ItemActions.svelte';
   import ItemHeading from '#lib/features/ItemHeading.svelte';
   import ModList from '#lib/features/ModList.svelte';
+  import { price } from '#lib/format.ts';
   import { outlookLabel } from '#lib/labels.ts';
 
   let shown = $state<OverlayState | null>(null);
@@ -66,7 +67,11 @@
         <dt class="text-muted">장비 비교</dt>
         <dd>{best ? outlookLabel[best.outlook] : '비교할 수 없음'}</dd>
         <dt class="text-muted">시세</dt>
-        <dd>{a.market.status === 'unknown' ? '정보 없음' : '기록한 가격 있음'}</dd>
+        <dd>
+          {#if a.global}
+            {price(a.global)} <span class="text-muted">(글로벌{a.global.listings !== null ? `, 매물 ${a.global.listings}개` : ''})</span>
+          {:else}{a.market.status === 'unknown' ? '정보 없음' : '기록한 가격 있음'}{/if}
+        </dd>
       </dl>
       {/if}
       {#key a.itemKey + shown?.view}

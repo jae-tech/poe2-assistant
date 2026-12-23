@@ -5,7 +5,7 @@ use crate::game::{Game, GameView};
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::update::{self, After, UpdateView, Updates};
-use crate::{HotkeyStatus, overlay, portal, register_hotkeys};
+use crate::{HotkeyStatus, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
 use build_file::{BuildFile, BuildSkill, SlotGuide, WANTS, Want, want};
 use campaign::{Ascent, Campaign, Progress, Reward};
@@ -66,6 +66,13 @@ pub async fn overlay_state(session: State<'_, Session>) -> Reply<OverlayState> {
 #[tauri::command]
 pub async fn hide_overlay(app: AppHandle) -> Reply<()> {
     overlay::hide(&app).await.map_err(text)
+}
+
+/// Searches the official trade site for items like this one.
+#[tauri::command]
+pub async fn open_trade(app: AppHandle, session: State<'_, Session>, raw: String) -> Reply<()> {
+    let item = item_parser::parse(&raw).map_err(text)?;
+    trade::open(&app, &session, Some(&item)).await.map_err(text)
 }
 
 #[tauri::command]
@@ -666,7 +673,12 @@ pub async fn load_settings(session: &Session) -> Settings {
         .await
         .ok()
         .flatten();
-    stored.and_then(|s| s.checked().ok()).unwrap_or_default()
+    stored
+        .and_then(|mut s| {
+            s.hotkeys.make_room_for_trade();
+            s.checked().ok()
+        })
+        .unwrap_or_default()
 }
 
 #[tauri::command]

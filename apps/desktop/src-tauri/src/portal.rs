@@ -6,6 +6,7 @@ use crate::account::{self, Account};
 use crate::fit;
 use crate::game::Game;
 use crate::start::{self, HOME};
+use crate::trade::Trade;
 use std::sync::atomic::{AtomicU32, Ordering};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
@@ -16,6 +17,8 @@ use tauri::{
 pub const LABEL: &str = "portal";
 /// Shows the character page of the account, apart from a game start.
 pub const ACCOUNT: &str = "portal-account";
+/// Shows the trade site over the game.
+pub const TRADE: &str = "trade";
 const FOLDER: &str = "portal";
 /// Less on a small screen.
 const WIDTH: f64 = 1360.0;
@@ -29,39 +32,55 @@ fn is_ours(label: &str) -> bool {
     label.starts_with(LABEL)
 }
 
+/// What a window is for. Popups are for the same as the window that opens
+/// them, except that the character page has none of its own.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum For {
+    Start,
+    Account,
+    Trade,
+}
+
+impl For {
+    fn title(self) -> &'static str {
+        match self {
+            Self::Start => "게임 시작",
+            Self::Account => "내 캐릭터",
+            Self::Trade => "거래소",
+        }
+    }
+}
+
 fn builder<'a>(
     app: &'a AppHandle,
     label: &str,
+    purpose: For,
     address: Url,
 ) -> tauri::Result<WebviewWindowBuilder<'a, tauri::Wry, AppHandle>> {
     let folder = app.path().app_local_data_dir()?.join(FOLDER);
     let (on_navigation, on_popup) = (app.clone(), app.clone());
-    let is_account = label == ACCOUNT;
     let opener = label.to_owned();
-    let title = if is_account {
-        "내 캐릭터"
-    } else {
-        "게임 시작"
-    };
+    let title = purpose.title();
     Ok(
         WebviewWindowBuilder::new(app, label, WebviewUrl::External(address))
             .title(title)
             // Kakao's security center is 1220 wide whatever the window is.
             .inner_size(WIDTH, HEIGHT)
             .prevent_overflow_with_margin(LogicalSize::new(16.0, 16.0))
-            .center()
             .zoom_hotkeys_enabled(true)
             .visible(false)
             .data_directory(folder)
+            // Behind the game nobody would see it.
+            .always_on_top(purpose == For::Trade)
             .on_navigation(move |to| {
                 if !start::allowed(to) {
-                    blocked(&on_navigation, is_account, to);
+                    blocked(&on_navigation, purpose, to);
                     return false;
                 }
                 let Some(link) = start::starter_link(to) else {
                     return true;
                 };
-                if is_account {
+                if purpose != For::Start {
                     return false;
                 }
                 // The page must not open it too, unless Windows refuses.
@@ -72,16 +91,22 @@ fn builder<'a>(
             .on_new_window(move |to, features| {
                 static NEXT: AtomicU32 = AtomicU32::new(1);
                 if !start::allowed(&to) {
-                    blocked(&on_popup, is_account, &to);
+                    blocked(&on_popup, purpose, &to);
                     return NewWindowResponse::Deny;
                 }
-                let label = format!("{LABEL}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-                let window = builder(&on_popup, &label, url("about:blank")).and_then(|b| {
-                    // The size a page asks for can cut off its buttons.
-                    b.window_features(features)
-                        .inner_size(WIDTH, HEIGHT)
-                        .build()
-                });
+                let (kind, purpose) = match purpose {
+                    For::Trade => (TRADE, For::Trade),
+                    _ => (LABEL, For::Start),
+                };
+                let label = format!("{kind}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+                let window =
+                    builder(&on_popup, &label, purpose, url("about:blank")).and_then(|b| {
+                        // The size a page asks for can cut off its buttons.
+                        b.window_features(features)
+                            .inner_size(WIDTH, HEIGHT)
+                            .center()
+                            .build()
+                    });
                 match window {
                     Ok(window) => {
                         fit::watch(window.clone());
@@ -107,10 +132,17 @@ fn builder<'a>(
                     let _ = window.set_title(&format!("{title}: {host}"));
                 }
                 let app = window.app_handle();
-                let script = if is_account {
-                    app.state::<Account>().loaded(at)
-                } else {
-                    app.state::<Game>().loaded(app, window.label(), at)
+                let script = match purpose {
+                    For::Account => app.state::<Account>().loaded(at),
+                    For::Start => app.state::<Game>().loaded(app, window.label(), at),
+                    For::Trade => {
+                        if let Some(search) = app.state::<Trade>().loaded(at)
+                            && let Some(w) = app.get_webview_window(TRADE)
+                        {
+                            let _ = w.navigate(search);
+                        }
+                        None
+                    }
                 };
                 if let Some(script) = script {
                     let _ = window.eval(script);
@@ -119,12 +151,13 @@ fn builder<'a>(
     )
 }
 
-fn blocked(app: &AppHandle, is_account: bool, to: &Url) {
+fn blocked(app: &AppHandle, purpose: For, to: &Url) {
     let place = to.host_str().unwrap_or(to.scheme());
-    if is_account {
-        app.state::<Account>().blocked(app, place);
-    } else {
-        app.state::<Game>().blocked(app, place);
+    match purpose {
+        For::Account => app.state::<Account>().blocked(app, place),
+        For::Start => app.state::<Game>().blocked(app, place),
+        // The page stays where it is, and nothing waits for it.
+        For::Trade => {}
     }
 }
 
@@ -135,7 +168,9 @@ pub fn account_window(app: &AppHandle) -> Option<WebviewWindow> {
 /// Opens the account's character page out of sight.
 pub fn open_account(app: &AppHandle) -> tauri::Result<()> {
     close_account(app);
-    let window = builder(app, ACCOUNT, url(account::PAGE))?.build()?;
+    let window = builder(app, ACCOUNT, For::Account, url(account::PAGE))?
+        .center()
+        .build()?;
     fit::watch(window);
     Ok(())
 }
@@ -153,8 +188,13 @@ fn main_window(app: &AppHandle, address: Url) -> tauri::Result<WebviewWindow> {
         window.navigate(address)?;
         return Ok(window);
     }
-    let window = builder(app, LABEL, address)?.build()?;
+    let window = builder(app, LABEL, For::Start, address)?.center().build()?;
     fit::watch(window.clone());
+    hide_when_closed(&window);
+    Ok(window)
+}
+
+fn hide_when_closed(window: &WebviewWindow) {
     let hidden = window.clone();
     window.on_window_event(move |event| {
         if let WindowEvent::CloseRequested { api, .. } = event {
@@ -162,7 +202,62 @@ fn main_window(app: &AppHandle, address: Url) -> tauri::Result<WebviewWindow> {
             let _ = hidden.hide();
         }
     });
-    Ok(window)
+}
+
+/// Beside the overlay's usual place, as large as the screen allows.
+fn trade_size(screen: LogicalSize<f64>) -> LogicalSize<f64> {
+    const OVERLAY: f64 = 380.0;
+    LogicalSize::new(
+        (screen.width - OVERLAY - 4.0 * TRADE_MARGIN).clamp(720.0, 1240.0),
+        (screen.height - 8.0 * TRADE_MARGIN).clamp(480.0, 1000.0),
+    )
+}
+
+const TRADE_MARGIN: f64 = 24.0;
+
+/// Shows an address of the trade site over the game. Like the overlay it does
+/// not take the keyboard from the game until it is clicked.
+pub fn show_trade(app: &AppHandle, address: Url) -> tauri::Result<()> {
+    let window = match app.get_webview_window(TRADE) {
+        Some(window) => {
+            window.navigate(address)?;
+            window
+        }
+        None => {
+            let mut new = builder(app, TRADE, For::Trade, address)?
+                .skip_taskbar(true)
+                .focused(false)
+                .focusable(false);
+            if let Some(m) = app.primary_monitor()? {
+                let scale = m.scale_factor();
+                let size = trade_size(m.size().to_logical(scale));
+                let corner = m.position().to_logical::<f64>(scale);
+                new = new
+                    .inner_size(size.width, size.height)
+                    .position(corner.x + TRADE_MARGIN, corner.y + 3.0 * TRADE_MARGIN);
+            }
+            let window = new.build()?;
+            fit::watch(window.clone());
+            hide_when_closed(&window);
+            window
+        }
+    };
+    if !window.is_visible()? {
+        window.set_focusable(false)?;
+        window.show()?;
+        window.set_focusable(true)?;
+    }
+    Ok(())
+}
+
+pub fn hide_trade(app: &AppHandle) {
+    for (label, window) in app.webview_windows() {
+        if label == TRADE {
+            let _ = window.hide();
+        } else if label.starts_with(TRADE) {
+            let _ = window.close();
+        }
+    }
 }
 
 pub fn show(app: &AppHandle, label: &str) {
@@ -212,5 +307,9 @@ pub fn sign_in(app: &AppHandle) -> tauri::Result<()> {
 pub fn sign_out(app: &AppHandle) -> tauri::Result<()> {
     let window = main_window(app, url("about:blank"))?;
     put_away(app);
+    hide_trade(app);
+    if let Some(trade) = app.get_webview_window(TRADE) {
+        let _ = trade.destroy();
+    }
     window.clear_all_browsing_data()
 }
