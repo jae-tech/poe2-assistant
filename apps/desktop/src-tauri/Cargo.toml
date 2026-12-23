@@ -27,6 +27,8 @@ market.workspace = true
 open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
 persistence.workspace = true
 pob.workspace = true
+reqwest.workspace = true
+rustls.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sysinfo = { version = "0.40.5", default-features = false, features = ["system"] }

@@ -61,6 +61,14 @@ impl Judge {
         self.calculator.stop();
     }
 
+    /// Loads the word list on first use.
+    pub async fn english(&self, item: &Item) -> Option<(String, String)> {
+        let (calculator, item) = (self.calculator.clone(), item.clone());
+        spawn_blocking(move || calculator.words().ok()?.english(&item))
+            .await
+            .ok()?
+    }
+
     pub async fn check(
         &self,
         build: &Build,

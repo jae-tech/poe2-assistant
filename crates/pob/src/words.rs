@@ -4,7 +4,7 @@ use crate::{EngineError, rarity_name};
 use domain::{Item, Locale, ModLine, ModOrigin, Rarity};
 use regex::Regex;
 use serde::Deserialize;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::Path;
 use std::sync::LazyLock;
@@ -62,6 +62,8 @@ pub struct Words {
     stats: HashMap<String, Wording>,
     bases: HashMap<String, String>,
     uniques: HashMap<String, String>,
+    /// Korean names that stand for several things.
+    shared: HashSet<String>,
     /// English to Korean.
     gems: HashMap<String, String>,
 }
@@ -80,6 +82,7 @@ impl Words {
             stats: HashMap::new(),
             bases: HashMap::new(),
             uniques: HashMap::new(),
+            shared: HashSet::new(),
             gems: HashMap::new(),
         };
         for line in stats.lines() {
@@ -112,7 +115,10 @@ impl Words {
                 "GEM" => (&mut out.gems, english, korean),
                 _ => continue,
             };
-            map.entry(key).or_insert(value);
+            let first = map.entry(key.clone()).or_insert_with(|| value.clone());
+            if entry.namespace != "GEM" && *first != value {
+                out.shared.insert(key);
+            }
         }
         Ok(out)
     }
@@ -120,6 +126,31 @@ impl Words {
     /// The Korean name of a gem, or the English one when it is not known.
     pub fn gem<'a>(&'a self, english: &'a str) -> &'a str {
         self.gems.get(english).map_or(english, String::as_str)
+    }
+
+    /// The English name and base of a unique or a material. `None` when the
+    /// word list does not know them.
+    pub fn english(&self, item: &Item) -> Option<(String, String)> {
+        let korean = item.locale == Locale::Ko;
+        // Exact names only: a part of one could be something much cheaper.
+        let base = if korean {
+            let gem = || {
+                let mut gems = self.gems.iter();
+                Some(gems.find(|(_, name)| **name == item.base)?.0)
+            };
+            self.bases.get(&item.base).or_else(gem)?
+        } else {
+            &item.base
+        };
+        if korean && self.shared.contains(item.title()) {
+            return None;
+        }
+        let name = match &item.name {
+            Some(name) if korean => self.uniques.get(name)?,
+            Some(name) => name,
+            None => base,
+        };
+        Some((name.to_owned(), base.to_owned()))
     }
 
     pub(crate) fn item_text(&self, item: &Item) -> Result<ItemText, EngineError> {
@@ -285,6 +316,25 @@ mod tests {
         ] {
             assert_eq!(translate(&w.stats, korean).as_deref(), english, "{korean}");
         }
+    }
+
+    #[test]
+    fn a_price_is_only_looked_up_under_a_sure_name() {
+        let names = r#"{"name": "신성한 오브", "refName": "Divine Orb", "namespace": "ITEM"}
+{"name": "분해의 룬", "refName": "Rune of Disintegration", "namespace": "ITEM"}
+{"name": "분해의 룬", "refName": "Rune of Salvaging", "namespace": "ITEM"}
+{"name": "안의 성채", "refName": "Ahn's Citadel", "namespace": "GEM"}"#;
+        let w = Words::read(STATS, names).unwrap();
+        let english = |name: &str| {
+            let text = format!(
+                "아이템 종류: 화폐\n아이템 희귀도: 화폐\n{name}\n--------\n중첩 개수: 3/20\n"
+            );
+            w.english(&item_parser::parse(&text).unwrap()).map(|e| e.0)
+        };
+        assert_eq!(english("신성한 오브").as_deref(), Some("Divine Orb"));
+        assert_eq!(english("안의 성채").as_deref(), Some("Ahn's Citadel"));
+        assert_eq!(english("큰 신성한 오브"), None);
+        assert_eq!(english("분해의 룬"), None);
     }
 
     #[test]

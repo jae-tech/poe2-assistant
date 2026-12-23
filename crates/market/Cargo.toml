@@ -10,5 +10,10 @@ workspace = true
 [dependencies]
 domain.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 sha2.workspace = true
 ts-rs.workspace = true
+
+[dev-dependencies]
+data-catalog.workspace = true
+item-parser.workspace = true
