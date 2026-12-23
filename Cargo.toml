@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.9.0"
+version = "0.10.0"
 edition = "2024"
 publish = false
 
@@ -14,6 +14,7 @@ build-fit = { path = "crates/build-fit" }
 campaign = { path = "crates/campaign" }
 data-catalog = { path = "crates/data-catalog" }
 domain = { path = "crates/domain" }
+enhance = { path = "crates/enhance" }
 game-log = { path = "crates/game-log" }
 item-parser = { path = "crates/item-parser" }
 item-value = { path = "crates/item-value" }

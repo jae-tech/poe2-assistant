@@ -2,6 +2,7 @@
   import type { Analysis } from '#lib/bindings/Analysis.ts';
   import Advice from './Advice.svelte';
   import CompareTable from './CompareTable.svelte';
+  import EnhancePanel from './EnhancePanel.svelte';
   import FitPanel from './FitPanel.svelte';
   import ItemActions from './ItemActions.svelte';
   import ItemHeading from './ItemHeading.svelte';
@@ -27,7 +28,12 @@
   </div>
 
   <div class="details grid items-start gap-4">
-    <section class="panel"><h2 class="title mb-2 text-[15px]">옵션</h2><ModList item={data.item} /></section>
+    <div class="flex flex-col gap-4">
+      <section class="panel"><h2 class="title mb-2 text-[15px]">옵션</h2><ModList item={data.item} /></section>
+      {#if data.enhance}
+        <section class="panel"><h2 class="title mb-1 text-[15px]">강화 안내</h2><EnhancePanel enhance={data.enhance} /></section>
+      {/if}
+    </div>
     <div class="flex flex-col gap-4">
       {#each data.fit.slots.filter((s) => s.replaces.length) as slot (slot.slot)}
         <section class="panel">
