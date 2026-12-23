@@ -1,0 +1,25 @@
+# Text recognition is a part of Windows, so only Windows can tell how well the
+# trial's choices are read. The screens in the test are drawn, not captured.
+name: screen-test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/screen-test.yml
+      - crates/capture/**
+      - crates/trial/**
+
+permissions:
+  contents: read
+
+jobs:
+  read:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+      - name: Install Korean text recognition
+        shell: powershell
+        run: Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0'
+      - run: cargo test -p capture --release --locked -- --ignored --nocapture

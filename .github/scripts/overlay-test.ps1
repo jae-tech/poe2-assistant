@@ -65,7 +65,7 @@ function Game-Keeps-Keys([string]$when) {
   $before = Keys; Press 0x57
   Check "the game gets a key $when" { (Keys) -gt $before }
 }
-$A, $V, $X = 0x41, 0x56, 0x58
+$A, $S, $V, $X = 0x41, 0x53, 0x56, 0x58
 
 $app = Start-Process target\debug\poe2-companion.exe -PassThru
 Check 'the app opens' { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion')) } 60
@@ -165,5 +165,18 @@ Game-Keeps-Keys 'after the hotkey turns click-through on'
 $before = Clicks
 Click $inside
 Check 'the hotkey lets clicks through' { (Clicks) -eq $before + 1 }
+Press $X -Alt
+
+# One press reads the screen, where the stand-in game shows a trial's choice.
+[void][Win.Api]::SetCursorPos(100, 600)
+Press $S -Alt
+Check 'the overlay names the choice on the screen' { (Shown) -and (Page "document.body.innerText.includes('혼돈의 몬스터 II')") -eq 'true' } 20
+Game-Keeps-Keys 'after the screen was read'
+Shot 'trial'
+# The overlay's own words are not read as further choices.
+Press $S -Alt
+Start-Sleep 3
+if ((Page "document.querySelectorAll('section').length") -ne '1') { throw 'the overlay read itself' }
+Write-Host 'ok: a second press finds the same single choice'
 Press $X -Alt
 Stop-Process $app, $game

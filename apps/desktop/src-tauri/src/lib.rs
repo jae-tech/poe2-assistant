@@ -1,7 +1,8 @@
-//! The desktop shell: windows, hotkeys and the one clipboard read per press.
+//! The desktop shell: windows, hotkeys and the one clipboard or screen read
+//! per press.
 //!
 //! What it deliberately does not do is listed in `docs/adr/0001`: no input is
-//! sent to the game, the clipboard is not watched, and the game's memory and
+//! sent to the game, clipboard and screen are not watched, and the game's memory and
 //! network traffic are not touched. Of the game's files only the log is read.
 
 mod account;
@@ -21,6 +22,7 @@ mod start;
 mod startup;
 mod trade;
 mod tray;
+mod trial_screen;
 mod update;
 
 use build::Judge;
@@ -70,6 +72,7 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
                 overlay::hide(&app).await
             }
             HotkeyAction::ClickThrough => overlay::toggle_click_through(&app),
+            HotkeyAction::Trial => read_trial(&app).await,
             HotkeyAction::Trade => search_trade(&app).await,
             HotkeyAction::Analyze => analyze(&app, OverlayView::Summary).await,
             HotkeyAction::Compare => analyze(&app, OverlayView::Compare).await,
@@ -92,6 +95,13 @@ async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
     let session = app.state::<Session>();
     let item = session.item_to_trade(&SystemClipboard(app));
     trade::open(app, &session, item.as_ref()).await
+}
+
+async fn read_trial(app: &AppHandle) -> tauri::Result<()> {
+    let read = trial_screen::read(app).await;
+    app.state::<Session>().read_trial(read).await;
+    overlay::show(app).await?;
+    app.emit("data-changed", ())
 }
 
 /// Replaces every registered hotkey. One that another program holds is
@@ -249,6 +259,9 @@ pub fn run() {
             commands::confirm_roadmap,
             commands::campaign_view,
             commands::save_progress,
+            commands::trial_view,
+            commands::save_trial,
+            commands::choose_trial,
             commands::import_build,
             commands::save_wants,
             commands::remove_build,

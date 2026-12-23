@@ -17,6 +17,7 @@ use market::{PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
+use trial::{Build as TrialBuild, Known, Run, Trial, Verdict};
 use ts_rs::TS;
 
 type Reply<T> = Result<T, String>;
@@ -570,6 +571,59 @@ pub async fn save_progress(
         .save_progress(id, progress.checked())
         .await
         .map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct TrialView {
+    patch: String,
+    checked: String,
+    run: Run,
+    verdict: Verdict,
+    /// What about the character was taken into account.
+    traits: Vec<String>,
+    /// What the player could enter for a better comparison.
+    missing: Vec<String>,
+    known: Vec<Known>,
+}
+
+/// The running Trial of Chaos and how its choices compare.
+#[tauri::command]
+pub async fn trial_view(session: State<'_, Session>) -> Reply<TrialView> {
+    let (profile, equipment) = session.character().await.map_err(text)?;
+    let build = TrialBuild::of(profile.as_ref(), &equipment);
+    let run = session.trial().await.map_err(text)?;
+    let data = Trial::embedded();
+    let words = |all: Vec<&'static str>| all.into_iter().map(str::to_owned).collect();
+    Ok(TrialView {
+        patch: data.patch.clone(),
+        checked: data.checked.clone(),
+        verdict: trial::weigh(&run, &build),
+        run,
+        traits: words(build.labels()),
+        missing: words(build.missing),
+        known: trial::known(),
+    })
+}
+
+/// The player's corrections.
+#[tauri::command]
+pub async fn save_trial(app: AppHandle, session: State<'_, Session>, run: Run) -> Reply<()> {
+    session.change_trial(|old| *old = run).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+/// Records which of the choices the player took in the game.
+#[tauri::command]
+pub async fn choose_trial(app: AppHandle, session: State<'_, Session>, index: usize) -> Reply<()> {
+    session
+        .change_trial(|run| run.choose(index))
+        .await
+        .map_err(text)??;
     changed(&app);
     Ok(())
 }

@@ -21,6 +21,8 @@ import type { Confirmed } from './bindings/Confirmed';
 import type { Progress } from './bindings/Progress';
 import type { Roadmap } from './bindings/Roadmap';
 import type { SettingsView } from './bindings/SettingsView';
+import type { Run } from './bindings/Run';
+import type { TrialView } from './bindings/TrialView';
 import type { UpdateView } from './bindings/UpdateView';
 
 export const api = {
@@ -60,6 +62,9 @@ export const api = {
   confirmRoadmap: (confirmed: Confirmed) => invoke<void>('confirm_roadmap', { confirmed }),
   campaignView: () => invoke<CampaignView>('campaign_view'),
   saveProgress: (progress: Progress) => invoke<void>('save_progress', { progress }),
+  trialView: () => invoke<TrialView>('trial_view'),
+  saveTrial: (run: Run) => invoke<void>('save_trial', { run }),
+  chooseTrial: (index: number) => invoke<void>('choose_trial', { index }),
   importBuild: (data: string) => invoke<void>('import_build', { data }),
   saveWants: (index: number, wants: string[]) => invoke<void>('save_wants', { index, wants }),
   removeBuild: () => invoke<void>('remove_build'),

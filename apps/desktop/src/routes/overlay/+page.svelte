@@ -5,17 +5,21 @@
   import { api, live } from '#lib/api.ts';
   import type { OverlayLayout } from '#lib/bindings/OverlayLayout.ts';
   import type { OverlayState } from '#lib/bindings/OverlayState.ts';
+  import type { TrialView } from '#lib/bindings/TrialView.ts';
   import Advice from '#lib/features/Advice.svelte';
   import CompareTable from '#lib/features/CompareTable.svelte';
   import EnhancePanel from '#lib/features/EnhancePanel.svelte';
   import ItemActions from '#lib/features/ItemActions.svelte';
   import ItemHeading from '#lib/features/ItemHeading.svelte';
   import ModList from '#lib/features/ModList.svelte';
+  import TrialChoices from '#lib/features/TrialChoices.svelte';
   import { price } from '#lib/format.ts';
   import { outlookLabel } from '#lib/labels.ts';
   import { resized } from '#lib/overlay.ts';
 
   let shown = $state<OverlayState | null>(null);
+  let trial = $state.raw<TrialView | null>(null);
+  let trialKey = $state('');
   let opacity = $state(94);
   let closeKey = $state('');
   let throughKey = $state('');
@@ -28,10 +32,12 @@
     document.body.style.background = 'transparent';
     const load = async () => {
       const [state, view, win] = await Promise.all([api.overlayState(), api.settingsView(), api.overlayWindow()]);
+      if (state.view === 'trial') trial = await api.trialView();
       shown = state;
       opacity = view.settings.overlayOpacity;
       const works = (key: string) => (view.takenHotkeys.includes(key) ? '' : key);
       closeKey = works(view.settings.hotkeys.close);
+      trialKey = works(view.settings.hotkeys.trial);
       throughKey = works(view.settings.hotkeys.clickThrough);
       clickThrough = win.clickThrough;
       if (!pull) layout = win.layout;
@@ -112,7 +118,10 @@
   </div>
   <div class="min-h-0 flex-1 overflow-y-auto p-3">
    <div class="flex flex-col gap-3" bind:offsetHeight={content}>
-    {#if a}
+    {#if shown?.view === 'trial' && trial}
+      {#if shown.error}<p class="text-[13px] text-accent" role="alert">{shown.error}</p>{/if}
+      <TrialChoices view={trial} {trialKey} />
+    {:else if a}
       <ItemHeading item={a.item} size="small" />
       <Advice data={a} />
       {#if shown?.view !== 'compare'}

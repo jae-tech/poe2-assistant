@@ -4,6 +4,7 @@ import type { ItemClass } from './bindings/ItemClass';
 import type { ModOrigin } from './bindings/ModOrigin';
 import type { Outlook } from './bindings/Outlook';
 import type { Rarity } from './bindings/Rarity';
+import type { Risk } from './bindings/Risk';
 
 export const rarityLabel: Record<Rarity, string> = {
   normal: '일반',
@@ -30,6 +31,20 @@ export const outlookLabel: Record<Outlook, string> = {
   worse: '지금 장비보다 나쁨',
   same: '착용 중인 장비',
   unknown: '추가 정보 필요'
+};
+
+export const riskLabel: Record<Risk, string> = {
+  low: '낮음',
+  medium: '보통',
+  high: '높음',
+  extreme: '매우 높음'
+};
+
+export const riskTone: Record<Risk, string> = {
+  low: 'text-positive',
+  medium: 'text-text',
+  high: 'text-accent',
+  extreme: 'text-negative'
 };
 
 export const actionTone: Record<Action, string> = {
