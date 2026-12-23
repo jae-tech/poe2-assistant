@@ -879,10 +879,7 @@ pub async fn load_settings(session: &Session) -> Settings {
         .ok()
         .flatten();
     stored
-        .and_then(|mut s| {
-            s.hotkeys.make_room_for_new();
-            s.checked().ok()
-        })
+        .and_then(|s| s.updated().checked().ok())
         .unwrap_or_default()
 }
 

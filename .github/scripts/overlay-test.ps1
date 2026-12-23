@@ -38,10 +38,8 @@ function Title { $game.Refresh(); $game.MainWindowTitle }
 function Clicks { [int](Title).Split(' ')[1] }
 function Keys { [int](Title).Split(' ')[2] }
 function Game-In-Front { [Win.Api]::GetForegroundWindow() -eq $game.MainWindowHandle }
-function Press([byte]$key, [switch]$Alt) {
-  if ($Alt) { [Win.Api]::keybd_event(0x12, 0, 0, 0) }
+function Press([byte]$key) {
   [Win.Api]::keybd_event($key, 0, 0, 0); Start-Sleep -Milliseconds 60; [Win.Api]::keybd_event($key, 0, 2, 0)
-  if ($Alt) { [Win.Api]::keybd_event(0x12, 0, 2, 0) }
   Start-Sleep -Milliseconds 700
 }
 function Page([string]$expression) {
@@ -67,19 +65,11 @@ function Game-Keeps-Keys([string]$when) {
   $before = Keys; Press 0x57
   Check "the game gets a key $when" { (Keys) -gt $before }
 }
-$A, $S, $V, $X = 0x41, 0x53, 0x56, 0x58
+$Analyze, $Close, $Trial, $Through = 0x71, 0x73, 0x76, 0x78
 
 $app = Start-Process target\debug\poe2-companion.exe -PassThru
 Check 'the app opens' { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion')) } 60
 Start-Sleep 5
-# The app tells the game by the name of its program.
-$named = "$env:RUNNER_TEMP\PathOfExile2.exe"
-Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" $named
-$game = Start-Process $named -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.github\scripts\overlay-game.ps1' -PassThru
-Check 'the game opens' { (Title) -like 'game*' } 30
-Click @(100, 600)
-Check 'the game is in front' { Game-In-Front }
-
 Set-Clipboard @'
 Item Class: Two Hand Maces
 Rarity: Rare
@@ -95,7 +85,24 @@ Item Level: 60
 20% increased Physical Damage
 +30 to Strength
 '@
-Press $A -Alt
+
+# Without the game, function keys belong to other programs.
+Press $Analyze
+Start-Sleep 3
+if (Shown) { throw 'the hotkey worked without the game' }
+Write-Host 'ok: the hotkey waits for the game'
+
+# The app knows the game by its program's name.
+$program = "$env:RUNNER_TEMP\PathOfExile_KG.exe"
+Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" $program
+$game = Start-Process $program -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.github\scripts\overlay-game.ps1' -PassThru
+Check 'the game opens' { (Title) -like 'game*' } 30
+Click @(100, 600)
+Check 'the game is in front' { Game-In-Front }
+# The app looks for the game every five seconds.
+Start-Sleep 8
+
+Press $Analyze
 Check 'the overlay appears' { Shown } 20
 Start-Sleep 2
 Shot 'shown'
@@ -149,44 +156,44 @@ Check 'a click goes through to the game' { (Clicks) -eq $before + 1 }
 Game-Keeps-Keys 'after a click through the overlay'
 
 # Closing keeps it on, and the hotkey turns it off without taking the keyboard.
-Press $X -Alt
+Press $Close
 Check 'the overlay closes' { -not (Shown) }
-Press $A -Alt
+Press $Analyze
 Check 'the overlay appears again' { Shown } 20
 if ((Width) -ne $wide) { throw "it forgot its width: $wide, now $(Width)" }
 if ((Box).Left -ne $left) { throw 'it forgot its place' }
 $before = Clicks
 Click $inside
 Check 'clicks still go through' { (Clicks) -eq $before + 1 }
-Press $V -Alt
+Press $Through
 Game-Keeps-Keys 'after the hotkey turns click-through off'
 $before = Clicks
 Click $inside
 if ((Clicks) -ne $before) { throw 'the hotkey did not turn click-through off' }
 Write-Host 'ok: the hotkey gives the overlay its clicks back'
 Click @(100, 600)
-Press $V -Alt
+Press $Through
 Game-Keeps-Keys 'after the hotkey turns click-through on'
 $before = Clicks
 Click $inside
 Check 'the hotkey lets clicks through' { (Clicks) -eq $before + 1 }
-Press $X -Alt
+Press $Close
 
 # One press reads the screen, where the stand-in game shows a trial's choice.
 [void][Win.Api]::SetCursorPos(100, 600)
 if ($env:READING -eq 'true') {
-  Press $S -Alt
+  Press $Trial
   Check 'the overlay names the choice on the screen' { (Shown) -and (Page "document.body.innerText.includes('혼돈의 몬스터 II')") -eq 'true' } 20
   Game-Keeps-Keys 'after the screen was read'
   Shot 'trial'
   # The overlay's own words are not read as further choices.
-  Press $S -Alt
+  Press $Trial
   Start-Sleep 3
   if ((Page "document.querySelectorAll('section').length") -ne '1') { throw 'the overlay read itself' }
   Write-Host 'ok: a second press finds the same single choice'
 } else {
   Write-Host 'skipped: reading the screen, which this change does not touch'
-  Press $A -Alt
+  Press $Analyze
   Check 'the overlay opens for the copies' { Shown } 20
 }
 
@@ -201,7 +208,7 @@ Set-Clipboard 'not an item'
 Start-Sleep 2
 if (-not (Says 'Gloom Bite')) { throw 'a text that is no item changed the overlay' }
 Write-Host 'ok: other text leaves the overlay as it is'
-Press $X -Alt
+Press $Close
 Check 'the overlay closes again' { -not (Shown) }
 
 # Without the overlay, a copy in the game shows the verdict at the mouse.

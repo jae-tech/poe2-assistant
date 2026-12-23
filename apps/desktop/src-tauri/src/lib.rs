@@ -42,6 +42,9 @@ use update::Updates;
 pub struct HotkeyStatus {
     gate: PressGate,
     taken: Mutex<Vec<String>>,
+    /// Whether the game ran when the hotkeys were registered. Held while
+    /// registering, which happens from more than one thread.
+    with_game: Mutex<bool>,
 }
 
 struct SystemClipboard<'a>(&'a AppHandle);
@@ -142,15 +145,21 @@ async fn read_trial(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Replaces every registered hotkey. One that another program holds is
-/// reported in the settings instead of failing the rest.
+/// reported in the settings instead of failing the rest. Function keys on
+/// their own are left to other programs until the game runs.
 fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     let parsed = hotkeys.parse()?;
+    let status = app.state::<HotkeyStatus>();
+    let mut with_game = status.with_game.lock().unwrap();
+    *with_game = app.state::<game::Game>().view().running;
     let shortcuts = app.global_shortcut();
     shortcuts.unregister_all().map_err(|e| e.to_string())?;
-    let status = app.state::<HotkeyStatus>();
     status.gate.reset();
     let mut taken = Vec::new();
     for ((action, shortcut), (_, text)) in parsed.into_iter().zip(hotkeys.entries()) {
+        if hotkey::only_with_game(&shortcut) && !*with_game {
+            continue;
+        }
         let registered = shortcuts.on_shortcut(shortcut, move |app, _, event| {
             on_hotkey(app, action, event.state);
         });
@@ -160,6 +169,20 @@ fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     }
     *status.taken.lock().unwrap() = taken;
     Ok(())
+}
+
+/// Takes or gives back the function keys when the game starts or ends.
+fn hotkeys_follow_game(app: &AppHandle) {
+    let running = app.state::<game::Game>().view().running;
+    if *app.state::<HotkeyStatus>().with_game.lock().unwrap() == running {
+        return;
+    }
+    let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
+    match register_hotkeys(app, &settings.hotkeys) {
+        // The settings show which keys another program holds.
+        Ok(()) => drop(app.emit("data-changed", ())),
+        Err(e) => eprintln!("hotkeys: {e}"),
+    }
 }
 
 /// The folder made by `engine/build.sh`. An app built without it still works
