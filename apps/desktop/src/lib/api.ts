@@ -20,6 +20,7 @@ import type { Settings } from './bindings/Settings';
 import type { Confirmed } from './bindings/Confirmed';
 import type { Progress } from './bindings/Progress';
 import type { Roadmap } from './bindings/Roadmap';
+import type { GlossaryView } from './bindings/GlossaryView';
 import type { SettingsView } from './bindings/SettingsView';
 import type { Run } from './bindings/Run';
 import type { TrialView } from './bindings/TrialView';
@@ -72,6 +73,9 @@ export const api = {
   addPrice: (price: NewPrice) => invoke<void>('add_price', { price }),
   deletePrice: (id: number) => invoke<void>('delete_price', { id }),
   settingsView: () => invoke<SettingsView>('settings_view'),
+  glossaryView: () => invoke<GlossaryView | null>('glossary_view'),
+  importGlossary: (data: string) => invoke<void>('import_glossary', { data }),
+  removeGlossary: () => invoke<void>('remove_glossary'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
   deleteRecords: () => invoke<void>('delete_records'),
   updateView: () => invoke<UpdateView>('update_view'),

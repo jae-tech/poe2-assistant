@@ -3,9 +3,9 @@
 use build_file::{BuildFile, BuildFileError, BuildSkill, SlotGuide, guide_at, want};
 use build_fit::{Guide, SkillDamage, SlotGuidance};
 use domain::{EquipSlot, Equipment, Item, Profile};
-use pob::{Calculator, Enemy, EngineError, Loadout, Swap};
+use pob::{Calculator, Enemy, EngineError, Glossary, Loadout, Summary, Swap};
 use std::collections::{BTreeMap, BTreeSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::async_runtime::{spawn, spawn_blocking};
@@ -41,6 +41,7 @@ struct Running {
 
 pub struct Judge {
     calculator: Arc<Calculator>,
+    glossary: PathBuf,
     running: Arc<Mutex<Running>>,
     /// Called when results are ready that somebody stopped waiting for.
     ready: Arc<dyn Fn() + Send + Sync>,
@@ -48,9 +49,12 @@ pub struct Judge {
 
 impl Judge {
     /// `engine` is the folder made by `engine/build.sh`; it may be missing.
-    pub fn new(engine: PathBuf, ready: impl Fn() + Send + Sync + 'static) -> Self {
+    /// So may the player's glossary in `own`, the app's data folder.
+    pub fn new(engine: PathBuf, own: &Path, ready: impl Fn() + Send + Sync + 'static) -> Self {
+        let glossary = own.join("glossary.json");
         Self {
-            calculator: Arc::new(Calculator::new(engine)),
+            calculator: Arc::new(Calculator::new(engine).with_glossary(glossary.clone())),
+            glossary,
             running: Arc::default(),
             ready: Arc::new(ready),
         }
@@ -59,6 +63,41 @@ impl Judge {
     /// Ends Path of Building. Waits for a calculation that is going on.
     pub fn stop(&self) {
         self.calculator.stop();
+    }
+
+    /// What the player's glossary holds, if there is one.
+    pub async fn glossary(&self) -> Option<Summary> {
+        let calculator = self.calculator.clone();
+        spawn_blocking(move || calculator.words().ok()?.glossary().cloned())
+            .await
+            .ok()?
+    }
+
+    /// Keeps a copy of the glossary the player chose, or removes it.
+    pub async fn set_glossary(&self, data: Option<String>) -> Result<(), String> {
+        let (calculator, file) = (self.calculator.clone(), self.glossary.clone());
+        spawn_blocking(move || {
+            match data {
+                Some(data) => {
+                    Glossary::read(&data).map_err(|e| e.to_string())?;
+                    // Written beside it first, so a full disk keeps the old one.
+                    let new = file.with_extension("new");
+                    std::fs::write(&new, data)
+                        .and_then(|()| std::fs::rename(&new, &file))
+                        .map_err(|e| format!("용어집을 저장하지 못했습니다. ({e})"))?;
+                }
+                None => match std::fs::remove_file(&file) {
+                    Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+                        return Err(format!("용어집을 삭제하지 못했습니다. ({e})"));
+                    }
+                    _ => {}
+                },
+            }
+            calculator.read_words_again();
+            Ok(())
+        })
+        .await
+        .map_err(|e| e.to_string())?
     }
 
     /// Loads the word list on first use.
@@ -263,4 +302,34 @@ fn wants(ids: &[String]) -> Vec<(String, Vec<String>)> {
             (w.label.to_owned(), stats)
         })
         .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tauri::async_runtime::block_on;
+
+    #[test]
+    fn a_glossary_is_kept_until_it_is_removed() {
+        let own = std::env::temp_dir().join(format!("glossary-{}", std::process::id()));
+        std::fs::create_dir_all(&own).unwrap();
+        let start = || Judge::new("nowhere".into(), &own, || ());
+        let judge = start();
+        assert_eq!(block_on(judge.glossary()), None);
+        assert!(block_on(judge.set_glossary(None)).is_ok());
+
+        let good = r##"{"format": 1, "made": "2026-01-02",
+            "names": [{"kind": "gem", "ko": "시험 젬", "en": "Test Gem"}],
+            "stats": [{"ko": "시험 #", "en": "Test #"}]}"##;
+        block_on(judge.set_glossary(Some(good.into()))).unwrap();
+        assert!(block_on(judge.set_glossary(Some("{}".into()))).is_err());
+        // Both the running app and the next start know it.
+        for judge in [&judge, &start()] {
+            assert_eq!(block_on(judge.glossary()).unwrap().made, "2026-01-02");
+        }
+
+        block_on(judge.set_glossary(None)).unwrap();
+        assert_eq!(block_on(judge.glossary()), None);
+        std::fs::remove_dir_all(&own).unwrap();
+    }
 }

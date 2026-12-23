@@ -434,7 +434,7 @@ mod tests {
     fn what_the_player_turned_off_stays_off() {
         use tauri::async_runtime::block_on;
         let store = block_on(persistence::Store::in_memory()).unwrap();
-        let judge = crate::build::Judge::new("nowhere".into(), || ());
+        let judge = crate::build::Judge::new("nowhere".into(), "nowhere".as_ref(), || ());
         let session = Session::new(store, judge, crate::prices::Prices::offline());
         let updates = Updates::default();
         block_on(load_choices(&session, &updates));
@@ -451,7 +451,7 @@ mod tests {
     fn an_installer_that_changed_nothing_is_noticed_once() {
         use tauri::async_runtime::block_on;
         let store = block_on(persistence::Store::in_memory()).unwrap();
-        let judge = crate::build::Judge::new("nowhere".into(), || ());
+        let judge = crate::build::Judge::new("nowhere".into(), "nowhere".as_ref(), || ());
         let session = Session::new(store, judge, crate::prices::Prices::offline());
         let start = |installed: Option<&str>| {
             if let Some(version) = installed {
@@ -491,7 +491,7 @@ mod tests {
     fn windows_starts_it_in_the_tray_unless_the_player_just_updated() {
         use tauri::async_runtime::block_on;
         let store = block_on(persistence::Store::in_memory()).unwrap();
-        let judge = crate::build::Judge::new("nowhere".into(), || ());
+        let judge = crate::build::Judge::new("nowhere".into(), "nowhere".as_ref(), || ());
         let session = Session::new(store, judge, crate::prices::Prices::offline());
         assert!(block_on(starts_in_tray(&session, true)));
         let version = Some(env!("CARGO_PKG_VERSION"));
@@ -506,7 +506,7 @@ mod tests {
         let start = |version: &str| {
             let store = block_on(persistence::Store::in_memory()).unwrap();
             block_on(store.set_setting(QUIET_START_KEY, &Some(version))).unwrap();
-            let judge = crate::build::Judge::new("nowhere".into(), || ());
+            let judge = crate::build::Judge::new("nowhere".into(), "nowhere".as_ref(), || ());
             let session = Session::new(store, judge, crate::prices::Prices::offline());
             [
                 block_on(starts_in_tray(&session, false)),

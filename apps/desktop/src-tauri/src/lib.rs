@@ -173,7 +173,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let store =
         tauri::async_runtime::block_on(persistence::Store::open(&folder.join("companion.db")))?;
     let handle = app.handle().clone();
-    let judge = Judge::new(engine_folder(app)?, move || {
+    let judge = Judge::new(engine_folder(app)?, &folder, move || {
         let _ = handle.emit("data-changed", ());
     });
     let handle = app.handle().clone();
@@ -285,6 +285,9 @@ pub fn run() {
             commands::add_price,
             commands::delete_price,
             commands::settings_view,
+            commands::glossary_view,
+            commands::import_glossary,
+            commands::remove_glossary,
             commands::save_settings,
             commands::delete_records,
             commands::update_view,

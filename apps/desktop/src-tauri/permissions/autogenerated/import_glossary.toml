@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-import-glossary"
+description = "Enables the import_glossary command without any pre-configured scope."
+commands.allow = ["import_glossary"]
+
+[[permission]]
+identifier = "deny-import-glossary"
+description = "Denies the import_glossary command without any pre-configured scope."
+commands.deny = ["import_glossary"]
