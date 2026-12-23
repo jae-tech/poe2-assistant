@@ -186,8 +186,7 @@ fn every_korean_rare_modifier_is_recognised_or_reported() {
     assert_eq!(known(&fixture!("ko/ring_rare_ruby.txt")), (7, 7));
     assert_eq!(known(&fixture!("ko/gloves_rare_hybrid.txt")), (4, 4));
     assert_eq!(known(&fixture!("ko/body_rare_evasion.txt")), (4, 4));
-    // The thorns line is not in the dictionary yet.
-    assert_eq!(known(&fixture!("ko/body_rare_energy_shield.txt")), (6, 7));
+    assert_eq!(known(&fixture!("ko/body_rare_energy_shield.txt")), (7, 7));
 }
 
 #[test]
@@ -295,4 +294,41 @@ mod properties {
             prop_assert!(item.unknown_lines.contains(&extra) || item.mods.iter().flat_map(|m| &m.lines).any(|l| l.raw == extra));
         }
     }
+}
+
+#[test]
+fn knows_every_line_of_the_items_players_reported() {
+    let unknown: Vec<String> = [
+        fixture!("ko/talisman_rare.txt"),
+        fixture!("ko/helmet_rare_deflection.txt"),
+        fixture!("ko/body_rare_bleed_duration.txt"),
+        fixture!("ko/belt_rare_utility.txt"),
+    ]
+    .iter()
+    .flat_map(|i| {
+        let lines = i.mods.iter().flat_map(|m| &m.lines);
+        let unread = lines.filter(|l| l.stat.is_none()).map(|l| l.text.clone());
+        unread.chain(i.unknown_lines.clone()).collect::<Vec<_>>()
+    })
+    .collect();
+    assert_eq!(unknown, Vec::<String>::new());
+}
+
+#[test]
+fn a_number_in_the_wording_is_not_a_roll() {
+    let staff = |line: &str| {
+        let text = format!(
+            "아이템 종류: 지팡이\n아이템 희귀도: 희귀\n이름\n베이스\n--------\n{{ 접미어 속성 부여 \"-\" (등급: 1) }}\n{line}"
+        );
+        let item = parse(&text).unwrap();
+        item.mods[0].lines[0].clone()
+    };
+    let known = staff("주문 스킬이 14(10-15)%의 확률로 투사체 2개 추가 발사");
+    assert_eq!(known.stat.as_deref(), Some("spell_projectile_chance"));
+    let values: Vec<_> = known.values.iter().map(|v| v.value).collect();
+    assert_eq!(values, [14.0]);
+    assert_eq!(
+        staff("주문 스킬이 14%의 확률로 투사체 3개 추가 발사").stat,
+        None
+    );
 }

@@ -107,7 +107,15 @@ pub fn mod_line(raw: &str, locale: Locale, class: ItemClass) -> (ModLine, Marks)
         )
     });
 
-    let found = crate::catalog().find(locale, &template);
+    // Another number in the wording makes it another modifier.
+    let found = crate::catalog().find(locale, &template).filter(|m| {
+        m.fixed
+            .iter()
+            .all(|f| values.get(f.place).is_some_and(|v| v.value == f.number))
+    });
+    for f in found.iter().flat_map(|m| m.fixed).rev() {
+        values.remove(f.place);
+    }
     if found.is_some_and(|m| m.negated) {
         for v in &mut values {
             v.value = -v.value;

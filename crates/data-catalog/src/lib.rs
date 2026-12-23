@@ -126,7 +126,49 @@ pub struct Catalog {
     pub rules: Rules,
     stats: Vec<StatDef>,
     by_id: HashMap<String, usize>,
-    by_template: HashMap<(Locale, String), usize>,
+    by_template: HashMap<(Locale, String), Template>,
+}
+
+struct Template {
+    stat: usize,
+    fixed: Vec<Fixed>,
+}
+
+/// A number that belongs to the wording, such as the 2 in "#% chance to fire
+/// 2 additional Projectiles". `place` counts all numbers of the line from 0.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fixed {
+    pub place: usize,
+    pub number: f64,
+}
+
+/// Turns a written template into the form the parser looks up, where every
+/// number is a `#`. "1초마다" and "1회당" stay as the parser leaves them.
+fn read_template(written: &str) -> (String, Vec<Fixed>) {
+    let mut key = String::new();
+    let mut fixed = Vec::new();
+    let mut place = 0;
+    let mut rest = written;
+    while let Some(at) = rest.find(|c: char| c == '#' || c.is_ascii_digit()) {
+        key.push_str(&rest[..at]);
+        rest = &rest[at..];
+        let digits = rest
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(rest.len());
+        let (text, after) = rest.split_at(digits.max(1));
+        rest = after;
+        if text != "#" && (after.starts_with("초마다") || after.starts_with("회당")) {
+            key.push_str(text);
+            continue;
+        }
+        if let Ok(number) = text.parse() {
+            fixed.push(Fixed { place, number });
+        }
+        key.push('#');
+        place += 1;
+    }
+    key.push_str(rest);
+    (key.to_lowercase(), fixed)
 }
 
 /// A matched line. `negated` means the text said "reduced" where the
@@ -135,6 +177,8 @@ pub struct Catalog {
 pub struct Match<'a> {
     pub stat: &'a StatDef,
     pub negated: bool,
+    /// Numbers that are wording and not the modifier's value.
+    pub fixed: &'a [Fixed],
 }
 
 const OPPOSITES: [(&str, &str); 5] = [
@@ -164,11 +208,10 @@ impl Catalog {
         let mut by_template = HashMap::new();
         for (i, s) in file.stats.iter().enumerate() {
             by_id.insert(s.id.clone(), i);
-            for t in &s.ko {
-                by_template.insert((Locale::Ko, t.to_lowercase()), i);
-            }
-            for t in &s.en {
-                by_template.insert((Locale::En, t.to_lowercase()), i);
+            let ko = s.ko.iter().map(|t| (Locale::Ko, t));
+            for (locale, written) in ko.chain(s.en.iter().map(|t| (Locale::En, t))) {
+                let (key, fixed) = read_template(written);
+                by_template.insert((locale, key), Template { stat: i, fixed });
             }
         }
         Ok(Self {
@@ -190,25 +233,21 @@ impl Catalog {
 
     /// Looks up a line whose numbers were replaced by `#`.
     pub fn find(&self, locale: Locale, template: &str) -> Option<Match<'_>> {
-        let get = |t: &str| {
-            self.by_template
-                .get(&(locale, t.to_lowercase()))
-                .map(|&i| &self.stats[i])
+        let get = |t: &str, negated| {
+            let found = self.by_template.get(&(locale, t.to_lowercase()))?;
+            Some(Match {
+                stat: &self.stats[found.stat],
+                negated,
+                fixed: &found.fixed,
+            })
         };
-        if let Some(stat) = get(template) {
-            return Some(Match {
-                stat,
-                negated: false,
-            });
+        if let Some(found) = get(template, false) {
+            return Some(found);
         }
         OPPOSITES
             .iter()
             .filter(|(from, _)| template.contains(from))
-            .find_map(|(from, to)| get(&template.replace(from, to)))
-            .map(|stat| Match {
-                stat,
-                negated: true,
-            })
+            .find_map(|(from, to)| get(&template.replace(from, to), true))
     }
 
     /// What wearing the item adds, by stat. Lines already contained in the

@@ -5,7 +5,7 @@
 | Pretendard | npm `pretendard` | SIL OFL 1.1 |
 | Noto Serif KR | npm `@fontsource/noto-serif-kr` | SIL OFL 1.1 |
 | 앱 아이콘, 메뉴 아이콘, 추천 테두리 | `src-tauri/icons`, `Icon.svelte`, `app.css` | 이 프로젝트에서 직접 그림 |
-| 옵션 사전 | `crates/data-catalog/data/stats.json` | 직접 작성. 문구는 실제로 복사한 아이템 글과 공개 자료(poe2db.tw, Exiled Exchange 2)로 확인 |
+| 옵션 사전 | `crates/data-catalog/data/stats.json` | 직접 작성. 문구는 실제로 복사한 아이템 글과 공개 자료(poe2db.tw, Exiled Exchange 2, repoe-fork/poe2)로 확인. 문구는 Grinding Gear Games의 것. 일반 접두어와 접미어, 타락 옵션은 낚싯대를 빼고 모두 있고, 모독 옵션과 베이스 고유의 고정 옵션은 일부만 있음 |
 | 직업과 전직 이름 | `apps/desktop/src/lib/classes.ts` | 직접 작성. 1.0 기준 이름을 poe2db.tw와 인벤 글로 확인 |
 | 퀘스트 보상과 시련 조건 | `crates/campaign/data/campaign.json` | 직접 작성. 1.0 기준 사실을 여러 공개 글로 맞춰 보고, 이름은 poe2db.tw의 한국어 표기로 확인([ADR-009](../adr/0009-campaign.md)) |
 | 룬과 영혼 핵 | `crates/enhance/data/augments.json` | 추천에 쓰는 것만 골라 정리. 이름과 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에서 확인. 문구는 Grinding Gear Games의 것([ADR-010](../adr/0010-enhance.md)) |
@@ -14,7 +14,7 @@
 | 글자 인식 시험 화면 | `crates/capture/tests/screens` | 직접 그림. 게임 화면이 아님 |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |
 | 판매 가치 기준 | `crates/item-value/data/resale.json` | 부위별로 많이 찾는 옵션은 직접 정한 가설. 기준 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에 있는 옵션 등급에서 고름([ADR-012](../adr/0012-resale.md)) |
-| 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 14개 |
+| 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 20개 |
 | 영어 테스트 아이템 | `crates/item-parser/tests/fixtures/en` | 게임 형식에 맞춰 지어낸 글 |
 
 앱 아이콘의 원본은 `src-tauri/icons/source`의 SVG입니다. `icon.svg`는 64px 이상, `icon-16.svg`부터 `icon-48.svg`까지는 그 크기의 픽셀에 맞춰 따로 그린 것입니다. `icon.ico`는 이 그림들을 묶은 것이며, Tauri가 첫 그림을 창 아이콘으로 쓰므로 32px를 맨 앞에 둡니다.
