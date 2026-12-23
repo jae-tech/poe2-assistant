@@ -12,7 +12,8 @@
   const keys: [keyof Hotkeys, string, string][] = [
     ['analyze', '복사한 아이템 분석', '복사한 아이템을 분석해 오버레이로 보여줍니다.'],
     ['compare', '착용 장비와 비교', '복사한 아이템을 분석해 비교표부터 보여줍니다.'],
-    ['close', '오버레이 닫기', '']
+    ['trade', '거래소에서 비슷한 매물 보기', '복사한 아이템과 비슷한 매물을 게임 위에 거래소 창으로 띄웁니다.'],
+    ['close', '오버레이와 거래소 창 닫기', '']
   ];
 
   const load = async () => (view = await api.settingsView());

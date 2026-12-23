@@ -5,12 +5,13 @@ use crate::game::{Game, GameView};
 use crate::session::{ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::update::{self, After, UpdateView, Updates};
-use crate::{HotkeyStatus, overlay, portal, register_hotkeys};
+use crate::{HotkeyStatus, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
 use build_file::{BuildFile, BuildSkill, SlotGuide, WANTS, Want, want};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
+use roadmap::{Confirmed, Situation, Step};
 use serde::{Deserialize, Serialize};
 use tauri::{AppHandle, Emitter, Manager, State};
 use ts_rs::TS;
@@ -64,6 +65,13 @@ pub async fn overlay_state(session: State<'_, Session>) -> Reply<OverlayState> {
 #[tauri::command]
 pub async fn hide_overlay(app: AppHandle) -> Reply<()> {
     overlay::hide(&app).await.map_err(text)
+}
+
+/// Searches the official trade site for items like this one.
+#[tauri::command]
+pub async fn open_trade(app: AppHandle, session: State<'_, Session>, raw: String) -> Reply<()> {
+    let item = item_parser::parse(&raw).map_err(text)?;
+    trade::open(&app, &session, Some(&item)).await.map_err(text)
 }
 
 #[tauri::command]
@@ -429,6 +437,58 @@ pub async fn build_check(session: State<'_, Session>) -> Reply<Option<BuildCheck
     }))
 }
 
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Roadmap {
+    level: u32,
+    /// The most urgent first, three at most.
+    steps: Vec<Step>,
+    confirmed: Confirmed,
+}
+
+/// What to change next. `None` without a build file or a level.
+#[tauri::command]
+pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
+    let (profile, equipment) = session.character().await.map_err(text)?;
+    let build = session.build().await.map_err(text)?;
+    let (Some(profile), Some(build)) = (profile, build) else {
+        return Ok(None);
+    };
+    let Some(level) = profile.stats.level else {
+        return Ok(None);
+    };
+    let confirmed = session.confirmed(profile.id).await.map_err(text)?;
+    let situation = Situation {
+        level,
+        profile: &profile,
+        equipment: &equipment,
+        guides: &build.guides,
+        skills: &session.judge.skills(&build.file).await?,
+        passives: &build.file.passives(),
+        confirmed,
+    };
+    Ok(Some(Roadmap {
+        level,
+        steps: roadmap::steps(&situation, Catalog::embedded()),
+        confirmed,
+    }))
+}
+
+/// Remembers up to which level the player's own gems and passives follow the
+/// build file. The app cannot read them.
+#[tauri::command]
+pub async fn confirm_roadmap(
+    app: AppHandle,
+    session: State<'_, Session>,
+    confirmed: Confirmed,
+) -> Reply<()> {
+    let id = active_id(&session).await?;
+    session.confirm(id, confirmed).await.map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
 async fn active_id(session: &Session) -> Reply<i64> {
     let profile = session.store.active_profile().await.map_err(text)?;
     Ok(profile.ok_or("먼저 캐릭터를 등록해 주세요.")?.id)
@@ -442,6 +502,11 @@ pub async fn import_build(app: AppHandle, session: State<'_, Session>, data: Str
     session
         .store
         .set_build(id, &data, &guides)
+        .await
+        .map_err(text)?;
+    // Another file asks for other gems and passives.
+    session
+        .confirm(id, Confirmed::default())
         .await
         .map_err(text)?;
     character_changed(&app);
@@ -547,7 +612,12 @@ pub async fn load_settings(session: &Session) -> Settings {
         .await
         .ok()
         .flatten();
-    stored.and_then(|s| s.checked().ok()).unwrap_or_default()
+    stored
+        .and_then(|mut s| {
+            s.hotkeys.make_room_for_trade();
+            s.checked().ok()
+        })
+        .unwrap_or_default()
 }
 
 #[tauri::command]

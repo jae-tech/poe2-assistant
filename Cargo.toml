@@ -19,9 +19,12 @@ item-value = { path = "crates/item-value" }
 market = { path = "crates/market" }
 persistence = { path = "crates/persistence" }
 pob = { path = "crates/pob" }
+roadmap = { path = "crates/roadmap" }
 
 proptest = "1.12"
 regex = "1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls-no-provider"] }
+rustls = { version = "0.23", default-features = false, features = ["ring"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.11"

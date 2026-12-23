@@ -3,7 +3,7 @@
   import type { Analysis } from '#lib/bindings/Analysis.ts';
   import type { PriceKind } from '#lib/bindings/PriceKind.ts';
   import type { PriceObservation } from '#lib/bindings/PriceObservation.ts';
-  import { num, when } from '#lib/format.ts';
+  import { num, price, when } from '#lib/format.ts';
 
   let { data, league = '' }: { data: Analysis; league?: string } = $props();
 
@@ -34,7 +34,17 @@
   }
 </script>
 
-{#if data.market.status === 'unknown'}
+{#if data.global}
+  {const g = $derived(data.global)}
+  <p class="title text-[20px] leading-tight">{price(g)}</p>
+  <p class="mb-2 text-[13px] text-muted">
+    글로벌 시세, {g.league}{g.listings !== null ? `, 매물 ${g.listings}개` : ''}
+    <span class="block text-[12px]">poe.ninja, {when(g.at)}</span>
+  </p>
+{/if}
+{#if data.global && data.market.status === 'unknown'}
+  <!-- The global price says enough until the player notes one. -->
+{:else if data.market.status === 'unknown'}
   <p class="title text-[20px] text-muted">시세 정보 없음</p>
   <p class="mt-1 text-[13px]">거래소에서 확인한 가격을 기록하면 여기에 표시됩니다.</p>
 {:else}

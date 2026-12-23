@@ -13,14 +13,17 @@ mod game;
 mod hotkey;
 mod overlay;
 mod portal;
+mod prices;
 mod session;
 mod settings;
 mod start;
+mod trade;
 mod tray;
 mod update;
 
 use build::Judge;
 use hotkey::{HotkeyAction, Hotkeys, PressGate};
+use prices::Prices;
 use session::{OverlayView, ReadClipboard, Session};
 use std::path::PathBuf;
 use std::sync::Mutex;
@@ -60,7 +63,11 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let done = match action {
-            HotkeyAction::Close => overlay::hide(&app).await,
+            HotkeyAction::Close => {
+                portal::hide_trade(&app);
+                overlay::hide(&app).await
+            }
+            HotkeyAction::Trade => search_trade(&app).await,
             HotkeyAction::Analyze => analyze(&app, OverlayView::Summary).await,
             HotkeyAction::Compare => analyze(&app, OverlayView::Compare).await,
         };
@@ -76,6 +83,12 @@ async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
         .await;
     overlay::show(app).await?;
     app.emit("data-changed", ())
+}
+
+async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
+    let session = app.state::<Session>();
+    let item = session.item_to_trade(&SystemClipboard(app));
+    trade::open(app, &session, item.as_ref()).await
 }
 
 /// Replaces every registered hotkey. One that another program holds is
@@ -135,7 +148,12 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let judge = Judge::new(engine_folder(app)?, move || {
         let _ = handle.emit("data-changed", ());
     });
-    app.manage(Session::new(store, judge));
+    let handle = app.handle().clone();
+    let prices = Prices::new(move || {
+        let _ = handle.emit("data-changed", ());
+    });
+    app.manage(Session::new(store, judge, prices));
+    app.manage(trade::Trade::default());
     app.manage(HotkeyStatus::default());
     app.manage(game::Game::default());
     app.manage(account::Account::default());
@@ -185,6 +203,7 @@ pub fn run() {
             commands::analyze_text,
             commands::overlay_state,
             commands::hide_overlay,
+            commands::open_trade,
             commands::recent_items,
             commands::saved_items,
             commands::save_item,
@@ -209,6 +228,8 @@ pub fn run() {
             commands::unequip,
             commands::build_view,
             commands::build_check,
+            commands::roadmap,
+            commands::confirm_roadmap,
             commands::import_build,
             commands::save_wants,
             commands::remove_build,

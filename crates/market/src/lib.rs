@@ -1,5 +1,11 @@
 //! Prices the player saw and typed in. This crate never talks to a network
 //! and never estimates: with no observation the answer is "unknown".
+//! `global` reads published prices and `trade` words a search for the player.
+
+mod global;
+pub mod trade;
+
+pub use global::{EnglishName, GlobalPrice, PriceTable};
 
 use domain::{Item, Rarity};
 use serde::{Deserialize, Serialize};
