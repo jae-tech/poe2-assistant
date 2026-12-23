@@ -5,7 +5,7 @@ use crate::build::{Build, Judge};
 use crate::prices::Prices;
 use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
-use domain::{EquipSlot, Equipment, Item, Profile};
+use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile};
 use game_log::{Happening, Seen};
 use market::EnglishName;
 use persistence::{Store, StoreError, now};
@@ -300,7 +300,8 @@ impl Session {
         // ones the player registered stay.
         let has_flasks = items.keys().any(|slot| slot.is_flask());
         for slot in EquipSlot::ALL {
-            if slot.is_flask() && !has_flasks {
+            // The site's list has no jewels, so those stay as well.
+            if slot.is_jewel() || slot.is_flask() && !has_flasks {
                 continue;
             }
             let raw = items.remove(&slot);
@@ -439,11 +440,22 @@ impl Session {
         let build = self.build().await.map_err(|e| e.to_string())?;
         let guide = match (&build, &profile) {
             // It says nothing about flasks, and they add no damage.
-            (Some(build), Some(profile)) if !item.class.is_flask() => Some(
+            (Some(build), Some(profile)) if item.goods.is_none() && !item.class.is_flask() => Some(
                 self.judge
                     .guide(build, profile, &equipment, &item, deadline)
                     .await,
             ),
+            _ => None,
+        };
+        // Runes are weighed for every worn item, gems against the whole file.
+        let guide = match (&build, &profile, item.goods) {
+            (Some(build), Some(profile), Some(GoodsKind::Augment)) => {
+                Some(crate::build::notes(build, profile.stats.level.unwrap_or(1)))
+            }
+            _ => guide,
+        };
+        let gems = match (&build, item.goods.is_some_and(GoodsKind::is_gem)) {
+            (Some(build), true) => Some(self.judge.gems(build).await),
             _ => None,
         };
         let league = profile.as_ref().map_or("", |p| p.league.as_str());
@@ -461,6 +473,7 @@ impl Session {
             profile: profile.as_ref(),
             equipment: &equipment,
             guide: guide.as_ref(),
+            gems: gems.as_deref(),
             global,
         };
         let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;

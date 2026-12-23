@@ -273,6 +273,7 @@ fn guide(slot: EquipSlot, guidance: SlotGuidance) -> Guide {
     Guide {
         build_name: "Test".to_owned(),
         slots: BTreeMap::from([(slot, guidance)]),
+        ..Guide::default()
     }
 }
 
@@ -388,6 +389,7 @@ fn swap_boots(old: &str, new: &str) -> SlotComparison {
     let guide = Guide {
         build_name: "시험".into(),
         slots: [(EquipSlot::Boots, guidance)].into(),
+        ..Guide::default()
     };
     let e = worn([(EquipSlot::Boots, item("Boots", "Old", old))]);
     let new = item("Boots", "New", new);

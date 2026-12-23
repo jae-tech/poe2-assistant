@@ -5,9 +5,11 @@
 //! [`Guide`] when the player has imported a build file.
 
 mod flask;
+mod jewel;
 
 use data_catalog::{BuildType, Catalog};
 use domain::*;
+pub use jewel::{JewelFit, JewelLine, JewelUse};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use ts_rs::TS;
@@ -44,6 +46,8 @@ pub struct StatDelta {
     pub percent: bool,
     pub before: f64,
     pub after: f64,
+    /// Whether this build gains or loses by it.
+    pub matters: bool,
 }
 
 impl StatDelta {
@@ -99,6 +103,15 @@ pub struct SlotGuidance {
 pub struct Guide {
     pub build_name: String,
     pub slots: BTreeMap<EquipSlot, SlotGuidance>,
+    /// What the notes of all slots want together, for jewels.
+    pub overall: Option<BuildType>,
+    /// The notes about both hands.
+    pub hand_notes: String,
+    /// Names of the skills in use.
+    pub skills: Vec<String>,
+    /// What each line of a jewel adds to the skill damage on its own, by its
+    /// text. 0.03 is three percent. Empty when nothing was calculated.
+    pub line_damage: BTreeMap<String, f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -134,6 +147,8 @@ pub struct BuildFitResult {
     pub build_label: Option<String>,
     /// Slots with a registered item come first, the best of them leading. Empty when the item cannot be equipped at all.
     pub slots: Vec<SlotComparison>,
+    /// For jewels only.
+    pub jewel: Option<JewelFit>,
 }
 
 /// A summed change of about half a good modifier.
@@ -230,6 +245,17 @@ pub fn wanted(guidance: &SlotGuidance) -> BuildType {
     }
 }
 
+/// The notes of several slots as one: each stat as much as the slot that wants
+/// it most. `None` when no note names a stat.
+pub fn overall(slots: &[SlotGuidance]) -> Option<BuildType> {
+    let mut all = wanted(&SlotGuidance::default());
+    for (stat, weight) in slots.iter().flat_map(|s| wanted(s).weights) {
+        let most = all.weights.entry(stat).or_insert(0.0);
+        *most = most.max(weight);
+    }
+    (!all.weights.is_empty()).then_some(all)
+}
+
 /// `guide` holds what an imported build file says; it takes the place of the
 /// chosen build type in every slot it describes.
 pub fn evaluate(
@@ -244,11 +270,22 @@ pub fn evaluate(
         .and_then(|id| catalog.rules.build_type(id));
     let stats = profile.map(|p| p.stats.clone()).unwrap_or_default();
 
-    let mut slots: Vec<SlotComparison> = candidate
-        .class
-        .slots()
-        .iter()
-        .map(|&slot| {
+    let jewel = (candidate.class == ItemClass::Jewel)
+        .then(|| jewel::Judge::new(build, equipment, guide, catalog));
+    let mut fits: Vec<EquipSlot> = candidate.class.slots().to_vec();
+    if jewel.is_some() {
+        // One empty socket is like another, and there may be none.
+        fits.retain(|s| equipment.contains_key(s));
+        if fits.is_empty() {
+            fits.push(EquipSlot::JEWELS[0]);
+        }
+    }
+    let mut slots: Vec<SlotComparison> = fits
+        .into_iter()
+        .map(|slot| {
+            if let Some(judge) = &jewel {
+                return judge.compare(candidate, slot, profile, equipment);
+            }
             if slot.is_flask() {
                 return flask::compare(candidate, slot, profile, equipment, catalog);
             }
@@ -279,6 +316,7 @@ pub fn evaluate(
             .map(|g| format!("빌드 파일 \"{}\"", g.build_name))
             .or_else(|| build.map(|b| format!("{} 빌드", b.label))),
         slots,
+        jewel: jewel.map(|j| j.fit(candidate)),
     }
 }
 
@@ -392,6 +430,7 @@ fn compare(
                 percent: def.percent,
                 before: b,
                 after: a,
+                matters: true,
             })
         })
         .collect();

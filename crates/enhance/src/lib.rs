@@ -90,9 +90,17 @@ pub struct Situation<'a> {
     pub valuable: bool,
 }
 
-/// `None` for what cannot be worn, and for flasks, which follow other rules.
+/// All tiers of one rune or soul core share a family. `None` for one whose
+/// worth the app cannot tell.
+pub fn augment_family(name: &str) -> Option<&'static str> {
+    let known = augments::all().iter().find(|a| a.name == name)?;
+    Some(&known.family)
+}
+
+/// `None` for what cannot be worn, and for flasks and jewels, which follow
+/// other rules.
 pub fn advise(item: &Item, now: &Situation, catalog: &Catalog) -> Option<Enhancement> {
-    if item.class.slots().is_empty() || item.class.is_flask() {
+    if item.class.slots().is_empty() || item.class.is_flask() || item.class == ItemClass::Jewel {
         return None;
     }
     let outlook = now.slot.map_or(Outlook::Unknown, |s| s.outlook);

@@ -1,3 +1,4 @@
+use crate::goods::*;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -40,10 +41,18 @@ pub enum EquipSlot {
     Charm1,
     Charm2,
     Charm3,
+    Jewel1,
+    Jewel2,
+    Jewel3,
+    Jewel4,
+    Jewel5,
+    Jewel6,
+    Jewel7,
+    Jewel8,
 }
 
 impl EquipSlot {
-    pub const ALL: [EquipSlot; 15] = [
+    pub const ALL: [EquipSlot; 23] = [
         Self::MainHand,
         Self::OffHand,
         Self::Helmet,
@@ -59,13 +68,37 @@ impl EquipSlot {
         Self::Charm1,
         Self::Charm2,
         Self::Charm3,
+        Self::Jewel1,
+        Self::Jewel2,
+        Self::Jewel3,
+        Self::Jewel4,
+        Self::Jewel5,
+        Self::Jewel6,
+        Self::Jewel7,
+        Self::Jewel8,
     ];
 
     pub const CHARMS: [EquipSlot; 3] = [Self::Charm1, Self::Charm2, Self::Charm3];
 
+    /// Sockets of the passive tree. Which one is which is not known.
+    pub const JEWELS: [EquipSlot; 8] = [
+        Self::Jewel1,
+        Self::Jewel2,
+        Self::Jewel3,
+        Self::Jewel4,
+        Self::Jewel5,
+        Self::Jewel6,
+        Self::Jewel7,
+        Self::Jewel8,
+    ];
+
     /// Holds a flask or a charm, which no build file or calculation covers.
     pub fn is_flask(self) -> bool {
         matches!(self, Self::LifeFlask | Self::ManaFlask) || Self::CHARMS.contains(&self)
+    }
+
+    pub fn is_jewel(self) -> bool {
+        Self::JEWELS.contains(&self)
     }
 
     /// Stable name used in the database.
@@ -86,6 +119,14 @@ impl EquipSlot {
             Self::Charm1 => "charm1",
             Self::Charm2 => "charm2",
             Self::Charm3 => "charm3",
+            Self::Jewel1 => "jewel1",
+            Self::Jewel2 => "jewel2",
+            Self::Jewel3 => "jewel3",
+            Self::Jewel4 => "jewel4",
+            Self::Jewel5 => "jewel5",
+            Self::Jewel6 => "jewel6",
+            Self::Jewel7 => "jewel7",
+            Self::Jewel8 => "jewel8",
         }
     }
 
@@ -110,6 +151,14 @@ impl EquipSlot {
             Self::Charm1 => "호신부 1",
             Self::Charm2 => "호신부 2",
             Self::Charm3 => "호신부 3",
+            Self::Jewel1 => "주얼 1",
+            Self::Jewel2 => "주얼 2",
+            Self::Jewel3 => "주얼 3",
+            Self::Jewel4 => "주얼 4",
+            Self::Jewel5 => "주얼 5",
+            Self::Jewel6 => "주얼 6",
+            Self::Jewel7 => "주얼 7",
+            Self::Jewel8 => "주얼 8",
         }
     }
 }
@@ -143,12 +192,15 @@ pub enum ItemClass {
     Dagger,
     Claw,
     Talisman,
+    /// Thrown, with both hands.
+    Trap,
     Wand,
     Staff,
     Sceptre,
     LifeFlask,
     ManaFlask,
     Charm,
+    Jewel,
     /// Known text, but nothing this app can equip or judge.
     Other,
 }
@@ -168,6 +220,7 @@ impl ItemClass {
             Self::LifeFlask => &[LifeFlask],
             Self::ManaFlask => &[ManaFlask],
             Self::Charm => &EquipSlot::CHARMS,
+            Self::Jewel => &EquipSlot::JEWELS,
             Self::Other => &[],
             _ => &[MainHand],
         }
@@ -211,6 +264,7 @@ impl ItemClass {
                 | Self::TwoHandAxe
                 | Self::Quarterstaff
                 | Self::Talisman
+                | Self::Trap
                 | Self::Staff
         )
     }
@@ -325,6 +379,15 @@ pub struct RolledValue {
     pub max: Option<f64>,
 }
 
+/// The passives a jewel with a radius adds a line to.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PassiveKind {
+    Small,
+    Notable,
+}
+
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
@@ -338,6 +401,9 @@ pub struct ModLine {
     pub values: Vec<RolledValue>,
     /// The printed item numbers already contain this line.
     pub local: bool,
+    /// Counts once for each such passive in the jewel's radius. How many there
+    /// are is not known.
+    pub per_passive: Option<PassiveKind>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -374,6 +440,8 @@ pub struct Item {
     pub class: ItemClass,
     /// The class exactly as written, also when `class` is `Other`.
     pub class_text: String,
+    /// What it is for, when `class` is `Other`.
+    pub goods: Option<GoodsKind>,
     pub rarity: Rarity,
     pub name: Option<String>,
     pub base: String,
@@ -388,9 +456,15 @@ pub struct Item {
     /// The trade note typed by the player.
     pub note: Option<String>,
     pub flavour: Vec<String>,
+    /// The stack, the tier and other numbers without a place of their own.
+    pub details: Vec<Detail>,
+    /// What it does and how to use it, as the game wrote it.
+    pub about: Vec<String>,
     /// Lines the parser could not place. Never dropped.
     pub unknown_lines: Vec<String>,
 }
+
+const STACK: [&str; 2] = ["중첩 개수", "Stack Size"];
 
 /// Says how full a flask was when it was copied, which changes all the time.
 pub fn is_charge_state(line: &str) -> bool {
@@ -415,6 +489,14 @@ impl Item {
         self.mods.iter().filter(|m| m.is_explicit())
     }
 
+    /// How many of them were copied together.
+    pub fn stack(&self) -> u32 {
+        let stack = self.details.iter().find(|d| STACK.contains(&&*d.label));
+        let size = stack.and_then(|d| d.value.split('/').next());
+        let size = size.and_then(|s| s.replace(',', "").trim().parse().ok());
+        size.unwrap_or(1)
+    }
+
     /// Empty prefix and suffix places on a rare item, when the copied text
     /// says which modifier is which.
     pub fn open_affixes(&self) -> Option<(u32, u32)> {
@@ -424,10 +506,15 @@ impl Item {
         {
             return None;
         }
+        let most = if self.class == ItemClass::Jewel {
+            2
+        } else {
+            3u32
+        };
         let count = |o| self.mods.iter().filter(|m| m.origin == o).count() as u32;
         Some((
-            3u32.saturating_sub(count(ModOrigin::Prefix)),
-            3u32.saturating_sub(count(ModOrigin::Suffix)),
+            most.saturating_sub(count(ModOrigin::Prefix)),
+            most.saturating_sub(count(ModOrigin::Suffix)),
         ))
     }
 }

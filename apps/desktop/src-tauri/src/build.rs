@@ -1,8 +1,9 @@
 //! Joins the player's build file with Path of Building's numbers.
 
-use build_file::{BuildFile, BuildFileError, BuildSkill, SlotGuide, guide_at, want};
-use build_fit::{Guide, SkillDamage, SlotGuidance};
-use domain::{EquipSlot, Equipment, Item, Profile};
+use analysis::PlannedGem;
+use build_file::{BuildFile, BuildFileError, BuildGem, BuildSkill, SlotGuide, guide_at, want};
+use build_fit::{Guide, SkillDamage, SlotGuidance, overall};
+use domain::{EquipSlot, Equipment, Item, ItemClass, Profile};
 use pob::{Calculator, Enemy, EngineError, Glossary, Loadout, Summary, Swap};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -30,7 +31,12 @@ pub struct Check {
     pub unknown: Vec<String>,
 }
 
-type Swaps = BTreeMap<EquipSlot, Result<Swap, EngineError>>;
+#[derive(Default)]
+struct Swaps {
+    slots: BTreeMap<EquipSlot, Result<Swap, EngineError>>,
+    /// See [`Guide::line_damage`].
+    lines: BTreeMap<String, f64>,
+}
 
 #[derive(Default)]
 struct Running {
@@ -117,6 +123,24 @@ impl Judge {
             .map_err(|e| e.to_string())
     }
 
+    /// Every gem of the build file, at every level.
+    pub async fn gems(&self, build: &Build) -> Vec<PlannedGem> {
+        let planned = |gem: BuildGem, supports: Option<String>| PlannedGem {
+            name: gem.name,
+            min_level: gem.min_level,
+            max_level: gem.max_level,
+            supports,
+        };
+        let mut out = Vec::new();
+        for skill in self.skills(&build.file).await.unwrap_or_default() {
+            let name = skill.gem.name.clone();
+            out.push(planned(skill.gem, None));
+            let supports = skill.supports.into_iter();
+            out.extend(supports.map(|s| planned(s, Some(name.clone()))));
+        }
+        out
+    }
+
     pub async fn check(
         &self,
         build: &Build,
@@ -160,7 +184,7 @@ impl Judge {
         let slots = item.class.slots();
         let mut out = Guide {
             build_name: build.file.name.clone(),
-            slots: BTreeMap::new(),
+            ..Guide::default()
         };
         let Some(level) = profile.stats.level else {
             for slot in slots {
@@ -175,14 +199,15 @@ impl Judge {
             return out;
         };
         let mut swaps = self.swaps(build, level, equipment, item, deadline).await;
+        if item.class == ItemClass::Jewel {
+            self.describe(&mut out, build, level).await;
+            if let Some(swaps) = &mut swaps {
+                out.line_damage = std::mem::take(&mut swaps.lines);
+            }
+        }
         for slot in slots {
-            let guide = guide_at(&build.guides, *slot, level);
-            let mut guidance = SlotGuidance {
-                note: guide.map(|g| g.note.clone()).unwrap_or_default(),
-                wants: guide.map(|g| wants(&g.wants)).unwrap_or_default(),
-                ..SlotGuidance::default()
-            };
-            match swaps.as_mut().map(|s| s.remove(slot)) {
+            let mut guidance = noted(build, *slot, level);
+            match swaps.as_mut().map(|s| s.slots.remove(slot)) {
                 Some(Some(Ok(swap))) => self.add_damage(&mut guidance, swap, equipment),
                 Some(Some(Err(e))) => guidance.problem = Some(e.to_string()),
                 // Nothing worn there, so nothing to compare with.
@@ -194,6 +219,21 @@ impl Judge {
             out.slots.insert(*slot, guidance);
         }
         out
+    }
+
+    /// No note is about jewels, so they are judged by the whole build.
+    async fn describe(&self, out: &mut Guide, build: &Build, level: u32) {
+        let notes = EquipSlot::ALL.map(|slot| noted(build, slot, level));
+        out.overall = overall(&notes);
+        let hands = [EquipSlot::MainHand, EquipSlot::OffHand];
+        out.hand_notes = hands.map(|slot| noted(build, slot, level).note).join("\n");
+        let skills = self.skills(&build.file).await.unwrap_or_default();
+        out.skills = skills
+            .into_iter()
+            .map(|s| s.gem)
+            .filter(|gem| gem.used_at(level))
+            .map(|gem| gem.name)
+            .collect();
     }
 
     fn add_damage(&self, guidance: &mut SlotGuidance, swap: Swap, equipment: &Equipment) {
@@ -244,8 +284,9 @@ impl Judge {
             .copied()
             .filter(|s| equipment.contains_key(s))
             .collect();
-        if slots.is_empty() {
-            return Some(Swaps::new());
+        let single = single_lines(item, equipment);
+        if slots.is_empty() && single.is_empty() {
+            return Some(Swaps::default());
         }
         let key = format!("{item:?}");
         {
@@ -264,10 +305,19 @@ impl Judge {
                 build: &passives,
                 equipment: &equipment,
             };
-            slots
-                .into_iter()
-                .map(|slot| (slot, calculator.swap(&loadout, slot, &item)))
-                .collect::<Swaps>()
+            let mut lines = BTreeMap::new();
+            for (slot, text, item) in single {
+                let swap = calculator.swap(&loadout, slot, &item);
+                if let Some(gain) = swap.ok().and_then(|s| mean_change(&s)) {
+                    lines.insert(text, gain);
+                }
+            }
+            let swaps = slots.into_iter();
+            let swaps = swaps.map(|slot| (slot, calculator.swap(&loadout, slot, &item)));
+            Swaps {
+                slots: swaps.collect(),
+                lines,
+            }
         });
         let (running, ready) = (self.running.clone(), self.ready.clone());
         let (send, answer) = tokio::sync::oneshot::channel();
@@ -291,6 +341,65 @@ impl Judge {
             .ok()?
             .ok()
     }
+}
+
+/// What the build file says about every slot, without any calculation.
+pub fn notes(build: &Build, level: u32) -> Guide {
+    Guide {
+        build_name: build.file.name.clone(),
+        slots: EquipSlot::ALL
+            .into_iter()
+            .map(|slot| (slot, noted(build, slot, level)))
+            .collect(),
+        ..Guide::default()
+    }
+}
+
+/// What the build file says about a slot.
+fn noted(build: &Build, slot: EquipSlot, level: u32) -> SlotGuidance {
+    let guide = guide_at(&build.guides, slot, level);
+    SlotGuidance {
+        note: guide.map(|g| g.note.clone()).unwrap_or_default(),
+        wants: guide.map(|g| wants(&g.wants)).unwrap_or_default(),
+        ..SlotGuidance::default()
+    }
+}
+
+/// Each line of a jewel as a jewel of its own, for a socket that is empty.
+fn single_lines(item: &Item, equipment: &Equipment) -> Vec<(EquipSlot, String, Item)> {
+    let mut sockets = EquipSlot::JEWELS.into_iter();
+    let free = sockets.find(|s| !equipment.contains_key(s));
+    let Some(free) = free.filter(|_| item.class == ItemClass::Jewel) else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for (m, line) in item
+        .mods
+        .iter()
+        .flat_map(|m| m.lines.iter().map(move |l| (m, l)))
+    {
+        if line.stat.is_none() || line.per_passive.is_some() {
+            continue;
+        }
+        let mut alone = m.clone();
+        alone.lines = vec![line.clone()];
+        let jewel = Item {
+            mods: vec![alone],
+            ..item.clone()
+        };
+        out.push((free, line.text.clone(), jewel));
+    }
+    out
+}
+
+fn mean_change(swap: &Swap) -> Option<f64> {
+    let changes: Vec<f64> = swap
+        .damage
+        .iter()
+        .filter(|d| d.before > 0.0)
+        .map(|d| d.after / d.before - 1.0)
+        .collect();
+    (!changes.is_empty()).then(|| changes.iter().sum::<f64>() / changes.len() as f64)
 }
 
 /// Each want as its label and catalog stats.

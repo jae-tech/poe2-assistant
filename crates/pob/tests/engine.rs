@@ -145,3 +145,45 @@ fn a_missing_engine_is_an_error_and_not_a_crash() {
     };
     assert_eq!(calculator.load(&loadout), Err(pob::EngineError::Missing));
 }
+
+fn jewel(base: &str, mods: &str) -> Item {
+    let text = format!(
+        "아이템 종류: 주얼\n아이템 희귀도: 희귀\n시험용 정수\n{base}\n--------\n아이템 레벨: 80\n--------\n{mods}\n"
+    );
+    item_parser::parse(&text).unwrap()
+}
+
+#[test]
+#[ignore = "needs engine/build.sh"]
+fn a_jewel_counts_in_whatever_socket_it_is() {
+    let calculator = calculator();
+    let build = build();
+    let mace = || (EquipSlot::MainHand, mace("가", "사원 대형 망치", GOOD));
+    let swap = |equipment: &BTreeMap<EquipSlot, Item>, slot, item: &Item| {
+        let loadout = Loadout {
+            level: 40,
+            build: &build,
+            equipment,
+        };
+        calculator.swap(&loadout, slot, item).unwrap()
+    };
+    let good = jewel("루비", "철퇴 사용 시 피해 12% 증가\n공격 속도 4% 증가");
+    let none = jewel("사파이어", "주문 피해 12% 증가");
+
+    let bare = BTreeMap::from([mace()]);
+    let gained = change(&swap(&bare, EquipSlot::Jewel1, &good), Enemy::Normal);
+    assert!((0.03..0.25).contains(&gained), "{gained}");
+    let nothing = swap(&bare, EquipSlot::Jewel1, &none);
+    assert!(nothing.ignored.is_empty(), "{nothing:?}");
+    assert!(change(&nothing, Enemy::Normal).abs() < 1e-9);
+
+    let worn = BTreeMap::from([mace(), (EquipSlot::Jewel2, good.clone())]);
+    // Beside the worn one it adds, in its place it changes nothing.
+    assert!(change(&swap(&worn, EquipSlot::Jewel1, &good), Enemy::Normal) > 0.02);
+    let same = swap(&worn, EquipSlot::Jewel2, &good);
+    assert!(change(&same, Enemy::Normal).abs() < 1e-9);
+    assert!(change(&swap(&worn, EquipSlot::Jewel2, &none), Enemy::Normal) < -0.02);
+    // Another piece of equipment is compared with the jewel in place.
+    let weapon = swap(&worn, EquipSlot::MainHand, &worn[&EquipSlot::MainHand]);
+    assert!(change(&weapon, Enemy::Normal).abs() < 1e-9);
+}

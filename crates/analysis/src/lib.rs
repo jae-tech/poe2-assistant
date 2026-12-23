@@ -1,9 +1,14 @@
 //! Runs the three independent judgements and sums them up as one advised
 //! action. The three results are never merged into a single number.
 
+mod goods;
+mod jewel;
+
+pub use goods::{PlannedGem, Usage};
+
 use build_fit::{BuildFitResult, Guide, Outlook, SlotComparison, StatDelta, Wearable};
 use data_catalog::Catalog;
-use domain::{Equipment, Item, Profile, Rarity};
+use domain::{Equipment, Item, ItemClass, Profile, Rarity};
 use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
 use item_value::{Demand, Grade, ItemValueResult, Resale};
@@ -52,6 +57,8 @@ pub struct Analysis {
     /// What it costs on the global realm, for uniques and materials.
     pub global: Option<GlobalPrice>,
     pub advice: Advice,
+    /// For what nobody wears.
+    pub usage: Option<Usage>,
     /// `None` for what cannot be worn.
     pub enhance: Option<Enhancement>,
     /// The character it was compared with.
@@ -65,8 +72,11 @@ const MIN_CRAFT_QUALITY: f64 = 0.5;
 pub struct Context<'a> {
     pub profile: Option<&'a Profile>,
     pub equipment: &'a Equipment,
-    /// From the imported build file, for the slots this item fits.
+    /// From the imported build file, for the slots this item fits. For an
+    /// augment, all slots.
     pub guide: Option<&'a Guide>,
+    /// All gems of the build file, for gems.
+    pub gems: Option<&'a [PlannedGem]>,
     pub global: Option<GlobalPrice>,
 }
 
@@ -90,14 +100,19 @@ pub fn analyze(
     );
     let market = market::summarize(&prices(&item_key));
     let global = context.global.clone();
-    let advice = advise(
-        &item,
-        &value,
-        resale.as_ref(),
-        &fit,
-        &market,
-        global.as_ref(),
-    );
+    let usage = (item.goods).map(|kind| goods::usage(&item, kind, global.as_ref()));
+    let price_note = price_note(global.as_ref(), &market);
+    let advice = match (&usage, item.goods) {
+        (Some(usage), Some(kind)) => goods::advise(&item, kind, usage, context, &price_note),
+        _ => advise(
+            &item,
+            &value,
+            resale.as_ref(),
+            &fit,
+            price_note,
+            global.as_ref(),
+        ),
+    };
     // Only what is neither for sale nor better than the worn item can go.
     if let Some(r) = resale.as_mut().filter(|_| advice.action == Action::Discard) {
         r.label = "버려도 됨".to_owned();
@@ -112,6 +127,7 @@ pub fn analyze(
         market,
         global,
         advice,
+        usage,
         enhance,
         profile_name: context.profile.map(|p| p.name.clone()),
         catalog_version: catalog.version.clone(),
@@ -149,35 +165,44 @@ fn enhance_advice(
     enhance::advise(item, &situation, catalog)
 }
 
-fn advise(
-    item: &Item,
-    value: &ItemValueResult,
-    resale: Option<&Resale>,
-    fit: &BuildFitResult,
-    market: &MarketPriceResult,
-    global: Option<&GlobalPrice>,
-) -> Advice {
-    let best = fit.slots.first();
-    let outlook = best.map_or(Outlook::Unknown, |s| s.outlook);
-    let price_note = match (global, market) {
+fn price_note(global: Option<&GlobalPrice>, market: &MarketPriceResult) -> String {
+    match (global, market) {
         (Some(g), _) => format!("글로벌 시세는 {}입니다", g.text()),
         (None, MarketPriceResult::Unknown) => {
             "시세 정보가 없으니 거래소에서 확인해 보세요".to_owned()
         }
         (None, MarketPriceResult::Observed { .. }) => "기록해 둔 가격이 있습니다".to_owned(),
-    };
+    }
+}
+
+fn advise(
+    item: &Item,
+    value: &ItemValueResult,
+    resale: Option<&Resale>,
+    fit: &BuildFitResult,
+    price_note: String,
+    global: Option<&GlobalPrice>,
+) -> Advice {
+    let best = fit.slots.first();
+    let outlook = best.map_or(Outlook::Unknown, |s| s.outlook);
 
     let named = best
         .filter(|s| s.recommended)
         .map(|_| "빌드 파일에서 추천하는 아이템입니다".to_owned());
     let not_better = match outlook {
+        Outlook::Worse if item.class == ItemClass::Jewel => {
+            Some("등록한 주얼보다 나쁩니다".to_owned())
+        }
         Outlook::Worse => Some("지금 장비보다 나쁩니다".to_owned()),
         Outlook::Similar => Some("지금 장비와 비슷합니다".to_owned()),
         _ => None,
     };
 
     if let (Some(slot), Outlook::Same) = (best, outlook) {
-        let reason = format!("{} 부위에 등록한 장비입니다", slot.slot_label);
+        let reason = match item.class {
+            ItemClass::Jewel => format!("{}에 등록한 주얼입니다", slot.slot_label),
+            _ => format!("{} 부위에 등록한 장비입니다", slot.slot_label),
+        };
         let reasons = std::iter::once(reason).chain(slot.reasons.iter().cloned());
         return Advice {
             label: "착용 중".to_owned(),
@@ -195,6 +220,10 @@ fn advise(
         } else {
             Action::Wear
         };
+        if item.class == ItemClass::Jewel {
+            // Several are worn, so which one goes matters most.
+            reasons.insert(0, format!("교체할 주얼: {}", slot.replaces.join(", ")));
+        }
         reasons.extend(named);
         reasons.extend(slot.reasons.iter().cloned());
         return Advice {
@@ -206,6 +235,12 @@ fn advise(
 
     if let Some(slot) = best.filter(|s| s.slot.is_flask() && item.rarity != Rarity::Unique) {
         return flask(slot, not_better, value);
+    }
+
+    if let (Some(slot), Some(own)) = (best, &fit.jewel)
+        && item.rarity != Rarity::Unique
+    {
+        return jewel::jewel(item, own, slot, resale, price_note);
     }
 
     let open = item.open_affixes().map_or(0, |(p, s)| p + s);
@@ -272,6 +307,12 @@ fn advise(
             let mut reasons: Vec<String> = not_better.or_else(missing).into_iter().collect();
             reasons.extend(named);
             reasons.extend(concerns.iter().take(2).cloned());
+            if reasons.is_empty() {
+                // Another kind of weapon cannot be compared by numbers alone.
+                let warning = best.and_then(|s| s.warnings.last());
+                reasons.extend(warning.map(|w| w.trim_end_matches('.').to_owned()));
+                reasons.extend(resale.map(|r| r.reason.clone()));
+            }
             advice(Action::Undecided, reasons)
         }
     }
@@ -357,7 +398,7 @@ fn changes(slot: &SlotComparison) -> (Vec<String>, Vec<String>) {
     let stats = slot
         .deltas
         .iter()
-        .filter(|d| !is_slower(d))
+        .filter(|d| d.matters && !is_slower(d))
         .map(|d| (d.change(), stat_line(d)));
     let (up, down): (Vec<_>, Vec<_>) = skills
         .chain(dps)

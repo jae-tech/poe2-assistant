@@ -13,7 +13,7 @@ use domain::*;
 use words::{Key, Words};
 
 /// Raise when the same text would now give a different [`Item`].
-pub const PARSER_VERSION: u32 = 3;
+pub const PARSER_VERSION: u32 = 4;
 
 /// Far above any real item, and small enough to parse instantly.
 const MAX_CHARS: usize = 20_000;
@@ -64,6 +64,7 @@ pub fn parse(raw: &str) -> Result<Item, ParseError> {
         parser_version: PARSER_VERSION,
         locale: words.locale,
         class: words.class(&class_text),
+        goods: words.goods(&class_text),
         class_text,
         rarity,
         name,
@@ -78,6 +79,8 @@ pub fn parse(raw: &str) -> Result<Item, ParseError> {
         mirrored: false,
         note: None,
         flavour: Vec::new(),
+        details: Vec::new(),
+        about: Vec::new(),
         unknown_lines: names.iter().skip(2).map(|s| s.to_string()).collect(),
     };
     item.properties.flask = item.class.is_flask().then(Flask::default);
@@ -124,8 +127,45 @@ fn read_section(item: &mut Item, words: &Words, section: &[&str], has_headers: b
     }
 }
 
+/// Written on every item of a kind, whatever it does.
+const MANUAL: [&str; 4] = [
+    "Shift + 클릭으로 아이템 나누기",
+    "Shift click to unstack",
+    "패시브 스킬 트리에서 포인트를 할당한 주얼 슬롯에 장착",
+    "Place into an allocated Jewel Socket",
+];
+
+/// `중첩 개수: 3/20`. A sentence with a colon in it is not one.
+fn detail(line: &str) -> Option<(&str, &str)> {
+    let (label, value) = line.split_once(": ")?;
+    (label.chars().count() <= MAX_LABEL).then(|| (label.trim(), value.trim()))
+}
+
+const MAX_LABEL: usize = 24;
+
 /// A line outside any modifier header that is not a property.
 fn read_loose_line(item: &mut Item, line: &str, has_headers: bool) {
+    if MANUAL.iter().any(|m| line.starts_with(m)) {
+        return;
+    }
+    if matches!(item.class, ItemClass::Jewel | ItemClass::Other)
+        && let Some((label, value)) = detail(line)
+    {
+        item.details.push(Detail {
+            label: label.to_owned(),
+            value: value.to_owned(),
+        });
+        return;
+    }
+    // Nothing on these is measured, and the wording explains itself.
+    if item.class == ItemClass::Other {
+        if item.rarity == Rarity::Unique && has_headers {
+            item.flavour.push(line.to_owned());
+        } else {
+            item.about.push(line.to_owned());
+        }
+        return;
+    }
     let (parsed, marks) = lines::mod_line(line, item.locale, item.class);
     if marks.origin.is_some() || (parsed.stat.is_some() && !has_headers) {
         item.mods.push(Mod {

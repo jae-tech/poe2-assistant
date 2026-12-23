@@ -1,8 +1,9 @@
 <script lang="ts">
   import type { BuildFitResult } from '#lib/bindings/BuildFitResult.ts';
-  import { outlookLabel } from '#lib/labels.ts';
+  import type { ItemClass } from '#lib/bindings/ItemClass.ts';
+  import { outlookText } from '#lib/labels.ts';
 
-  let { fit }: { fit: BuildFitResult } = $props();
+  let { fit, itemClass }: { fit: BuildFitResult; itemClass: ItemClass } = $props();
 
   const best = $derived(fit.slots[0]);
   const wear = { yes: '착용 가능', no: '지금은 착용 불가', unknown: '착용 가능 여부 알 수 없음' } as const;
@@ -12,7 +13,7 @@
 </script>
 
 {#if best}
-  <p class="title text-[20px] leading-tight {tone}">{outlookLabel[best.outlook]}</p>
+  <p class="title text-[20px] leading-tight {tone}">{outlookText(best.outlook, itemClass)}</p>
   <p class="mt-1.5 text-[13px] {fit.wearable === 'no' ? 'text-negative' : ''}">{wear[fit.wearable]}</p>
   {#each fit.wearNotes as n (n)}<p class="text-[13px] text-muted">{n}</p>{/each}
   {#if best.missing.length}

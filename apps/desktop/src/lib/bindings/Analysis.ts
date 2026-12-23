@@ -7,6 +7,7 @@ import type { Item } from "./Item";
 import type { ItemValueResult } from "./ItemValueResult";
 import type { MarketPriceResult } from "./MarketPriceResult";
 import type { Resale } from "./Resale";
+import type { Usage } from "./Usage";
 
 export type Analysis = { item: Item, itemKey: string, value: ItemValueResult, 
 /**
@@ -17,6 +18,10 @@ resale: Resale | null, fit: BuildFitResult, market: MarketPriceResult,
  * What it costs on the global realm, for uniques and materials.
  */
 global: GlobalPrice | null, advice: Advice, 
+/**
+ * For what nobody wears.
+ */
+usage: Usage | null, 
 /**
  * `None` for what cannot be worn.
  */

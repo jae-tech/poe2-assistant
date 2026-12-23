@@ -21,6 +21,24 @@ static TIER: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"\((?:Tier|등급): (\d+)\)").expect("valid pattern"));
 static NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r#""([^"]*)""#).expect("valid pattern"));
 
+/// A line that a jewel adds to the passives in its radius.
+static IN_RADIUS: LazyLock<Regex> = LazyLock::new(|| {
+    Regex::new(
+        r"^(?:반경 내 (?P<ko>소형|주요) 패시브 스킬이 (?:추가로 )?(?P<a>.+?)(?:도)? 부여|(?P<en>Small|Notable) Passive Skills in Radius also grant (?P<b>.+))$",
+    )
+    .expect("valid pattern")
+});
+
+/// The passives the line is for, and what each of them gets.
+fn in_radius(body: &str) -> Option<(PassiveKind, &str)> {
+    let c = IN_RADIUS.captures(body)?;
+    let kind = match c.name("ko").or(c.name("en"))?.as_str() {
+        "소형" | "Small" => PassiveKind::Small,
+        _ => PassiveKind::Notable,
+    };
+    Some((kind, c.name("a").or(c.name("b"))?.as_str()))
+}
+
 pub fn number(text: &str) -> Option<f64> {
     text.replace(',', "").parse().ok()
 }
@@ -77,11 +95,15 @@ pub fn mod_line(raw: &str, locale: Locale, class: ItemClass) -> (ModLine, Marks)
         .unwrap_or(body)
         .trim_end();
 
+    let whole = body;
+    let radius = in_radius(body).filter(|_| class == ItemClass::Jewel);
+    let (per_passive, body) = radius.map_or((None, body), |(kind, line)| (Some(kind), line));
+
     let mut values = Vec::new();
     let template = ROLL.replace_all(body, |c: &Captures| {
         let all = c.get(0).expect("the whole match");
-        // "1초마다" (every second) and "1회당" (per use) are wording, not rolls.
         let after = &body[all.end()..];
+        // "1초마다" (every second) and "1회당" (per use) are wording, not rolls.
         if after.starts_with("초마다") || after.starts_with("회당") {
             return all.as_str().to_owned();
         }
@@ -99,7 +121,7 @@ pub fn mod_line(raw: &str, locale: Locale, class: ItemClass) -> (ModLine, Marks)
         });
         format!("{}#", c.name("gap").map_or("", |g| g.as_str()))
     });
-    let text = ROLL.replace_all(body, |c: &Captures| {
+    let text = ROLL.replace_all(whole, |c: &Captures| {
         format!(
             "{}{}",
             c.name("sign").map_or("", |s| s.as_str()),
@@ -128,6 +150,7 @@ pub fn mod_line(raw: &str, locale: Locale, class: ItemClass) -> (ModLine, Marks)
         stat: found.map(|m| m.stat.id.clone()),
         values,
         local: found.is_some_and(|m| m.stat.is_local_on(class)),
+        per_passive,
     };
     (line, marks)
 }
