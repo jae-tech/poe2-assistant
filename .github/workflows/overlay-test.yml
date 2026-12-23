@@ -3,6 +3,11 @@
 name: overlay-test
 on:
   workflow_dispatch:
+    inputs:
+      reading:
+        description: Also read a trial's choice from the screen
+        type: boolean
+        default: true
   pull_request:
     paths:
       - .github/workflows/overlay-test.yml
@@ -23,6 +28,25 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      # Installing the text recognition takes ten minutes or more.
+      - name: Whether this change can affect reading the screen
+        id: reading
+        shell: bash
+        env:
+          ASKED: ${{ github.event_name == 'workflow_dispatch' && inputs.reading }}
+        run: |
+          needed=$ASKED
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            # The merge commit's first parent is the branch merged into.
+            git diff --name-only HEAD^1 HEAD > "$RUNNER_TEMP/changed.txt"
+            if grep -qE '^(crates/(capture|trial)/|apps/desktop/src-tauri/src/(trial_screen|overlay|hotkey)\.rs$|\.github/(scripts/overlay-|workflows/overlay-test))' "$RUNNER_TEMP/changed.txt"; then
+              needed=true
+            fi
+          fi
+          echo "Reading the screen is tested: $needed"
+          echo "needed=$needed" >> "$GITHUB_OUTPUT"
       - uses: pnpm/action-setup@v4
         with:
           version: 10
@@ -42,10 +66,13 @@ jobs:
             apps/desktop/src-tauri/tauri.conf.json > "$RUNNER_TEMP/test.conf.json"
           cd apps/desktop && pnpm tauri build --debug --no-bundle --config "$RUNNER_TEMP/test.conf.json"
       - name: Install Korean text recognition
+        if: steps.reading.outputs.needed == 'true'
         shell: powershell
         run: Add-WindowsCapability -Online -Name 'Language.OCR~~~ko-KR~0.0.1.0'
       - name: The overlay over a window that stands in for the game
         shell: pwsh
+        env:
+          READING: ${{ steps.reading.outputs.needed }}
         run: .github/scripts/overlay-test.ps1
       - if: always()
         uses: actions/upload-artifact@v4

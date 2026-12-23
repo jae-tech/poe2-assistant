@@ -169,15 +169,21 @@ Press $X -Alt
 
 # One press reads the screen, where the stand-in game shows a trial's choice.
 [void][Win.Api]::SetCursorPos(100, 600)
-Press $S -Alt
-Check 'the overlay names the choice on the screen' { (Shown) -and (Page "document.body.innerText.includes('혼돈의 몬스터 II')") -eq 'true' } 20
-Game-Keeps-Keys 'after the screen was read'
-Shot 'trial'
-# The overlay's own words are not read as further choices.
-Press $S -Alt
-Start-Sleep 3
-if ((Page "document.querySelectorAll('section').length") -ne '1') { throw 'the overlay read itself' }
-Write-Host 'ok: a second press finds the same single choice'
+if ($env:READING -eq 'true') {
+  Press $S -Alt
+  Check 'the overlay names the choice on the screen' { (Shown) -and (Page "document.body.innerText.includes('혼돈의 몬스터 II')") -eq 'true' } 20
+  Game-Keeps-Keys 'after the screen was read'
+  Shot 'trial'
+  # The overlay's own words are not read as further choices.
+  Press $S -Alt
+  Start-Sleep 3
+  if ((Page "document.querySelectorAll('section').length") -ne '1') { throw 'the overlay read itself' }
+  Write-Host 'ok: a second press finds the same single choice'
+} else {
+  Write-Host 'skipped: reading the screen, which this change does not touch'
+  Press $A -Alt
+  Check 'the overlay opens for the copies' { Shown } 20
+}
 
 # The open overlay follows what is copied, without a hotkey.
 function Says([string]$text) { (Page "document.body.innerText.includes('$text')") -eq 'true' }

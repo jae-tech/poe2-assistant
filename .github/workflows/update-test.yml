@@ -6,7 +6,8 @@ on:
   pull_request:
     paths:
       - .github/workflows/update-test.yml
-      - .github/scripts/**
+      - .github/scripts/latest.mjs
+      - .github/scripts/update-*
       - apps/desktop/src-tauri/src/update.rs
       - apps/desktop/src-tauri/src/tray.rs
       - apps/desktop/src-tauri/src/lib.rs
@@ -53,7 +54,7 @@ jobs:
             app: {windows: [.app.windows[] + {additionalBrowserArgs: "--remote-debugging-port=9222"}]}
           }' apps/desktop/src-tauri/tauri.conf.json > "$RUNNER_TEMP/test.conf.json"
           build() {
-            (cd apps/desktop && pnpm tauri build --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/test.conf.json")
+            (cd apps/desktop && pnpm tauri build --features short-waits --config src-tauri/tauri.release.conf.json --config "$RUNNER_TEMP/test.conf.json")
           }
           old=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)
           new=99.0.0
