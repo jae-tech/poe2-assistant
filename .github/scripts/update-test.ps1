@@ -36,7 +36,6 @@ $before = (Get-Item $exe).VersionInfo.ProductVersion
 Write-Host "installed $before at $exe"
 
 # By hand, with automatic updates turned off.
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = '--remote-debugging-port=9222'
 $old = Start-Process $exe -PassThru
 Wait-Until 'the window opens' 60 { Window-Open }
 Page 'turn-off'
@@ -56,7 +55,6 @@ Wait-Until 'the button installs the new version' 120 { (Version) -eq '99.0.0' }
 Wait-Until 'the new version opens its window' 60 { $a = App; $a -and $a.Id -ne $old.Id -and (Window-Open) }
 
 # By itself, from the tray, as on a first start.
-$env:WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS = $null
 Stop-Process (App)
 Start-Sleep 5
 Remove-Item "$env:APPDATA\dev.jaetech.poe2companion" -Recurse -Force
