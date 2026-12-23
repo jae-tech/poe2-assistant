@@ -602,6 +602,11 @@ pub async fn check_update(app: AppHandle) -> Reply<()> {
     Ok(())
 }
 
+#[tauri::command]
+pub async fn set_auto_update(app: AppHandle, enabled: bool) -> Reply<()> {
+    update::set_automatic(&app, enabled).await
+}
+
 /// Restarts the app on success.
 #[tauri::command]
 pub async fn install_update(app: AppHandle) -> Reply<()> {

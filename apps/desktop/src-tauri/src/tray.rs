@@ -74,7 +74,9 @@ fn quit_app(app: &AppHandle) {
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let _ = overlay::hide(&app).await;
-        let _ = update::install(&app, After::Quit).await;
+        if app.state::<Updates>().view().automatic {
+            let _ = update::install(&app, After::Quit).await;
+        }
         app.exit(0);
     });
 }

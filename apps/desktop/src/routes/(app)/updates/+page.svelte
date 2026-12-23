@@ -16,6 +16,7 @@
       case 'downloading': return `${view.version} 버전을 받고 있습니다.`;
       case 'latest': return '최신 버전입니다.';
       case 'failed': return '업데이트하지 못했습니다. 인터넷 연결을 확인하고 다시 시도해 주세요.';
+      case 'unknown': return view.automatic ? '' : '아직 확인하지 않았습니다.';
       default: return '';
     }
   });
@@ -29,6 +30,17 @@
       error = String(e);
     }
     installing = false;
+  }
+
+  async function setAutomatic(e: Event & { currentTarget: HTMLInputElement }) {
+    const box = e.currentTarget;
+    error = '';
+    try {
+      await api.setAutoUpdate(box.checked);
+    } catch (err) {
+      box.checked = !box.checked;
+      error = String(err);
+    }
   }
 </script>
 
@@ -49,6 +61,17 @@
           <button class="btn ml-auto" disabled={busy} onclick={() => api.checkUpdate()}>업데이트 확인</button>
         {/if}
       </div>
+      {#if view}
+        <label class="mt-4 flex items-start gap-3">
+          <input class="mt-1 accent-accent" type="checkbox" checked={view.automatic} onchange={setAutomatic} />
+          <span>
+            자동 업데이트
+            <span class="block text-[13px] text-muted">
+              새 버전을 알아서 받아, 앱을 쓰지 않을 때나 종료할 때 설치합니다. 끄면 '업데이트 확인'을 누를 때만 받고, 설치도 직접 합니다.
+            </span>
+          </span>
+        </label>
+      {/if}
       {#if error}<p class="mt-2 text-negative" role="alert">{error}</p>{/if}
     </section>
 
@@ -60,7 +83,9 @@
           <button class="btn btn-main" disabled={installing} onclick={install}>
             {installing ? '설치하는 중' : '지금 설치하고 다시 시작'}
           </button>
-          <p class="text-[13px] text-muted">그대로 두면 앱을 쓰지 않을 때나 종료할 때 설치합니다.</p>
+          {#if view.automatic}
+            <p class="text-[13px] text-muted">그대로 두면 앱을 쓰지 않을 때나 종료할 때 설치합니다.</p>
+          {/if}
         </div>
       </section>
     {/if}

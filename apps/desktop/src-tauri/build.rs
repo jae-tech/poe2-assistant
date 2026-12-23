@@ -40,6 +40,7 @@ const COMMANDS: &[&str] = &[
     "update_view",
     "check_update",
     "install_update",
+    "set_auto_update",
 ];
 
 fn main() {
