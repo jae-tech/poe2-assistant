@@ -119,6 +119,7 @@ mod tests {
                 .filter_map(|c| c.split_once('.'))
                 .map(|(id, step)| (id.to_owned(), step.parse().unwrap()))
                 .collect();
+            let doubted = got.iter().any(|r| !r.sure);
             for r in got {
                 let known = expected.iter().position(|(id, _)| *id == r.id);
                 match known.map(|i| expected.remove(i)) {
@@ -127,8 +128,11 @@ mod tests {
                     _ => wrong.push(format!("{name}: {r:?}")),
                 }
             }
+            let all_sure = expected.is_empty() && !doubted;
             if !expected.is_empty() {
                 wrong.push(format!("{name}: missed {expected:?}"));
+            }
+            if !all_sure {
                 for l in &lines {
                     println!("    {:.0},{:.0} {}", l.x, l.y, l.text);
                 }

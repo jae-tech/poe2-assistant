@@ -8,8 +8,6 @@ on:
       - .github/workflows/screen-test.yml
       - crates/capture/**
       - crates/trial/**
-  push:
-    branches: [claude/project-thread-2pol77]
 
 permissions:
   contents: read

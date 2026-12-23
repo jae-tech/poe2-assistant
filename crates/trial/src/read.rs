@@ -25,6 +25,10 @@ const NAME: f64 = 0.8;
 const TELLING: usize = 14;
 /// Wordings of two steps closer than this cannot be told apart.
 const SAME: f64 = 0.02;
+/// Wordings further apart than this are not mistaken for each other.
+const APART: f64 = 0.08;
+/// A description read this well leaves no doubt about its wording.
+const CLEAN: f64 = 0.97;
 
 /// A letter, or a whole number as `#`.
 #[derive(Debug, Clone, PartialEq)]
@@ -240,6 +244,12 @@ fn described<'a>(m: &'a Modifier, block: &[Token], name: Option<Named>) -> Optio
         .iter()
         .filter(|p| p.2.score > place.score - SAME)
         .collect();
+    let runner_up = places
+        .iter()
+        .filter(|p| p.0 != best.0)
+        .map(|p| p.2.score)
+        .fold(0.0, f64::max);
+    let clear = place.score >= CLEAN || place.score - runner_up >= APART;
     let numbered = |loose: bool| -> Vec<usize> {
         let fits = |(_, wanted, place): &&&(usize, Vec<Token>, Place)| {
             let wanted: Vec<_> = wanted.iter().filter(|t| t.letter == '#').collect();
@@ -270,7 +280,7 @@ fn described<'a>(m: &'a Modifier, block: &[Token], name: Option<Named>) -> Optio
         // A lost II is common, another number is not.
         (_, Some(n), r) => (n, r.is_none_or(|r| r == n)),
         (some, None, Some(r)) if some.iter().any(|p| p.0 == r) => (r, true),
-        ([one], None, None) => (one.0, one.0 == 1 && roman == Some(0)),
+        ([one], None, None) => (one.0, clear || (one.0 == 1 && roman == Some(0))),
         (some, None, _) => (some[0].0, false),
     };
     Some(Found {
@@ -421,6 +431,15 @@ mod tests {
             40,
         );
         assert_eq!(read(&lines), [reading("chaotic_monsters", 1, false)]);
+    }
+
+    #[test]
+    fn a_clear_wording_needs_no_name() {
+        let globules = &Trial::embedded().find("blood_globules").unwrap().steps;
+        let lines = tooltip("?", &globules[0].text, 24);
+        assert_eq!(read(&lines), [reading("blood_globules", 1, true)]);
+        let numbers = "몬스터의 치명타 명중 확률 증가";
+        assert!(!read(&tooltip("?", numbers, 24)).iter().any(|r| r.sure));
     }
 
     #[test]
