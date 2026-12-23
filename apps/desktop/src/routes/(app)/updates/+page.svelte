@@ -4,8 +4,6 @@
   import { changelog, version } from '#lib/changelog.ts';
   import { updates } from '#lib/updates.svelte.ts';
 
-  let installing = $state(false);
-  let error = $state('');
   onMount(() => updates.markSeen());
 
   const view = $derived(updates.view);
@@ -21,25 +19,14 @@
     }
   });
 
-  async function install() {
-    installing = true;
-    error = '';
-    try {
-      await api.installUpdate();
-    } catch (e) {
-      error = String(e);
-    }
-    installing = false;
-  }
-
   async function setAutomatic(e: Event & { currentTarget: HTMLInputElement }) {
     const box = e.currentTarget;
-    error = '';
+    updates.error = '';
     try {
       await api.setAutoUpdate(box.checked);
     } catch (err) {
       box.checked = !box.checked;
-      error = String(err);
+      updates.error = String(err);
     }
   }
 </script>
@@ -72,7 +59,7 @@
           </span>
         </label>
       {/if}
-      {#if error}<p class="mt-2 text-negative" role="alert">{error}</p>{/if}
+      {#if updates.error}<p class="mt-2 text-negative" role="alert">{updates.error}</p>{/if}
     </section>
 
     {#if view?.status === 'ready'}
@@ -80,8 +67,8 @@
         <h2 class="title mb-1 text-[17px]">{view.version} 버전을 설치할 수 있습니다</h2>
         {@render list(view.changes)}
         <div class="mt-3 flex flex-wrap items-center gap-3">
-          <button class="btn btn-main" disabled={installing} onclick={install}>
-            {installing ? '설치하는 중…' : '지금 설치하고 다시 시작'}
+          <button class="btn btn-main" disabled={updates.installing} onclick={updates.install}>
+            {updates.installing ? '설치하는 중…' : '지금 설치하고 다시 시작'}
           </button>
           {#if view.automatic}
             <p class="text-[13px] text-muted">지금 설치하지 않아도 앱을 사용하지 않을 때나 종료할 때 자동으로 설치됩니다.</p>

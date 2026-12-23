@@ -58,6 +58,8 @@ Wait-Until 'the new version opens its window' 60 { $a = App; $a -and $a.Id -ne $
 Stop-Process (App)
 Start-Sleep 5
 Remove-Item "$env:APPDATA\dev.jaetech.poe2companion" -Recurse -Force
+$latest = "$env:RUNNER_TEMP\site\latest.json"
+Move-Item $latest "$latest.later"
 Start-Process "$env:RUNNER_TEMP\old.exe" -ArgumentList '/S' -Wait
 if ((Version) -ne $before) { throw 'the old version was not installed again' }
 $old = Start-Process $exe -PassThru
@@ -68,6 +70,12 @@ Wait-Until 'the window closes' 30 { -not (Window-Open) }
 Start-Sleep 5
 if ($old.HasExited) { throw 'closing the window ended the app' }
 Write-Host 'ok: the app stays in the tray'
+
+# Released only now, after the check the app does when it starts.
+Start-Sleep 20
+$checks = Checks
+Move-Item "$latest.later" $latest
+Wait-Until 'the running app notices the release' 360 { (Checks) -gt $checks }
 
 # The app waits until nobody has used it for ten minutes.
 Wait-Until 'the new version is installed' 900 { (Version) -eq '99.0.0' }
