@@ -9,4 +9,9 @@ reasons: Array<string>,
 /**
  * What the recommended swap makes worse, the most important first.
  */
-losses: Array<string>, };
+losses: Array<string>, 
+/**
+ * Movement speed the recommended swap costs. Told beside the label and not
+ * again in `losses`.
+ */
+speedLoss: string | null, };

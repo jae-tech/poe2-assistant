@@ -1,7 +1,7 @@
 //! Runs the three independent judgements and sums them up as one advised
 //! action. The three results are never merged into a single number.
 
-use build_fit::{BuildFitResult, Guide, Outlook, SlotComparison, Wearable};
+use build_fit::{BuildFitResult, Guide, Outlook, SlotComparison, StatDelta, Wearable};
 use data_catalog::Catalog;
 use domain::{Equipment, Item, Profile, Rarity};
 use enhance::{Enhancement, Situation};
@@ -33,6 +33,9 @@ pub struct Advice {
     pub reasons: Vec<String>,
     /// What the recommended swap makes worse, the most important first.
     pub losses: Vec<String>,
+    /// Movement speed the recommended swap costs. Told beside the label and not
+    /// again in `losses`.
+    pub speed_loss: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -178,6 +181,7 @@ fn advise(
         reasons.extend(named);
         return Advice {
             losses,
+            speed_loss: slot.deltas.iter().find(|d| is_slower(d)).map(stat_line),
             ..advice(action, reasons)
         };
     }
@@ -253,7 +257,18 @@ fn advice(action: Action, mut reasons: Vec<String>) -> Advice {
         label: label.to_owned(),
         reasons,
         losses: Vec::new(),
+        speed_loss: None,
     }
+}
+
+fn is_slower(d: &StatDelta) -> bool {
+    d.stat == "movement_speed" && d.change() < 0.0
+}
+
+fn stat_line(d: &StatDelta) -> String {
+    let unit = if d.percent { "%" } else { "" };
+    let sign = if d.change() > 0.0 { '+' } else { '−' };
+    format!("{} {sign}{}{unit}", d.label, trim(d.change().abs()))
 }
 
 /// What the swap improves and what it makes worse, two lines each. The
@@ -281,12 +296,11 @@ fn changes(slot: &SlotComparison) -> (Vec<String>, Vec<String>) {
         let text = format!("무기 DPS {:.0} → {:.0}", d.before, d.after);
         (d.after - d.before, text)
     });
-    let stats = slot.deltas.iter().map(|d| {
-        let unit = if d.percent { "%" } else { "" };
-        let sign = if d.change() > 0.0 { '+' } else { '−' };
-        let text = format!("{} {sign}{}{unit}", d.label, trim(d.change().abs()));
-        (d.change(), text)
-    });
+    let stats = slot
+        .deltas
+        .iter()
+        .filter(|d| !is_slower(d))
+        .map(|d| (d.change(), stat_line(d)));
     let (up, down): (Vec<_>, Vec<_>) = skills
         .chain(dps)
         .chain(stats)

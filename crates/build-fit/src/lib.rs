@@ -147,6 +147,11 @@ const DISAGREEMENT: f64 = 0.05;
 /// Share of the general baseline for stats the build file does not name.
 const UNNAMED_SHARE: f64 = 0.3;
 
+/// Boots that lose this much movement speed, about one tier, lose a whole good
+/// modifier. Measured against the best roll like other stats, a slower pair
+/// would win on armour alone.
+const SLOWER_STEP: f64 = 5.0;
+
 /// Everything that calculated skill damage already contains.
 const DAMAGE_STATS: &[&str] = &[
     "accuracy",
@@ -379,7 +384,12 @@ fn compare(
         if calculated && is_damage(&d.stat) {
             return 0.0;
         }
-        let scale = catalog.stat(&d.stat).map_or(1.0, |s| s.scale);
+        let slower = slot == EquipSlot::Boots && d.stat == "movement_speed" && d.change() < 0.0;
+        let scale = if slower {
+            SLOWER_STEP
+        } else {
+            catalog.stat(&d.stat).map_or(1.0, |s| s.scale)
+        };
         catalog.rules.weight(build, &d.stat) * d.change() / scale
     };
     let mut score: f64 = deltas.iter().map(impact).sum();

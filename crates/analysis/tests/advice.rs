@@ -239,6 +239,59 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
     assert!(judge(80.0).reasons[0].contains("나쁩니다"));
 }
 
+/// What the note of a mace build asks of boots, in its order.
+fn boots_guide() -> build_fit::Guide {
+    let wants = [
+        ("이동 속도", vec!["movement_speed"]),
+        ("생명력", vec!["life"]),
+        (
+            "원소 저항",
+            vec!["fire_resistance", "cold_resistance", "lightning_resistance"],
+        ),
+        ("방어도", vec!["armour", "armour_pct"]),
+    ];
+    let guidance = build_fit::SlotGuidance {
+        wants: wants
+            .into_iter()
+            .map(|(l, s)| (l.to_owned(), s.into_iter().map(str::to_owned).collect()))
+            .collect(),
+        ..Default::default()
+    };
+    build_fit::Guide {
+        build_name: "시험".into(),
+        slots: [(EquipSlot::Boots, guidance)].into(),
+    }
+}
+
+fn swap_boots(old: &str, new: &str) -> Analysis {
+    let equipment = [(EquipSlot::Boots, item_parser::parse(old).unwrap())].into();
+    let context = Context {
+        profile: Some(&me()),
+        equipment: &equipment,
+        guide: Some(&boots_guide()),
+        global: None,
+    };
+    analyze(new, &context, |_| Vec::new()).unwrap()
+}
+
+#[test]
+fn much_better_boots_are_worn_and_tell_the_lost_movement_speed() {
+    let a = swap_boots(ko!("boots_rare_evasion.txt"), ko!("boots_rare_armour.txt"));
+    println!("{:?} {}", a.advice, a.fit.slots[0].score);
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.speed_loss.as_deref(), Some("이동 속도 −5%"));
+    // It is told once.
+    assert!(a.advice.losses.iter().all(|l| !l.contains("이동 속도")));
+}
+
+#[test]
+fn equally_fast_boots_have_no_movement_speed_to_tell() {
+    let new = ko!("boots_rare_armour.txt").replace("이동 속도 15%", "이동 속도 20%");
+    let a = swap_boots(ko!("boots_rare_evasion.txt"), &new);
+    assert_eq!(a.advice.action, Action::Wear);
+    assert_eq!(a.advice.speed_loss, None);
+}
+
 #[test]
 fn a_unique_is_told_with_its_global_price() {
     let price = market::GlobalPrice {
