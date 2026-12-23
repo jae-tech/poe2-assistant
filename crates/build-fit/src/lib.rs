@@ -197,7 +197,7 @@ fn place_weight(place: usize) -> f64 {
 }
 
 /// The note of a slot in the form the rules use.
-fn wanted(guidance: &SlotGuidance) -> BuildType {
+pub fn wanted(guidance: &SlotGuidance) -> BuildType {
     let mut weights = BTreeMap::new();
     for (place, (_, stats)) in guidance.wants.iter().enumerate() {
         for stat in stats {

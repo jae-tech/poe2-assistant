@@ -6,6 +6,7 @@
   import type { OverlayState } from '#lib/bindings/OverlayState.ts';
   import Advice from '#lib/features/Advice.svelte';
   import CompareTable from '#lib/features/CompareTable.svelte';
+  import EnhancePanel from '#lib/features/EnhancePanel.svelte';
   import ItemActions from '#lib/features/ItemActions.svelte';
   import ItemHeading from '#lib/features/ItemHeading.svelte';
   import ModList from '#lib/features/ModList.svelte';
@@ -90,6 +91,12 @@
           {#each a.fit.slots.filter((s) => !s.replaces.length) as s (s.slot)}
             <p class="text-[13px] text-muted">{s.slotLabel}: 등록한 장비가 없습니다.</p>
           {/each}
+        {/if}
+        {#if a.enhance}
+          <details>
+            <summary class="cursor-pointer">강화 안내</summary>
+            <div class="pt-1"><EnhancePanel enhance={a.enhance} /></div>
+          </details>
         {/if}
         <details>
           <summary class="cursor-pointer">옵션 {a.item.mods.length}개</summary>

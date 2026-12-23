@@ -8,6 +8,7 @@
 | 옵션 사전 | `crates/data-catalog/data/stats.json` | 직접 작성. 문구는 실제로 복사한 아이템 글과 공개 자료(poe2db.tw, Exiled Exchange 2)로 확인 |
 | 직업과 전직 이름 | `apps/desktop/src/lib/classes.ts` | 직접 작성. 1.0 기준 이름을 poe2db.tw와 인벤 글로 확인 |
 | 퀘스트 보상과 시련 조건 | `crates/campaign/data/campaign.json` | 직접 작성. 1.0 기준 사실을 여러 공개 글로 맞춰 보고, 이름은 poe2db.tw의 한국어 표기로 확인([ADR-009](../adr/0009-campaign.md)) |
+| 룬과 영혼 핵 | `crates/enhance/data/augments.json` | 추천에 쓰는 것만 골라 정리. 이름과 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에서 확인. 문구는 Grinding Gear Games의 것([ADR-010](../adr/0010-enhance.md)) |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |
 | 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 12개 |
 | 영어 테스트 아이템 | `crates/item-parser/tests/fixtures/en` | 게임 형식에 맞춰 지어낸 글 |

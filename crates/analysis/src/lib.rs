@@ -4,6 +4,7 @@
 use build_fit::{BuildFitResult, Guide, Outlook, SlotComparison, Wearable};
 use data_catalog::Catalog;
 use domain::{Equipment, Item, Profile, Rarity};
+use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
 use item_value::{Confidence, Grade, ItemValueResult};
 use market::{GlobalPrice, MarketPriceResult, PriceObservation};
@@ -46,6 +47,8 @@ pub struct Analysis {
     /// What it costs on the global realm, for uniques and materials.
     pub global: Option<GlobalPrice>,
     pub advice: Advice,
+    /// `None` for what cannot be worn.
+    pub enhance: Option<Enhancement>,
     /// The character it was compared with.
     pub profile_name: Option<String>,
     pub catalog_version: String,
@@ -82,6 +85,7 @@ pub fn analyze(
     let market = market::summarize(&prices(&item_key));
     let global = context.global.clone();
     let advice = advise(&item, &value, &fit, &market, global.as_ref());
+    let enhance = enhance_advice(&item, context, &value, &fit);
     Ok(Analysis {
         item,
         item_key,
@@ -90,9 +94,41 @@ pub fn analyze(
         market,
         global,
         advice,
+        enhance,
         profile_name: context.profile.map(|p| p.name.clone()),
         catalog_version: catalog.version.clone(),
     })
+}
+
+fn enhance_advice(
+    item: &Item,
+    context: &Context,
+    value: &ItemValueResult,
+    fit: &BuildFitResult,
+) -> Option<Enhancement> {
+    let catalog = Catalog::embedded();
+    let slot = fit.slots.first();
+    let noted = slot
+        .and_then(|s| context.guide?.slots.get(&s.slot))
+        .filter(|g| !g.wants.is_empty())
+        .map(build_fit::wanted);
+    let chosen = context
+        .profile
+        .and_then(|p| catalog.rules.build_type(p.build_type.as_deref()?));
+    let valuable = matches!(
+        value,
+        ItemValueResult::Scored {
+            grade: Grade::A | Grade::B,
+            ..
+        }
+    );
+    let situation = Situation {
+        profile: context.profile,
+        build: noted.as_ref().or(chosen),
+        slot,
+        valuable,
+    };
+    enhance::advise(item, &situation, catalog)
 }
 
 fn advise(

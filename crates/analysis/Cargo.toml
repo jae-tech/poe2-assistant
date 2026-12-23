@@ -11,6 +11,7 @@ workspace = true
 build-fit.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
+enhance.workspace = true
 item-parser.workspace = true
 item-value.workspace = true
 market.workspace = true
