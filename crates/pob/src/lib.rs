@@ -11,7 +11,7 @@ use domain::{EquipSlot, Item, Rarity};
 use process::Process;
 use serde::Deserialize;
 use serde_json::{Value, json};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::{Mutex, MutexGuard, OnceLock};
 use words::ItemText;
@@ -78,6 +78,7 @@ struct State {
 pub struct Calculator {
     folder: PathBuf,
     words: OnceLock<Option<Words>>,
+    gem_ids: OnceLock<HashMap<String, String>>,
     state: Mutex<State>,
 }
 
@@ -105,6 +106,7 @@ impl Calculator {
         Self {
             folder,
             words: OnceLock::new(),
+            gem_ids: OnceLock::new(),
             state: Mutex::default(),
         }
     }
@@ -119,6 +121,21 @@ impl Calculator {
             .get_or_init(|| Words::load(&self.folder.join("words")).ok())
             .as_ref()
             .ok_or(EngineError::Missing)
+    }
+
+    /// The Korean name of the gem with the game's id, or the English one when
+    /// only that is known. Path of Building does not have to run for it.
+    pub fn gem_name(&self, id: &str) -> Option<String> {
+        let ids = self.gem_ids.get_or_init(|| {
+            std::fs::read_to_string(self.folder.join("pob/Data/Gems.lua"))
+                .map(|lua| words::gem_ids(&lua))
+                .unwrap_or_default()
+        });
+        let english = ids.get(id)?;
+        Some(match self.words() {
+            Ok(words) => words.gem(english).to_owned(),
+            Err(_) => english.clone(),
+        })
     }
 
     /// Takes seconds the first time, because the program has to start.
