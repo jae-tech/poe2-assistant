@@ -13,4 +13,16 @@ changes: Array<string>,
 /**
  * Checks and installs without being asked.
  */
-automatic: boolean, };
+automatic: boolean, 
+/**
+ * When the last check got an answer or gave up, in seconds since 1970.
+ */
+checkedAt: number | null, 
+/**
+ * Why the last check, download or installer start failed.
+ */
+error: string | null, 
+/**
+ * The version whose installer ran without replacing this one.
+ */
+notInstalled: string | null, };

@@ -28,6 +28,10 @@ const DOWNLOAD: Duration = Duration::from_secs(30 * 60);
 const AUTOMATIC_KEY: &str = "autoUpdate";
 /// The version that was installed unasked and must start in the tray.
 const QUIET_START_KEY: &str = "quietStartVersion";
+/// The version whose installer was started last. The installer runs without a
+/// window and after this app has ended, so only the next start can tell
+/// whether it worked.
+const INSTALLING_KEY: &str = "installingVersion";
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -55,6 +59,13 @@ pub struct UpdateView {
     pub changes: Vec<String>,
     /// Checks and installs without being asked.
     pub automatic: bool,
+    /// When the last check got an answer or gave up, in seconds since 1970.
+    #[ts(type = "number | null")]
+    pub checked_at: Option<i64>,
+    /// Why the last check, download or installer start failed.
+    pub error: Option<String>,
+    /// The version whose installer ran without replacing this one.
+    pub not_installed: Option<String>,
 }
 
 struct Ready {
@@ -71,6 +82,8 @@ struct State {
     /// From the last check to the next one nobody asks for.
     wait: Duration,
     automatic: bool,
+    checked_at: Option<i64>,
+    not_installed: Option<String>,
 }
 
 pub struct Updates(Mutex<State>);
@@ -85,6 +98,8 @@ impl Default for Updates {
             last_check: None,
             wait: CHECK_EVERY,
             automatic: true,
+            checked_at: None,
+            not_installed: None,
         }))
     }
 }
@@ -94,6 +109,8 @@ impl Updates {
         let state = self.0.lock().unwrap();
         UpdateView {
             automatic: state.automatic,
+            checked_at: state.checked_at,
+            not_installed: state.not_installed.clone(),
             ..state.view.clone()
         }
     }
@@ -115,6 +132,7 @@ impl Updates {
         // What is ready stays on offer while something newer is looked for.
         if state.ready.is_none() {
             state.view.status = UpdateStatus::Checking;
+            state.view.error = None;
         }
         true
     }
@@ -166,6 +184,7 @@ pub async fn check(app: &AppHandle) {
     let found = look(app).await;
     set(app, |state| {
         state.checking = false;
+        state.checked_at = Some(persistence::now());
         match (found, &state.ready) {
             (Ok(Some(ready)), _) => {
                 state.view = view_of(&ready.update, UpdateStatus::Ready);
@@ -182,6 +201,7 @@ pub async fn check(app: &AppHandle) {
             (Err(e), None) => {
                 eprintln!("update: {e}");
                 state.view.status = UpdateStatus::Failed;
+                state.view.error = Some(e.to_string());
             }
         }
     });
@@ -223,6 +243,8 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
     let quiet = (after == After::Tray).then(|| ready.update.version.clone());
     let store = &app.state::<Session>().store;
     let _ = store.set_setting(QUIET_START_KEY, &quiet).await;
+    let version = Some(ready.update.version.clone());
+    let _ = store.set_setting(INSTALLING_KEY, &version).await;
     let _ = overlay::hide(app).await;
     let handle = app.clone();
     let installed = tauri::async_runtime::spawn_blocking(move || {
@@ -246,6 +268,7 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
         state.last_check = Some(Instant::now());
         state.wait = AFTER_FAILED_INSTALL;
         state.view.status = UpdateStatus::Failed;
+        state.view.error = Some(error);
     });
     Err("업데이트를 설치하지 못했습니다. 잠시 후 다시 시도해 주세요.".to_owned())
 }
@@ -267,19 +290,26 @@ pub async fn load_automatic(session: &Session, updates: &Updates) {
     }
 }
 
+/// Notices when the installer that ran before this start changed nothing.
+pub async fn load_outcome(session: &Session, updates: &Updates) {
+    let version = take(session, INSTALLING_KEY).await;
+    updates.0.lock().unwrap().not_installed = version.filter(|v| v != env!("CARGO_PKG_VERSION"));
+}
+
+/// Reads a version that was left for this start, and forgets it.
+async fn take(session: &Session, key: &str) -> Option<String> {
+    let version: Option<Option<String>> = session.store.setting(key).await.ok().flatten();
+    let version = version.flatten()?;
+    let _ = session.store.set_setting(key, &None::<String>).await;
+    Some(version)
+}
+
 /// Whether this start follows an update nobody asked for. True only once.
 pub async fn starts_quietly(session: &Session) -> bool {
-    let version: Option<Option<String>> =
-        session.store.setting(QUIET_START_KEY).await.ok().flatten();
-    let Some(Some(version)) = version else {
-        return false;
-    };
-    let _ = session
-        .store
-        .set_setting(QUIET_START_KEY, &None::<String>)
-        .await;
     // Another version here means that the installer failed.
-    version == env!("CARGO_PKG_VERSION")
+    take(session, QUIET_START_KEY)
+        .await
+        .is_some_and(|version| version == env!("CARGO_PKG_VERSION"))
 }
 
 /// Any window counts, the overlay too.
@@ -348,6 +378,27 @@ mod tests {
         block_on(session.store.set_setting(AUTOMATIC_KEY, &false)).unwrap();
         block_on(load_automatic(&session, &updates));
         assert!(!updates.view().automatic);
+    }
+
+    #[test]
+    fn an_installer_that_changed_nothing_is_noticed_once() {
+        use tauri::async_runtime::block_on;
+        let store = block_on(persistence::Store::in_memory()).unwrap();
+        let judge = crate::build::Judge::new("nowhere".into(), || ());
+        let session = Session::new(store, judge, crate::prices::Prices::offline());
+        let start = |installed: Option<&str>| {
+            if let Some(version) = installed {
+                let version = Some(version);
+                block_on(session.store.set_setting(INSTALLING_KEY, &version)).unwrap();
+            }
+            let updates = Updates::default();
+            block_on(load_outcome(&session, &updates));
+            updates.view().not_installed
+        };
+        assert_eq!(start(None), None);
+        assert_eq!(start(Some(env!("CARGO_PKG_VERSION"))), None);
+        assert_eq!(start(Some("99.0.0")).as_deref(), Some("99.0.0"));
+        assert_eq!(start(None), None);
     }
 
     #[test]

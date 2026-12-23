@@ -164,6 +164,10 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
         &app.state::<Session>(),
         &app.state::<Updates>(),
     ));
+    tauri::async_runtime::block_on(update::load_outcome(
+        &app.state::<Session>(),
+        &app.state::<Updates>(),
+    ));
     tray::create(app.handle())?;
     if !tauri::async_runtime::block_on(update::starts_quietly(&app.state::<Session>())) {
         show_main(app.handle());
