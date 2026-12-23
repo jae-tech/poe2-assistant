@@ -98,13 +98,16 @@ Game-Keeps-Keys 'after the overlay appears'
 
 # Resizing by the corner.
 $width = Width
-$corner = "middle(document.querySelector('[title=`"끌어서 크기 조절`"]'))"
+$corner = "middle(document.querySelector('[data-side=right]'))"
+$other = "middle(document.querySelector('[data-side=left]'))"
 Drag (Place $corner) -30 0
 $narrow = Width
 if ($narrow -ge $width) { throw "the corner did not make it narrower: $width to $narrow" }
-Drag (Place $corner) 120 0
+$right = (Box).Right
+Drag (Place $other) -120 0
+if ([math]::Abs((Box).Right - $right) -gt 2) { throw "the right edge moved: $right to $((Box).Right)" }
 if ((Width) -lt $narrow + 100) { throw "the corner did not make it wider: $narrow to $(Width)" }
-Write-Host "ok: the corner changes the width: $width, $narrow, $(Width)"
+Write-Host "ok: the corners change the width: $width, $narrow, $(Width)"
 $wide = Width
 Shot 'wide'
 
@@ -119,7 +122,7 @@ $left = (Box).Left
 $span = "middle(document.querySelector('span'))"
 Drag (Place $span) -100 50
 if ((Box).Left -ne $left) { throw 'a pinned overlay moved' }
-if ((Page "document.querySelectorAll('[title=`"끌어서 크기 조절`"]').length") -ne '0') { throw 'a pinned overlay can be resized' }
+if ((Page "document.querySelectorAll('[data-side]').length") -ne '0') { throw 'a pinned overlay can be resized' }
 Write-Host 'ok: a pinned overlay stays'
 Shot 'pinned'
 

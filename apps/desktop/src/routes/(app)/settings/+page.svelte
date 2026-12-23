@@ -80,7 +80,7 @@
     <div class="flex items-center gap-4">
       <span class="flex-1">
         오버레이 위치와 크기
-        <span class="block text-[13px] text-muted">오버레이의 위쪽 막대로 옮기고, 오른쪽 아래 모서리로 크기를 조절합니다.</span>
+        <span class="block text-[13px] text-muted">오버레이의 위쪽 막대로 옮기고, 아래쪽 양 모서리로 크기를 조절합니다.</span>
       </span>
       <button type="button" class="btn" onclick={reset}>초기화</button>
     </div>

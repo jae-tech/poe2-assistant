@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { LogicalSize } from '@tauri-apps/api/dpi';
+  import { LogicalSize, PhysicalPosition } from '@tauri-apps/api/dpi';
   import { getCurrentWindow } from '@tauri-apps/api/window';
   import { api, live } from '#lib/api.ts';
   import type { OverlayLayout } from '#lib/bindings/OverlayLayout.ts';
@@ -48,16 +48,27 @@
     if (content > 0) void getCurrentWindow().setSize(new LogicalSize(layout.width, height));
   });
 
-  // The corner is pulled here and not by the system, whose resize border
-  // would also work on a pinned window.
-  let pull: { x: number; y: number; from: OverlayLayout; shown: number } | null = null;
-  function startPull(e: PointerEvent & { currentTarget: HTMLElement }) {
+  // The corners are pulled here and not by the system, whose resize border
+  // would also work on a pinned window. The left one is there because the
+  // overlay starts at the right edge of the screen.
+  type Side = 'left' | 'right';
+  let pull: { side: Side; x: number; y: number; from: OverlayLayout; shown: number; at?: PhysicalPosition; scale: number } | null = null;
+  async function startPull(e: PointerEvent & { currentTarget: HTMLElement }, side: Side) {
     if (e.button !== 0) return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    pull = { x: e.screenX, y: e.screenY, from: layout, shown: height };
+    const started = (pull = { side, x: e.screenX, y: e.screenY, from: layout, shown: height, scale: 1 });
+    if (side === 'right') return;
+    const [at, scale] = await Promise.all([getCurrentWindow().outerPosition(), getCurrentWindow().scaleFactor()]);
+    Object.assign(started, { at, scale });
   }
   function movePull(e: PointerEvent) {
-    if (pull) layout = resized(pull.from, pull.shown, content + FRAME, e.screenX - pull.x, e.screenY - pull.y);
+    if (!pull) return;
+    const { side, x, y, from, shown, at, scale } = pull;
+    if (side === 'left' && !at) return;
+    const dx = side === 'left' ? x - e.screenX : e.screenX - x;
+    layout = resized(from, shown, content + FRAME, dx, e.screenY - y);
+    // The right edge stays where it is.
+    if (at) void getCurrentWindow().setPosition(new PhysicalPosition(Math.round(at.x - (layout.width - from.width) * scale), at.y));
   }
   function endPull() {
     if (!pull) return;
@@ -146,15 +157,18 @@
    </div>
   </div>
   {#if !layout.pinned && !clickThrough}
+    {#each ['left', 'right'] as const as side (side)}
     <div
-      class="absolute right-0 bottom-0 size-4 cursor-nwse-resize touch-none"
-      style="background: linear-gradient(135deg, transparent 50%, var(--color-bronze) 50%)"
+      class="absolute bottom-0 size-4 touch-none {side === 'left' ? 'left-0 cursor-nesw-resize' : 'right-0 cursor-nwse-resize'}"
+      style="background: linear-gradient({side === 'left' ? 225 : 135}deg, transparent 50%, var(--color-bronze) 50%)"
       title="끌어서 크기 조절"
+      data-side={side}
       role="presentation"
-      onpointerdown={startPull}
+      onpointerdown={(e) => startPull(e, side)}
       onpointermove={movePull}
       onpointerup={endPull}
       onpointercancel={endPull}
     ></div>
+    {/each}
   {/if}
 </div>
