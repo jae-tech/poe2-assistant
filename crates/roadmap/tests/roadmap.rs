@@ -73,7 +73,7 @@ fn at(level: u32, profile: &Profile, equipment: &Equipment, confirmed: Confirmed
         passives: &file.passives(),
         confirmed,
     };
-    steps(&situation, Catalog::embedded())
+    steps(&situation, Catalog::embedded(), Vec::new())
 }
 
 fn gear(equipment: &Equipment) -> Vec<Step> {

@@ -38,6 +38,8 @@
     "allow-build-check",
     "allow-roadmap",
     "allow-confirm-roadmap",
+    "allow-campaign-view",
+    "allow-save-progress",
     "allow-import-build",
     "allow-save-wants",
     "allow-remove-build",

@@ -19,6 +19,7 @@ tauri-build = { version = "2", features = [] }
 analysis.workspace = true
 build-file.workspace = true
 build-fit.workspace = true
+campaign.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
 game-log.workspace = true

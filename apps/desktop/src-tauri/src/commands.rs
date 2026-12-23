@@ -8,6 +8,7 @@ use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
 use build_file::{BuildFile, BuildSkill, SlotGuide, WANTS, Want, want};
+use campaign::{Ascent, Campaign, Progress, Reward};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
@@ -23,7 +24,7 @@ fn text(e: impl std::fmt::Display) -> String {
 }
 
 /// Tells every window to ask again for what it shows.
-fn changed(app: &AppHandle) {
+pub fn changed(app: &AppHandle) {
     let _ = app.emit("data-changed", ());
 }
 
@@ -459,6 +460,7 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
         return Ok(None);
     };
     let confirmed = session.confirmed(profile.id).await.map_err(text)?;
+    let progress = session.progress(profile.id).await.map_err(text)?;
     let situation = Situation {
         level,
         profile: &profile,
@@ -470,9 +472,68 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
     };
     Ok(Some(Roadmap {
         level,
-        steps: roadmap::steps(&situation, Catalog::embedded()),
+        steps: roadmap::steps(
+            &situation,
+            Catalog::embedded(),
+            campaign::steps(level, &progress),
+        ),
         confirmed,
     }))
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct CampaignView {
+    patch: String,
+    checked: String,
+    rewards: Vec<Reward>,
+    ascents: Vec<Ascent>,
+    /// `None` without a character.
+    progress: Option<Progress>,
+    level: Option<u32>,
+    /// What the home page shows of this when there is no roadmap.
+    steps: Vec<Step>,
+}
+
+/// The campaign's lasting rewards and the trials, with what the character has.
+#[tauri::command]
+pub async fn campaign_view(session: State<'_, Session>) -> Reply<CampaignView> {
+    let profile = session.store.active_profile().await.map_err(text)?;
+    let progress = match &profile {
+        Some(p) => Some(session.progress(p.id).await.map_err(text)?),
+        None => None,
+    };
+    let level = profile.and_then(|p| p.stats.level);
+    let steps = match (level, &progress) {
+        (Some(level), Some(progress)) => campaign::steps(level, progress),
+        _ => Vec::new(),
+    };
+    let data = Campaign::embedded();
+    Ok(CampaignView {
+        patch: data.patch.clone(),
+        checked: data.checked.clone(),
+        rewards: data.rewards.clone(),
+        ascents: data.ascents.clone(),
+        progress,
+        level,
+        steps,
+    })
+}
+
+#[tauri::command]
+pub async fn save_progress(
+    app: AppHandle,
+    session: State<'_, Session>,
+    progress: Progress,
+) -> Reply<()> {
+    let id = active_id(&session).await?;
+    session
+        .save_progress(id, progress.checked())
+        .await
+        .map_err(text)?;
+    changed(&app);
+    Ok(())
 }
 
 /// Remembers up to which level the player's own gems and passives follow the

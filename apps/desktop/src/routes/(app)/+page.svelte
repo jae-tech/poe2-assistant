@@ -2,6 +2,7 @@
   import { onMount } from 'svelte';
   import { api, live } from '#lib/api.ts';
   import type { BuildView } from '#lib/bindings/BuildView.ts';
+  import type { CampaignView } from '#lib/bindings/CampaignView.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
   import type { Roadmap } from '#lib/bindings/Roadmap.ts';
@@ -14,16 +15,18 @@
   let character = $state<CharacterView | null>(null);
   let build = $state.raw<BuildView | null>(null);
   let roadmap = $state.raw<Roadmap | null>(null);
+  let campaign = $state.raw<CampaignView | null>(null);
   let recent = $state<ListedItem[]>([]);
   let settings = $state<SettingsView | null>(null);
 
   onMount(() =>
     live(async () => {
-      [character, build, settings, roadmap] = await Promise.all([
+      [character, build, settings, roadmap, campaign] = await Promise.all([
         api.characterView(),
         api.buildView(),
         api.settingsView(),
-        api.roadmap()
+        api.roadmap(),
+        api.campaignView()
       ]);
       recent = await api.recentItems();
     })
@@ -31,7 +34,7 @@
 
   const me = $derived(character?.active ?? null);
   const empty = $derived((character?.slots ?? []).filter((s) => !s.item));
-  const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label), build !== null) : []);
+  const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label), build !== null, campaign?.steps) : []);
   const resistances = $derived(
     me
       ? ([

@@ -1,5 +1,6 @@
 import type { Profile } from './bindings/Profile.ts';
 import type { Targets } from './bindings/Targets.ts';
+import type { Step } from './bindings/Step.ts';
 import { entered } from './format.ts';
 
 export const blankProfile = (): Profile => ({
@@ -50,8 +51,9 @@ export function unknownResistances(p: Profile): string | null {
 }
 
 /** What to do next without a roadmap, three at most: first what the
- *  comparison still needs, then the largest gap to a target. */
-export function nextSteps(p: Profile, emptySlots: string[], hasBuild = false): { text: string; href: string }[] {
+ *  comparison still needs, then the largest gap to a target. One place is kept
+ *  for the campaign. */
+export function nextSteps(p: Profile, emptySlots: string[], hasBuild = false, campaign: Step[] = []): { text: string; href: string }[] {
   const steps: { text: string; href: string }[] = [];
   if (hasBuild && p.stats.level === null) {
     steps.push({ text: '캐릭터 레벨을 입력하세요. 빌드 파일에서 레벨에 맞는 추천 옵션을 찾아 드립니다.', href: '/character' });
@@ -74,5 +76,7 @@ export function nextSteps(p: Profile, emptySlots: string[], hasBuild = false): {
       href: '/character'
     });
   }
-  return steps.slice(0, 3);
+  const [quest] = campaign;
+  if (!quest) return steps.slice(0, 3);
+  return [...steps.slice(0, 2), { text: quest.details[0] ? `${quest.text} (${quest.details[0]})` : quest.text, href: '/guide' }];
 }
