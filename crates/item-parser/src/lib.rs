@@ -13,7 +13,7 @@ use domain::*;
 use words::{Key, Words};
 
 /// Raise when the same text would now give a different [`Item`].
-pub const PARSER_VERSION: u32 = 2;
+pub const PARSER_VERSION: u32 = 3;
 
 /// Far above any real item, and small enough to parse instantly.
 const MAX_CHARS: usize = 20_000;
