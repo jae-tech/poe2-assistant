@@ -12,6 +12,10 @@ workspace = true
 name = "poe2_companion_lib"
 crate-type = ["rlib"]
 
+[features]
+# For the update-test workflow, which would otherwise wait as long as players do.
+short-waits = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
