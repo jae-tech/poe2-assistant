@@ -34,6 +34,7 @@ $notices = "HKCU:\Software\Microsoft\Windows\CurrentVersion\Notifications\Settin
 $data = "$env:APPDATA\$id", "$env:LOCALAPPDATA\$id"
 $traces = $data + $folder + $notices + "HKCU:\Software\Classes\AppUserModelId\$id" + 'HKCU:\Software\jaetech\POE2 Companion' +
   'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\POE2 Companion' +
+  "HKCU:\Software\Microsoft\Windows\CurrentVersion\PushNotifications\Backup\$id" +
   "$env:TEMP\POE2 Companion-*-updater-*" + "$([Environment]::GetFolderPath('Desktop'))\POE2 Companion.lnk" +
   "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\POE2 Companion.lnk"
 
@@ -51,6 +52,8 @@ function Left {
   foreach ($key in $run, $approved) {
     if ((Get-Item $key -ErrorAction SilentlyContinue).Property -contains 'POE2 Companion') { "$key POE2 Companion" }
   }
+  $icons = Get-ItemProperty 'HKCU:\Control Panel\NotifyIconSettings\*' -ErrorAction SilentlyContinue
+  $icons | Where-Object ExecutablePath -like '*\poe2-companion.exe' | ForEach-Object PSPath
 }
 # The app with everything it can leave behind, running.
 function Use-App {

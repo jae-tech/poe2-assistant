@@ -78,10 +78,29 @@ Var OwnEngineFolder
 
     ; Written by startup.rs and notice.rs.
     DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${PRODUCTNAME}"
+    DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\RunNotification" "StartupTNoti${PRODUCTNAME}"
     DeleteRegKey HKCU "Software\Classes\AppUserModelId\${BUNDLEID}"
 
     ${If} $DeleteAppDataCheckboxState = 1
       DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\Notifications\Settings\${BUNDLEID}"
+      ; What Windows itself notes about the app: notifications, the menu of its
+      ; taskbar button, and whether its tray icon is shown.
+      DeleteRegKey HKCU "Software\Microsoft\Windows\CurrentVersion\PushNotifications\Backup\${BUNDLEID}"
+      DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Search\JumplistData" "${BUNDLEID}"
+      StrCpy $R8 0
+      ${Do}
+        EnumRegKey $R9 HKCU "Control Panel\NotifyIconSettings" $R8
+        ${If} $R9 == ""
+          ${ExitDo}
+        ${EndIf}
+        ReadRegStr $R7 HKCU "Control Panel\NotifyIconSettings\$R9" "ExecutablePath"
+        ${If} $R7 == "$INSTDIR\${MAINBINARYNAME}.exe"
+          DeleteRegKey HKCU "Control Panel\NotifyIconSettings\$R9"
+        ${Else}
+          IntOp $R8 $R8 + 1
+        ${EndIf}
+      ${Loop}
+
       !insertmacro DELETE_FOLDER "$APPDATA\${BUNDLEID}"
       !insertmacro DELETE_FOLDER "$LOCALAPPDATA\${BUNDLEID}"
     ${EndIf}
