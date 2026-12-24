@@ -3,6 +3,7 @@
 //! into the app's database and nowhere else.
 
 use crate::commands::{character_changed, load_settings};
+use crate::pictures::Pictures;
 use crate::session::{Read, Session};
 use crate::update::Updates;
 use crate::{portal, start};
@@ -193,6 +194,14 @@ impl Account {
         });
         kept.map_err(|e| format!("불러온 캐릭터를 저장하지 못했습니다: {e}"))?;
         character_changed(app);
+        // The pictures are there before the player looks at the equipment.
+        let addresses = tauri::async_runtime::block_on(session.learn_pictures(read));
+        let app = app.clone();
+        tauri::async_runtime::spawn(async move {
+            for address in addresses.unwrap_or_default() {
+                app.state::<Pictures>().get(&address).await;
+            }
+        });
         Ok(())
     }
 

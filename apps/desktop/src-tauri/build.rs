@@ -14,6 +14,7 @@ const COMMANDS: &[&str] = &[
     "saved_items",
     "save_item",
     "delete_saved_item",
+    "item_picture",
     "character_view",
     "build_types",
     "save_profile",

@@ -41,6 +41,8 @@ struct NameEntry {
     #[serde(rename = "refName")]
     english: Option<String>,
     namespace: String,
+    #[serde(default)]
+    icon: String,
 }
 
 struct Wording {
@@ -73,6 +75,9 @@ pub struct Words {
     /// The player's own glossary. It is asked before `stats`.
     phrases: Phrases,
     glossary: Option<Summary>,
+    /// Where the pictures are, by English name.
+    pictures: HashMap<String, String>,
+    unique_pictures: HashMap<String, String>,
 }
 
 impl Words {
@@ -110,6 +115,14 @@ impl Words {
             let (Some(korean), Some(english)) = (entry.name, entry.english) else {
                 continue;
             };
+            // The list writes `%NOT_FOUND%` where it has none.
+            if entry.icon.starts_with("https://") {
+                if entry.namespace == "UNIQUE" {
+                    out.unique_pictures.insert(english.clone(), entry.icon);
+                } else {
+                    out.pictures.insert(plain_base(&english).into(), entry.icon);
+                }
+            }
             let (map, key, value) = match entry.namespace.as_str() {
                 "ITEM" => (&mut out.bases, korean, english),
                 "UNIQUE" => (&mut out.uniques, korean, english),
@@ -193,6 +206,36 @@ impl Words {
         Some((name.to_owned(), base.to_owned()))
     }
 
+    /// The address of the item's picture. A unique without one gets none, as
+    /// its base looks different.
+    pub fn picture(&self, item: &Item) -> Option<&str> {
+        let korean = item.locale == Locale::Ko;
+        let unique = item.name.as_ref().filter(|_| item.rarity == Rarity::Unique);
+        let key = unique.unwrap_or(&item.base);
+        if korean && self.shared.contains(key) {
+            return None;
+        }
+        let picture = if let Some(name) = unique {
+            let english = if korean {
+                self.uniques.get(name)?
+            } else {
+                name
+            };
+            self.unique_pictures.get(english)
+        } else {
+            let gem = || {
+                let mut gems = self.gems.iter();
+                Some(gems.find(|(_, name)| **name == item.base)?.0.as_str())
+            };
+            let english = match korean {
+                true => self.base(&item.base).or_else(gem)?,
+                false => &item.base,
+            };
+            self.pictures.get(plain_base(english))
+        };
+        picture.map(String::as_str)
+    }
+
     pub(crate) fn item_text(&self, item: &Item) -> Result<ItemText, EngineError> {
         let korean = item.locale == Locale::Ko;
         let base = if korean {
@@ -274,6 +317,14 @@ impl Words {
             .or_else(|| self.phrases.english(text))
             .or_else(|| translate(&self.stats, text))
     }
+}
+
+/// Bases improved with runes look like the plain ones.
+fn plain_base(english: &str) -> &str {
+    ["Runeforged ", "Runemastered "]
+        .iter()
+        .find_map(|start| english.strip_prefix(start))
+        .unwrap_or(english)
 }
 
 fn translate(stats: &HashMap<String, Wording>, text: &str) -> Option<String> {
@@ -459,5 +510,40 @@ mod tests {
         assert_eq!(w.base("건강한 투구"), None);
         assert_eq!(w.gem("Sunder"), "산산조각");
         assert_eq!(w.gem("Other"), "Other");
+    }
+
+    #[test]
+    fn pictures_are_found_by_the_name_on_the_item() {
+        let names = r#"{"name": "루비 반지", "refName": "Ruby Ring", "namespace": "ITEM", "icon": "https://x/ruby"}
+{"name": "룬벼림 루비 반지", "refName": "Runeforged Ruby Ring", "namespace": "ITEM", "icon": "%NOT_FOUND%"}
+{"name": "옛 활", "refName": "Old Bow", "namespace": "ITEM", "icon": "%NOT_FOUND%"}
+{"name": "룬숙련 옛 활", "refName": "Runemastered Old Bow", "namespace": "ITEM", "icon": "https://x/bow"}
+{"name": "분해의 룬", "refName": "Rune of Disintegration", "namespace": "ITEM", "icon": "https://x/1"}
+{"name": "분해의 룬", "refName": "Rune of Salvaging", "namespace": "ITEM", "icon": "https://x/2"}
+{"name": "불의 고리", "refName": "Ring of Fire", "namespace": "UNIQUE", "icon": "https://x/unique"}
+{"name": "새 고리", "refName": "New Ring", "namespace": "UNIQUE", "icon": "%NOT_FOUND%"}
+{"name": "산산조각", "refName": "Sunder", "namespace": "GEM", "icon": "https://x/gem"}"#;
+        let w = Words::read(STATS, names).unwrap();
+        let picture = |rarity: &str, names: &str| {
+            let text = format!("아이템 희귀도: {rarity}\n{names}\n--------\n아이템 레벨: 3\n");
+            w.picture(&item_parser::parse(&text).unwrap())
+        };
+        assert_eq!(
+            picture("희귀", "아무 이름\n루비 반지"),
+            Some("https://x/ruby")
+        );
+        assert_eq!(picture("마법", "건강한 루비 반지"), Some("https://x/ruby"));
+        // A runeforged base looks like the plain one.
+        assert_eq!(picture("일반", "룬벼림 루비 반지"), Some("https://x/ruby"));
+        assert_eq!(picture("일반", "옛 활"), Some("https://x/bow"));
+        assert_eq!(picture("화폐", "분해의 룬"), None);
+        assert_eq!(picture("젬", "산산조각"), Some("https://x/gem"));
+        assert_eq!(
+            picture("고유", "불의 고리\n루비 반지"),
+            Some("https://x/unique")
+        );
+        // Its base would be the wrong picture.
+        assert_eq!(picture("고유", "새 고리\n루비 반지"), None);
+        assert_eq!(picture("일반", "모르는 것"), None);
     }
 }

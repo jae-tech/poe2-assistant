@@ -6,6 +6,7 @@
   import { actionTone, demandTone } from '#lib/labels.ts';
 
   let a = $state.raw<Analysis | null>(null);
+  let picture = $state<string | null>(null);
   let opacity = $state(94);
   let frame = $state<HTMLElement>();
   let showing = false;
@@ -16,10 +17,15 @@
   // is never seen.
   async function load() {
     const [state, view] = await Promise.all([api.overlayState(), api.settingsView()]);
+    const raw = state.analysis?.item.raw;
+    // Only one that is on this PC: the verdict does not wait for the internet.
+    picture = raw ? await api.itemPicture(raw, true).catch(() => null) : null;
     a = state.analysis;
     opacity = view.settings.overlayOpacity;
     await tick();
     showing = frame ? await api.showHint(frame.offsetHeight) : false;
+    // For the next time.
+    if (raw && !picture) void api.itemPicture(raw).catch(() => null);
   }
 
   onMount(() => {
@@ -36,7 +42,8 @@
 </script>
 
 {#if a}
-  <div bind:this={frame} class="border border-bronze px-3 py-2" style="background: color-mix(in srgb, var(--color-base) {opacity}%, transparent)">
+  <div bind:this={frame} class="flow-root border border-bronze px-3 py-2" style="background: color-mix(in srgb, var(--color-base) {opacity}%, transparent)">
+    {#if picture}<img class="float-right ml-2 size-12 object-contain" src={picture} alt="" />{/if}
     <p class="flex flex-wrap items-baseline gap-x-2.5">
       <strong class="title text-[20px] leading-tight {actionTone[a.advice.action]}">{a.advice.label}</strong>
       {#if a.advice.speedLoss}<strong class="text-[15px] leading-tight text-negative">{a.advice.speedLoss}</strong>{/if}

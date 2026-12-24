@@ -6,6 +6,9 @@ use domain::EquipSlot;
 use serde_json::Value;
 use std::collections::BTreeMap;
 
+/// The site's `frameType` of a unique.
+const UNIQUE: u64 = 3;
+
 /// The text of everything a character wears. What the app has no slot for,
 /// such as skill gems and the second weapon set, is left out.
 pub fn all_worn(items: &[Value]) -> BTreeMap<EquipSlot, String> {
@@ -24,6 +27,19 @@ pub fn all_worn(items: &[Value]) -> BTreeMap<EquipSlot, String> {
         }
     }
     out
+}
+
+/// The addresses of the pictures, by the name of a unique or the base of
+/// anything else.
+pub fn pictures(items: &[Value]) -> impl Iterator<Item = (String, &str)> {
+    items.iter().filter_map(|item| {
+        let text = |key: &str| item[key].as_str().map(plain).filter(|t| !t.is_empty());
+        let name = match item["frameType"].as_u64() {
+            Some(UNIQUE) => text("name"),
+            _ => text("baseType").or_else(|| text("typeLine")),
+        };
+        Some((name?, item["icon"].as_str()?))
+    })
 }
 
 /// The site keeps flasks and charms in one place, so the words tell which is
@@ -332,5 +348,18 @@ mod tests {
         for odd in [json!(null), json!([]), json!({"inventoryId": "Ring"})] {
             assert_eq!(worn(&odd), None);
         }
+    }
+
+    #[test]
+    fn the_site_says_what_items_look_like() {
+        let items = [
+            json!({"frameType": 2, "name": "경악의 중심부", "typeLine": "합금 석궁", "baseType": "합금 석궁", "icon": "a"}),
+            json!({"frameType": 1, "name": "", "typeLine": "건강한 루비 반지", "baseType": "루비 반지", "icon": "b"}),
+            json!({"frameType": 3, "name": "[X|이름]", "typeLine": "루비 반지", "baseType": "루비 반지", "icon": "c"}),
+            json!({"frameType": 0, "typeLine": "그림 없음"}),
+        ];
+        let all: Vec<_> = pictures(&items).collect();
+        let expected = [("합금 석궁", "a"), ("루비 반지", "b"), ("이름", "c")];
+        assert_eq!(all, expected.map(|(name, at)| (name.to_owned(), at)));
     }
 }

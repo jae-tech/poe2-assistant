@@ -3,6 +3,7 @@
   import { api, live } from '#lib/api.ts';
   import type { CharacterView } from '#lib/bindings/CharacterView.ts';
   import type { EquipSlot } from '#lib/bindings/EquipSlot.ts';
+  import ItemPicture from '#lib/features/ItemPicture.svelte';
   import { isJewel, shownSlots } from '#lib/labels.ts';
 
   let view = $state<CharacterView | null>(null);
@@ -60,8 +61,9 @@
     <div class="border border-line bg-panel">
       {#each shownSlots(view.slots) as s (s.slot)}
         <section class="border-t border-line px-4 py-2.5 first:border-0">
-          <div class="flex items-baseline gap-3">
+          <div class="flex items-center gap-3">
             <h2 class="w-24 shrink-0 text-[13px] text-muted">{s.label}</h2>
+            {#if s.item}<ItemPicture raw={s.item.raw} class="size-14" />{:else}<div class="w-14 shrink-0"></div>{/if}
             <div class="min-w-0 flex-1">
               {#if s.item}
                 <span class="title rarity-{s.item.rarity}">{s.item.name ?? s.item.base}</span>

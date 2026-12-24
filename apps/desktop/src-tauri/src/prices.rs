@@ -135,12 +135,23 @@ impl Site {
 
     async fn find(&self, item: &Item, asked: &EnglishName, own: &str) -> Option<GlobalPrice> {
         let league = self.league(own).await?;
+        let price = |table: &PriceTable, at| table.find(asked, &league, at);
+        self.search(item, &league, price).await
+    }
+
+    /// The first answer that a list with the item gives.
+    async fn search<T>(
+        &self,
+        item: &Item,
+        league: &str,
+        find: impl Fn(&PriceTable, i64) -> Option<T>,
+    ) -> Option<T> {
         let (path, names) = lists(item);
         for &name in names {
             let mut lists = self.lists.lock().await;
-            let key = (league.clone(), name);
+            let key = (league.to_owned(), name);
             if !lists.prices.get(&key).is_some_and(Kept::is_current) {
-                let query = [("league", league.as_str()), ("type", name)];
+                let query = [("league", league), ("type", name)];
                 let text = self.get(path, &query).await;
                 let kept = Kept {
                     value: text.and_then(|t| PriceTable::read(&t).ok()),
@@ -151,12 +162,28 @@ impl Site {
             }
             let kept = &lists.prices[&key];
             let table = kept.value.as_ref();
-            if let Some(found) = table.and_then(|t| t.find(asked, &league, kept.at)) {
+            if let Some(found) = table.and_then(|t| find(t, kept.at)) {
                 return Some(found);
             }
         }
         None
     }
+}
+
+/// Asks sites on the internet. `None` if that is not possible here.
+pub fn client() -> Option<reqwest::Client> {
+    // The updater does the same, with the same library. Whoever comes first
+    // decides.
+    #[expect(
+        deprecated,
+        reason = "the other library does not build for Windows here"
+    )]
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let client = reqwest::Client::builder()
+        .user_agent(concat!("POE2-Companion/", env!("CARGO_PKG_VERSION")))
+        .timeout(TIMEOUT)
+        .build();
+    client.ok()
 }
 
 pub struct Prices {
@@ -167,18 +194,7 @@ pub struct Prices {
 
 impl Prices {
     pub fn new(ready: impl Fn() + Send + Sync + 'static) -> Self {
-        // The updater does the same, with the same library. Whoever comes first
-        // decides.
-        #[expect(
-            deprecated,
-            reason = "the other library does not build for Windows here"
-        )]
-        let _ = rustls::crypto::ring::default_provider().install_default();
-        let client = reqwest::Client::builder()
-            .user_agent(concat!("POE2-Companion/", env!("CARGO_PKG_VERSION")))
-            .timeout(TIMEOUT)
-            .build();
-        Self::with(client.ok(), ready)
+        Self::with(client(), ready)
     }
 
     /// Knows no prices and asks nobody.
@@ -201,6 +217,13 @@ impl Prices {
     pub async fn current_league(&self, patience: Duration) -> String {
         let asked = tokio::time::timeout(patience, self.site.league("")).await;
         asked.ok().flatten().unwrap_or_default()
+    }
+
+    /// The address of a unique's picture.
+    pub async fn picture(&self, item: &Item, asked: &EnglishName, league: &str) -> Option<String> {
+        let league = self.site.league(league).await?;
+        let picture = |table: &PriceTable, _| table.picture(&asked.name).map(str::to_owned);
+        self.site.search(item, &league, picture).await
     }
 
     /// What is not here by `deadline` arrives later through a refresh.
