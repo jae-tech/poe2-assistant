@@ -327,6 +327,25 @@ fn arrange(app: &AppHandle, room: Option<Room>) -> tauri::Result<()> {
     page.show()
 }
 
+/// Windows puts a new child behind the others, here behind the app's own page.
+#[cfg(windows)]
+fn raise(page: &WebviewWindow) -> tauri::Result<()> {
+    use winsafe::{HWND, HwndPlace, POINT, SIZE, co};
+    let wanted = page.hwnd()?.0;
+    HWND::GetDesktopWindow().EnumChildWindows(|window| {
+        if window.ptr() != wanted {
+            return true;
+        }
+        let flags = co::SWP::NOMOVE | co::SWP::NOSIZE | co::SWP::NOACTIVATE;
+        let top = HwndPlace::Place(co::HWND_PLACE::TOP);
+        if let Err(e) = window.SetWindowPos(top, POINT::default(), SIZE::default(), flags) {
+            eprintln!("trade page: {e}");
+        }
+        false
+    });
+    Ok(())
+}
+
 /// Opens an address of the trade site inside the main window. It is seen once
 /// that window has room for it.
 pub async fn open_inside(app: &AppHandle, address: Url) -> tauri::Result<()> {
@@ -345,7 +364,10 @@ pub async fn open_inside(app: &AppHandle, address: Url) -> tauri::Result<()> {
         let new = new.parent_raw(main.hwnd()?);
         #[cfg(not(windows))]
         let new = new.parent(&main)?;
-        fit::watch(new.build()?);
+        let page = new.build()?;
+        #[cfg(windows)]
+        raise(&page)?;
+        fit::watch(page);
     }
     arrange(app, *room)
 }
