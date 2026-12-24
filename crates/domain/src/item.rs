@@ -268,6 +268,11 @@ impl ItemClass {
                 | Self::Staff
         )
     }
+
+    /// Nothing is missing beside this weapon. A bow takes a quiver.
+    pub fn fills_off_hand(self) -> bool {
+        self.is_two_handed() && self != Self::Bow
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]
@@ -312,6 +317,9 @@ pub struct Properties {
     pub block_chance: Option<f64>,
     pub spirit: Option<f64>,
     pub sockets: u32,
+    /// The names of what is in the sockets, when the text says so. The game's own
+    /// text only has the modifiers they give.
+    pub socketed: Vec<String>,
     /// Set for flasks and charms only.
     pub flask: Option<Flask>,
 }
@@ -478,6 +486,20 @@ pub fn same_text(raw: &str) -> String {
     let lines = raw.lines().map(str::trim);
     let lines = lines.filter(|l| !l.is_empty() && !is_charge_state(l));
     lines.collect::<Vec<_>>().join("\n")
+}
+
+/// What the base of an item may be called, the likeliest first. A magic item
+/// has the names of its modifiers around it: `건강한 루비 반지 - 끝없음`,
+/// `Hale Ruby Ring of the Brewer`.
+pub fn base_names(name: &str) -> impl Iterator<Item = &str> {
+    let cut = [" - ", " of "].iter().find_map(|s| name.split_once(s));
+    let ends = |text| {
+        let words = str::match_indices(text, ' ');
+        std::iter::once(text).chain(words.map(move |(i, _)| &text[i + 1..]))
+    };
+    // Some bases have an "of" of their own.
+    let before = cut.into_iter().flat_map(move |(before, _)| ends(before));
+    std::iter::once(name).chain(before).chain(ends(name))
 }
 
 impl Item {

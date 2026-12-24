@@ -496,10 +496,7 @@ impl Session {
         let found = if is_unique {
             known.get(item.title())
         } else {
-            // The base of a magic item stands behind other words.
-            let base = item.base.as_str();
-            let ends = base.match_indices(' ').map(|(i, _)| &base[i + 1..]);
-            std::iter::once(base).chain(ends).find_map(|b| known.get(b))
+            domain::base_names(&item.base).find_map(|b| known.get(b))
         };
         if let Some(address) = found {
             return Some(address.clone());
@@ -1069,6 +1066,10 @@ mod tests {
         };
         assert_eq!(address("희귀", "다른 이름\n루비 반지").as_deref(), Some(AT));
         assert_eq!(address("마법", "건강한 루비 반지").as_deref(), Some(AT));
+        assert_eq!(
+            address("마법", "건강한 루비 반지 - 끝없음").as_deref(),
+            Some(AT)
+        );
         // A unique does not look like its base.
         assert_eq!(address("고유", "이름\n루비 반지"), None);
         assert_eq!(address("일반", "허리띠"), None);

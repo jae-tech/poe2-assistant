@@ -13,7 +13,7 @@ use analysis::Analysis;
 use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, want};
 use campaign::{Ascent, BossGuide, Campaign, Progress, Reward};
 use data_catalog::Catalog;
-use domain::{EquipSlot, Item, Profile};
+use domain::{EquipSlot, Equipment, Item, Profile};
 use market::{PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
@@ -204,6 +204,26 @@ pub struct SlotView {
     slot: EquipSlot,
     label: String,
     item: Option<Item>,
+    /// Empty because the weapon takes both hands, so nothing is missing.
+    covered: bool,
+}
+
+fn slot_views(mut equipment: Equipment) -> Vec<SlotView> {
+    let filled = equipment
+        .get(&EquipSlot::MainHand)
+        .is_some_and(|i| i.class.fills_off_hand());
+    EquipSlot::ALL
+        .into_iter()
+        .map(|slot| {
+            let item = equipment.remove(&slot);
+            SlotView {
+                slot,
+                label: slot.label_ko().to_owned(),
+                covered: filled && slot == EquipSlot::OffHand && item.is_none(),
+                item,
+            }
+        })
+        .collect()
 }
 
 #[derive(Serialize, TS)]
@@ -224,7 +244,7 @@ pub struct CharacterView {
 
 #[tauri::command]
 pub async fn character_view(session: State<'_, Session>) -> Reply<CharacterView> {
-    let (active, mut equipment) = session.character().await.map_err(text)?;
+    let (active, equipment) = session.character().await.map_err(text)?;
     let calculated = match &active {
         // What is not ready comes with the next refresh.
         Some(p) => session.calculated(p, &equipment, Instant::now()).await,
@@ -242,14 +262,7 @@ pub async fn character_view(session: State<'_, Session>) -> Reply<CharacterView>
         profiles: session.store.profiles().await.map_err(text)?,
         calculated: active.is_some().then_some(calculated),
         active,
-        slots: EquipSlot::ALL
-            .into_iter()
-            .map(|slot| SlotView {
-                slot,
-                label: slot.label_ko().to_owned(),
-                item: equipment.remove(&slot),
-            })
-            .collect(),
+        slots: slot_views(equipment),
     })
 }
 
@@ -1105,6 +1118,25 @@ mod tests {
     fn wants_are_known_and_listed_once() {
         let given = ["life", "nonsense", "life", "attackSpeed"].map(str::to_owned);
         assert_eq!(checked_wants(given.to_vec()), ["life", "attackSpeed"]);
+    }
+
+    #[test]
+    fn the_off_hand_is_covered_only_while_empty_beside_a_two_handed_weapon() {
+        let item = |class: &str| {
+            let text = format!("Item Class: {class}\nRarity: Normal\nSome Base\n--------\n");
+            item_parser::parse(&text).unwrap()
+        };
+        let covered = |worn: &[(EquipSlot, &str)]| -> Vec<EquipSlot> {
+            let worn = worn.iter().map(|(slot, class)| (*slot, item(class)));
+            let views = slot_views(worn.collect());
+            let covered = views.iter().filter(|v| v.covered);
+            covered.map(|v| v.slot).collect()
+        };
+        let mace = (EquipSlot::MainHand, "Two Hand Maces");
+        assert_eq!(covered(&[mace]), [EquipSlot::OffHand]);
+        assert_eq!(covered(&[mace, (EquipSlot::OffHand, "Shields")]), []);
+        assert_eq!(covered(&[(EquipSlot::MainHand, "One Hand Maces")]), []);
+        assert_eq!(covered(&[]), []);
     }
 
     #[test]

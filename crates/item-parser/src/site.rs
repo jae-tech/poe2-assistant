@@ -120,6 +120,19 @@ fn copied(item: &Value, slot: EquipSlot) -> Option<String> {
     if !requires.is_empty() {
         sections.push(vec![words.line(Key::Requires, &requires.join(", "))]);
     }
+    // Sockets for gems and jewels take no runes.
+    let holds_runes = |s: &&Value| s["type"].as_str().is_none_or(|t| t == "rune");
+    let sockets = list(&item["sockets"]).iter().filter(holds_runes).count();
+    let socketed = socketed(item);
+    let mut held = Vec::new();
+    if sockets.max(socketed.len()) > 0 {
+        let sockets = vec!["S"; sockets.max(socketed.len())].join(" ");
+        held.push(words.line(Key::Sockets, &sockets));
+    }
+    if !socketed.is_empty() {
+        held.push(words.line(Key::Socketed, &socketed.join(", ")));
+    }
+    sections.push(held);
     if let Some(level) = item["ilvl"].as_u64().filter(|l| *l > 0) {
         sections.push(vec![words.line(Key::ItemLevel, &level.to_string())]);
     }
@@ -154,6 +167,26 @@ fn copied(item: &Value, slot: EquipSlot) -> Option<String> {
     sections.retain(|s| !s.is_empty());
     let sections: Vec<_> = sections.iter().map(|s| s.join("\n")).collect();
     Some(sections.join("\n--------\n"))
+}
+
+/// The names of the runes and soul cores in the item, in the sockets' order.
+fn socketed(item: &Value) -> Vec<String> {
+    let sockets = list(&item["sockets"]);
+    let in_rune_socket = |i: &&Value| {
+        let socket = i["socket"].as_u64().and_then(|n| sockets.get(n as usize));
+        let kind = socket.and_then(|s| s["type"].as_str());
+        kind.is_none_or(|t| t == "rune")
+    };
+    let mut held: Vec<_> = list(&item["socketedItems"])
+        .iter()
+        .filter(in_rune_socket)
+        .collect();
+    held.sort_by_key(|i| i["socket"].as_u64());
+    let name = |i: &Value| {
+        let text = |key: &str| i[key].as_str().map(plain).filter(|t| !t.is_empty());
+        text("baseType").or_else(|| text("typeLine"))
+    };
+    held.into_iter().filter_map(name).collect()
 }
 
 fn is_korean(item: &Value) -> bool {
@@ -276,6 +309,31 @@ mod tests {
         assert_eq!(item.mods[0].origin, ModOrigin::Rune);
         assert!(item.mods.iter().all(|m| m.lines[0].stat.is_some()));
         assert_eq!(item.unknown_lines, Vec::<String>::new());
+    }
+
+    #[test]
+    fn sockets_and_the_runes_in_them_are_read() {
+        let mut item = crossbow();
+        item["sockets"] = json!([
+            {"group": 0, "type": "rune", "item": "rune"},
+            {"group": 1, "type": "rune", "item": "rune"},
+            {"group": 2, "type": "jewel", "item": "ruby"}
+        ]);
+        item["socketedItems"] = json!([
+            {"typeLine": "루비", "baseType": "루비", "socket": 2},
+            {"typeLine": "상위 철 룬", "baseType": "상위 철 룬", "socket": 1},
+            {"typeLine": "[Rune|철 룬]", "socket": 0}
+        ]);
+        let parsed = crate::parse(&worn(&item).unwrap().1).unwrap();
+        assert_eq!(parsed.properties.sockets, 2);
+        assert_eq!(parsed.properties.socketed, ["철 룬", "상위 철 룬"]);
+        assert_eq!(parsed.mods[0].origin, ModOrigin::Rune);
+        assert_eq!(parsed.unknown_lines, Vec::<String>::new());
+
+        item["socketedItems"] = json!([]);
+        let parsed = crate::parse(&worn(&item).unwrap().1).unwrap();
+        assert_eq!(parsed.properties.sockets, 2);
+        assert!(parsed.properties.socketed.is_empty());
     }
 
     #[test]
