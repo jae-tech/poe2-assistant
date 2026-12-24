@@ -10,4 +10,4 @@
 {#if resale.found.length}
   <p class="mt-1 text-[13px]"><span class="text-muted">많이 찾는 옵션:</span> {resale.found.join(', ')}</p>
 {/if}
-<p class="mt-1 text-[12px] text-muted">내 빌드와 관계없이 옵션만 본 결과입니다. 실제 가격은 거래소에서 확인하세요.</p>
+<p class="mt-1 text-[12px] text-muted">내 빌드와 관계없이 옵션과 아이템 필터로 판단한 결과입니다. 실제 가격은 거래소에서 확인하세요.</p>

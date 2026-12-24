@@ -14,6 +14,7 @@ domain.workspace = true
 enhance.workspace = true
 item-parser.workspace = true
 item-value.workspace = true
+loot-filter.workspace = true
 market.workspace = true
 serde.workspace = true
 ts-rs.workspace = true

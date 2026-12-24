@@ -1,5 +1,6 @@
 use analysis::*;
 use domain::*;
+use item_value::Demand;
 
 macro_rules! ko {
     ($name:literal) => {
@@ -16,6 +17,7 @@ fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis 
             guide: None,
             gems: None,
             global: None,
+            filter: None,
         },
         |_| Vec::new(),
     )
@@ -231,6 +233,7 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
             guide: Some(&guide),
             gems: None,
             global: None,
+            filter: None,
         };
         analyze(&ring("+12 to maximum Mana"), &context, |_| Vec::new())
             .unwrap()
@@ -275,6 +278,7 @@ fn swap_boots(old: &str, new: &str) -> Analysis {
         guide: Some(&boots_guide()),
         gems: None,
         global: None,
+        filter: None,
     };
     analyze(new, &context, |_| Vec::new()).unwrap()
 }
@@ -312,6 +316,7 @@ fn a_unique_is_told_with_its_global_price() {
         guide: None,
         gems: None,
         global: Some(price.clone()),
+        filter: None,
     };
     let a = analyze(ko!("ring_unique_polcirkeln.txt"), &context, |_| Vec::new()).unwrap();
     assert_eq!(a.global, Some(price));
@@ -334,7 +339,7 @@ fn what_nobody_buys_can_only_go_when_it_is_not_better() {
 fn an_upgrade_is_worn_and_still_shows_its_resale() {
     let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
     assert_eq!(a.advice.action, Action::Wear);
-    assert_eq!(a.resale.unwrap().demand, item_value::Demand::High);
+    assert_eq!(a.resale.unwrap().demand, Demand::High);
 }
 
 #[test]
@@ -346,4 +351,42 @@ fn a_trap_says_why_it_is_not_compared_with_a_mace() {
     assert!(a.item.unknown_lines.is_empty());
     assert_eq!(a.advice.action, Action::Undecided);
     assert!(a.advice.reasons[0].contains("무기 종류가 달라"));
+}
+
+/// The filter only ever raises the sale value.
+#[test]
+fn the_players_filter_counts_towards_the_sale_value() {
+    let raw = "아이템 종류: 장화\n아이템 희귀도: 희귀\n죽음 걸음\n낡은 장화\n--------\n아이템 레벨: 80\n--------\n{ 접두어 속성 부여 \"헬리온의\" (등급: 1) }\n이동 속도 35% 증가";
+    let judged = |raw: &str, text: &str| {
+        let item = item_parser::parse(raw).unwrap();
+        let filter = loot_filter::Filter::read("내 필터", text).unwrap();
+        let context = Context {
+            profile: None,
+            equipment: &Equipment::new(),
+            guide: None,
+            gems: None,
+            global: None,
+            filter: filter.judge(&item, Some("Rawhide Boots")),
+        };
+        analyze(raw, &context, |_| Vec::new()).unwrap()
+    };
+    let with = |text: &str| judged(raw, text);
+    let alone = with("Show").resale.unwrap();
+    assert_eq!(alone.demand, Demand::Some);
+    assert_eq!(with("Hide").resale.unwrap(), alone);
+
+    let named = with("Show\nHasExplicitMod \"Hellion's\"\nPlayEffect Red");
+    assert_eq!(named.advice.action, Action::SellReview);
+    let resale = named.resale.unwrap();
+    assert_eq!(resale.demand, Demand::High);
+    assert_eq!(resale.found, alone.found);
+
+    // A base only helps where good modifiers come together.
+    let base = "Show\nBaseType \"Rawhide\"\nPlayEffect Red";
+    assert_eq!(with(base).resale.unwrap(), alone);
+    let two = raw.replace("35%", "25%")
+        + "\n{ 접두어 속성 부여 \"건강한\" (등급: 3) }\n생명력 최대치 +105";
+    let demand = |text| judged(&two, text).resale.unwrap().demand;
+    assert_eq!(demand("Show"), Demand::Some);
+    assert_eq!(demand(base), Demand::High);
 }

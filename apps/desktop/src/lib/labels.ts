@@ -1,5 +1,6 @@
 import type { Action } from './bindings/Action';
 import type { Demand } from './bindings/Demand';
+import type { Shown } from './bindings/Shown';
 import type { EquipSlot } from './bindings/EquipSlot';
 import type { ItemClass } from './bindings/ItemClass';
 import type { JewelUse } from './bindings/JewelUse';
@@ -89,6 +90,13 @@ export const demandTone: Record<Demand, string> = {
   high: 'text-accent',
   some: 'text-text',
   none: 'text-muted',
+  unknown: 'text-muted'
+};
+
+export const shownTone: Record<Shown, string> = {
+  emphasized: 'text-accent',
+  plain: 'text-text',
+  hidden: 'text-muted',
   unknown: 'text-muted'
 };
 

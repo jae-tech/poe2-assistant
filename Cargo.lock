@@ -48,6 +48,7 @@ dependencies = [
  "enhance",
  "item-parser",
  "item-value",
+ "loot-filter",
  "market",
  "serde",
  "ts-rs",
@@ -2520,6 +2521,18 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
+name = "loot-filter"
+version = "0.19.1"
+dependencies = [
+ "domain",
+ "item-parser",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+ "ts-rs",
+]
+
+[[package]]
 name = "market"
 version = "0.19.1"
 dependencies = [
@@ -3359,6 +3372,7 @@ dependencies = [
  "domain",
  "game-log",
  "item-parser",
+ "loot-filter",
  "market",
  "open",
  "persistence",

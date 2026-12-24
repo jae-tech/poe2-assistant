@@ -16,6 +16,8 @@
 | 글자 인식 시험 화면 | `crates/capture/tests/screens` | 직접 그림. 게임 화면이 아님 |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |
 | 판매 가치 기준 | `crates/item-value/data/resale.json` | 부위별로 많이 찾는 옵션은 직접 정한 가설. 기준 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에 있는 옵션 등급에서 고름([ADR-012](../adr/0012-resale.md)) |
+| 기본 아이템 필터 | `crates/loot-filter/data/neversink-soft.filter` | NeverSinkDev/NeverSink-Filter-for-PoE2 1.0.3의 0-SOFT, MIT. 라이선스 글은 같은 폴더와 설치 폴더의 `engine/licenses`에 있음([ADR-019](../adr/0019-item-filter.md)) |
+| 옵션의 한영 이름 | `crates/loot-filter/data/affixes.json` | repoe-fork/poe2의 게임 자료 1.0.0.5.3에서 옵션 이름과, 이름이 겹치는 옵션의 수치 범위만 뽑음. 이름은 Grinding Gear Games의 것 |
 | 한국어 테스트 아이템 | `crates/item-parser/tests/fixtures/ko` | 게임에서 직접 복사한 글 20개 |
 | 영어 테스트 아이템 | `crates/item-parser/tests/fixtures/en` | 게임 형식에 맞춰 지어낸 글 |
 
