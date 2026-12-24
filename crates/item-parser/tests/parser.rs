@@ -332,3 +332,52 @@ fn a_number_in_the_wording_is_not_a_roll() {
         None
     );
 }
+
+#[test]
+fn effects_of_a_unique_without_headers_are_its_own() {
+    let i = parse(
+        "아이템 종류: 양손 철퇴\n아이템 희귀도: 고유\n이름\n베이스\n--------\n\
+         퀄리티(공격 속성 부여): +20% (augmented)\n물리 피해: 43-72\n--------\n\
+         아이템 레벨: 70\n--------\n\
+         기절 축적 30% 증가 (implicit)\n--------\n\
+         물리 피해 120% 증가\n\
+         이 무기로 명중한 모든 피해가 냉각 강도에 반영\n\
+         희귀 및 고유 적 강력 기절 시 닻 낙하 스킬 발동\n--------\n\
+         깊은 바다는 아무것도 돌려주지 않는다.\n--------\n축성\n--------\n타락",
+    )
+    .unwrap();
+    let own: Vec<_> = i
+        .mods
+        .iter()
+        .filter(|m| m.origin == ModOrigin::Unique)
+        .flat_map(|m| &m.lines)
+        .map(|l| (l.text.as_str(), l.stat.as_deref()))
+        .collect();
+    assert_eq!(
+        own,
+        [
+            ("물리 피해 120% 증가", Some("physical_pct")),
+            ("이 무기로 명중한 모든 피해가 냉각 강도에 반영", None),
+            ("희귀 및 고유 적 강력 기절 시 닻 낙하 스킬 발동", None),
+        ]
+    );
+    assert_eq!(i.flavour, ["깊은 바다는 아무것도 돌려주지 않는다."]);
+    // The property has no field, and "sanctified" is looked for elsewhere.
+    assert_eq!(
+        i.unknown_lines,
+        ["퀄리티(공격 속성 부여): +20% (augmented)", "축성"]
+    );
+    assert!(i.corrupted);
+}
+
+#[test]
+fn an_unidentified_unique_has_no_effects() {
+    let i = parse(
+        "아이템 종류: 반지\n아이템 희귀도: 고유\n루비 반지\n--------\n아이템 레벨: 17\n\
+         --------\n미확인\n--------\n알 수 없는 이야기",
+    )
+    .unwrap();
+    assert!(!i.identified);
+    assert_eq!(i.mods, []);
+    assert_eq!(i.flavour, ["알 수 없는 이야기"]);
+}
