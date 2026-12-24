@@ -7,7 +7,7 @@ macro_rules! ko {
 }
 
 fn judge(text: &str) -> Resale {
-    resale(&item_parser::parse(text).unwrap()).unwrap()
+    resale(&item_parser::parse(text).unwrap(), None).unwrap()
 }
 
 fn item(class: &str, mods: &str) -> String {
@@ -105,5 +105,5 @@ fn korean_caster_weapons_are_read() {
 #[test]
 fn uniques_have_no_verdict() {
     let unique = item_parser::parse(ko!("ring_unique_polcirkeln.txt")).unwrap();
-    assert_eq!(resale(&unique), None);
+    assert_eq!(resale(&unique, None), None);
 }

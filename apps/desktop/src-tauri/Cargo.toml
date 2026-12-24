@@ -30,6 +30,7 @@ data-catalog.workspace = true
 domain.workspace = true
 game-log.workspace = true
 item-parser.workspace = true
+loot-filter.workspace = true
 market.workspace = true
 open = { version = "5.4.5", features = ["shellexecute-on-windows"] }
 persistence.workspace = true

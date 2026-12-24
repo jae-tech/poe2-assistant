@@ -5,6 +5,7 @@
   import Advice from './Advice.svelte';
   import CompareTable from './CompareTable.svelte';
   import EnhancePanel from './EnhancePanel.svelte';
+  import FilterPanel from './FilterPanel.svelte';
   import FitPanel from './FitPanel.svelte';
   import ItemActions from './ItemActions.svelte';
   import ItemHeading from './ItemHeading.svelte';
@@ -57,6 +58,10 @@
       {#if data.resale}
         <h2 class="mb-2 text-[13px] text-muted">판매 가치</h2>
         <div class="mb-4"><ResalePanel resale={data.resale} /></div>
+      {/if}
+      {#if data.filter}
+        <h2 class="mb-2 text-[13px] text-muted">아이템 필터</h2>
+        <div class="mb-4"><FilterPanel filter={data.filter} /></div>
       {/if}
       <h2 class="mb-2 text-[13px] text-muted">시세</h2><PricePanel {data} {league} />
     </section>

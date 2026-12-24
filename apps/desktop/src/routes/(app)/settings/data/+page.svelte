@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte';
   import { api, live } from '#lib/api.ts';
+  import type { FilterView } from '#lib/bindings/FilterView.ts';
   import type { GlossaryView } from '#lib/bindings/GlossaryView.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
 
@@ -13,19 +14,26 @@
   let glossaryError = $state('');
   onMount(() => live(async () => (glossary = await api.glossaryView())));
 
-  async function change(work: () => Promise<void>) {
-    glossaryError = '';
+  let filter = $state.raw<FilterView | null>(null);
+  let filterError = $state('');
+  onMount(() => live(async () => (filter = await api.filterView())));
+
+  async function attempt(work: () => Promise<void>) {
     try {
       await work();
+      return '';
     } catch (e) {
-      glossaryError = String(e);
+      return String(e);
     }
   }
+  const changeGlossary = async (work: () => Promise<void>) => (glossaryError = await attempt(work));
+  const changeFilter = async (work: () => Promise<void>) => (filterError = await attempt(work));
 
-  async function pick(e: Event & { currentTarget: HTMLInputElement }) {
+  type Picked = Event & { currentTarget: HTMLInputElement };
+  async function pick(e: Picked, use: (file: File) => Promise<unknown>) {
     const input = e.currentTarget;
     const file = input.files?.[0];
-    if (file) await change(async () => api.importGlossary(await file.text()));
+    if (file) await use(file);
     // The same file can be picked again after it changed.
     input.value = '';
   }
@@ -67,17 +75,34 @@
     <div class="flex items-center gap-2">
       <label class="btn inline-block cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
         {glossary ? '다른 용어집 불러오기' : '용어집 불러오기'}
-        <input class="sr-only" type="file" accept=".json" onchange={pick} />
+        <input class="sr-only" type="file" accept=".json" onchange={(e) => pick(e, (f) => changeGlossary(async () => api.importGlossary(await f.text())))} />
       </label>
       {#if glossary}
-        <button class="btn btn-quiet" onclick={() => change(api.removeGlossary)}>용어집 삭제</button>
+        <button class="btn btn-quiet" onclick={() => changeGlossary(api.removeGlossary)}>용어집 삭제</button>
       {/if}
     </div>
     {#if glossaryError}<p class="mt-2 text-[13px]" role="alert">{glossaryError}</p>{/if}
   </section>
   <section>
+    <h2 class="title mb-1 text-[15px]">아이템 필터</h2>
+    <p class="mb-2 text-[13px] text-muted">판매 가치를 판단할 때 이 필터가 강조하는 옵션과 베이스를 반영합니다. 게임에서 쓰는 필터 파일은 보통 문서\My Games\Path of Exile 2 폴더에 있습니다. 필터를 수정하거나 업데이트했다면 다시 불러오세요.</p>
+    {#if filter}
+      <p class="mb-2">{filter.name}{filter.own ? '' : ' (기본)'}, 규칙 {filter.rules.toLocaleString()}개</p>
+    {/if}
+    <div class="flex items-center gap-2">
+      <label class="btn inline-block cursor-pointer focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-accent">
+        필터 불러오기
+        <input class="sr-only" type="file" onchange={(e) => pick(e, (f) => changeFilter(async () => api.importFilter(f.name, await f.text())))} />
+      </label>
+      {#if filter?.own}
+        <button class="btn btn-quiet" onclick={() => changeFilter(api.removeFilter)}>기본 필터로 변경</button>
+      {/if}
+    </div>
+    {#if filterError}<p class="mt-2 text-[13px]" role="alert">{filterError}</p>{/if}
+  </section>
+  <section>
     <h2 class="title mb-1 text-[15px]">데이터 삭제</h2>
-    <p class="mb-2 text-[13px] text-muted">캐릭터, 장비, 저장한 아이템, 가격 기록을 모두 삭제합니다. 삭제한 데이터는 복구할 수 없습니다. 카카오 로그인과 용어집은 유지됩니다.</p>
+    <p class="mb-2 text-[13px] text-muted">캐릭터, 장비, 저장한 아이템, 가격 기록을 모두 삭제합니다. 삭제한 데이터는 복구할 수 없습니다. 카카오 로그인, 용어집, 아이템 필터는 유지됩니다.</p>
     <div class="flex items-center gap-2">
       {#if confirming}
         <button class="btn" onclick={wipe}>모두 삭제</button>

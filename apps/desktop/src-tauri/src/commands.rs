@@ -14,6 +14,7 @@ use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, wa
 use campaign::{Ascent, BossGuide, Campaign, Progress, Reward};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Equipment, Item, Profile};
+use loot_filter::Filter;
 use market::{PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
@@ -1018,6 +1019,49 @@ pub async fn import_glossary(
 #[tauri::command]
 pub async fn remove_glossary(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
     session.judge.set_glossary(None).await?;
+    changed(&app);
+    Ok(())
+}
+
+/// The item filter that sale value follows.
+#[derive(Debug, Clone, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct FilterView {
+    pub name: String,
+    pub rules: usize,
+    /// Chosen by the player, not the one the app comes with.
+    pub own: bool,
+}
+
+#[tauri::command]
+pub async fn filter_view(session: State<'_, Session>) -> Reply<FilterView> {
+    let own = session.filters.own();
+    let filter = own.as_deref().unwrap_or(Filter::neversink());
+    Ok(FilterView {
+        name: filter.name().to_owned(),
+        rules: filter.rules(),
+        own: own.is_some(),
+    })
+}
+
+/// `name` and `data` are the name and the content of the file the player
+/// picked.
+#[tauri::command]
+pub async fn import_filter(
+    app: AppHandle,
+    session: State<'_, Session>,
+    name: String,
+    data: String,
+) -> Reply<()> {
+    session.filters.choose(&name, &data)?;
+    changed(&app);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn remove_filter(app: AppHandle, session: State<'_, Session>) -> Reply<()> {
+    session.filters.reset()?;
     changed(&app);
     Ok(())
 }

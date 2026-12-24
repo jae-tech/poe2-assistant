@@ -126,6 +126,13 @@ impl Judge {
             .ok()?
     }
 
+    /// The English name of the item's base. `None` when it is not known.
+    pub async fn base_name(&self, item: &Item) -> Option<String> {
+        let (calculator, item) = (self.calculator.clone(), item.clone());
+        let find = move || calculator.words().ok()?.base_name(&item).map(str::to_owned);
+        spawn_blocking(find).await.ok()?
+    }
+
     /// The address of the item's picture, as far as the word list has one.
     pub async fn picture(&self, item: &Item) -> Option<String> {
         let (calculator, item) = (self.calculator.clone(), item.clone());

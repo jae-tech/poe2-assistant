@@ -19,6 +19,7 @@ enhance = { path = "crates/enhance" }
 game-log = { path = "crates/game-log" }
 item-parser = { path = "crates/item-parser" }
 item-value = { path = "crates/item-value" }
+loot-filter = { path = "crates/loot-filter" }
 market = { path = "crates/market" }
 persistence = { path = "crates/persistence" }
 pob = { path = "crates/pob" }

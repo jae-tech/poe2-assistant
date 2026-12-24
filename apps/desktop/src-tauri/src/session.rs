@@ -2,6 +2,7 @@
 //! a result. Nothing here depends on a window, so it can be tested.
 
 use crate::build::{Build, Judge};
+use crate::filter::Filters;
 use crate::prices::Prices;
 use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
@@ -186,6 +187,7 @@ struct Shown {
 pub struct Session {
     pub store: Store,
     pub judge: Judge,
+    pub filters: Filters,
     prices: Prices,
     recent: Mutex<Vec<Recent>>,
     shown: Mutex<Option<Shown>>,
@@ -235,6 +237,7 @@ impl Session {
         Self {
             store,
             judge,
+            filters: Filters::default(),
             prices,
             recent: Mutex::default(),
             shown: Mutex::default(),
@@ -242,6 +245,10 @@ impl Session {
             trial: tokio::sync::Mutex::default(),
             pictures: tokio::sync::Mutex::default(),
         }
+    }
+
+    pub fn with_filters(self, filters: Filters) -> Self {
+        Self { filters, ..self }
     }
 
     /// The active character with the equipment registered in the app.
@@ -721,12 +728,20 @@ impl Session {
             },
             false => None,
         };
+        let filter = match item.goods {
+            None => {
+                let base = self.judge.base_name(&item).await;
+                self.filters.judge(&item, base.as_deref())
+            }
+            Some(_) => None,
+        };
         let context = Context {
             profile: profile.as_ref(),
             equipment: &equipment,
             guide: guide.as_ref(),
             gems: gems.as_deref(),
             global,
+            filter,
         };
         let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;
         let points = match &profile {

@@ -16,7 +16,7 @@
   import TrialChoices from '#lib/features/TrialChoices.svelte';
   import UsagePanel from '#lib/features/UsagePanel.svelte';
   import { price } from '#lib/format.ts';
-  import { demandTone, outlookText } from '#lib/labels.ts';
+  import { demandTone, shownTone, outlookText } from '#lib/labels.ts';
   import { resized } from '#lib/overlay.ts';
 
   let shown = $state<OverlayState | null>(null);
@@ -137,6 +137,13 @@
           <dd>
             <span class={demandTone[a.resale.demand]}>{a.resale.label}</span>
             <span class="text-muted">({a.resale.found.length ? a.resale.found.slice(0, 2).join(', ') : a.resale.reason})</span>
+          </dd>
+        {/if}
+        {#if a.filter}
+          <dt class="text-muted">아이템 필터</dt>
+          <dd>
+            <span class={shownTone[a.filter.shown]}>{a.filter.label}</span>
+            {#if a.filter.reason}<span class="text-muted">({a.filter.reason})</span>{/if}
           </dd>
         {/if}
         {#if !a.usage}
