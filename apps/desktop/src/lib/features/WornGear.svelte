@@ -31,7 +31,7 @@
       </ItemPicture>
     {:else if s.covered && weapon}
       <!-- As in the game: the weapon again, faded. -->
-      <ItemPicture raw={weapon.raw} class="h-full w-full opacity-30">
+      <ItemPicture raw={weapon.raw} class="covered h-full w-full">
         <span class="name">양손 무기</span>
       </ItemPicture>
     {:else}
@@ -91,6 +91,7 @@
     padding: 3px;
   }
   .empty { border-color: var(--color-line); background: var(--color-well); color: var(--color-muted); }
+  .cell :global(.covered img) { opacity: 0.3; }
   .cell:hover { background: color-mix(in srgb, currentColor 15%, var(--color-well)); }
   .cell[aria-pressed='true'] { border-color: var(--color-accent); box-shadow: 0 0 0 1px var(--color-accent); }
   .name {
