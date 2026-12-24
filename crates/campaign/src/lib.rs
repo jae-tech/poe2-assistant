@@ -13,6 +13,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 use ts_rs::TS;
 
+mod bosses;
+
+pub use bosses::{Attack, Boss, BossGuide, Phase};
+
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]

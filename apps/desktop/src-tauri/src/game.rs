@@ -287,6 +287,9 @@ fn follow(app: &AppHandle, log: &mut Option<GameLog>) -> LogState {
     if log.catch_up().is_err() {
         return LogState::Missing;
     }
+    if session.arrive(log.area()) {
+        crate::commands::changed(app);
+    }
     let Some(seen) = log.current() else {
         return LogState::NoCharacter;
     };

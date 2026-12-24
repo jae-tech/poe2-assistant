@@ -189,6 +189,8 @@ pub struct Session {
     prices: Prices,
     recent: Mutex<Vec<Recent>>,
     shown: Mutex<Option<Shown>>,
+    /// The area the game's log named last.
+    area: Mutex<Option<String>>,
     /// Held while the running trial is changed.
     trial: tokio::sync::Mutex<()>,
     /// Held while the known pictures are changed.
@@ -236,6 +238,7 @@ impl Session {
             prices,
             recent: Mutex::default(),
             shown: Mutex::default(),
+            area: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
             pictures: tokio::sync::Mutex::default(),
         }
@@ -649,6 +652,20 @@ impl Session {
             }
         }
         Ok(changed)
+    }
+
+    pub fn area(&self) -> Option<String> {
+        self.area.lock().unwrap().clone()
+    }
+
+    /// Takes over where the player is. True if that is somewhere else now.
+    pub fn arrive(&self, area: Option<&str>) -> bool {
+        let mut here = self.area.lock().unwrap();
+        let moved = here.as_deref() != area;
+        if moved {
+            *here = area.map(str::to_owned);
+        }
+        moved
     }
 
     /// Starts Path of Building before the first hotkey needs it.
