@@ -217,14 +217,25 @@ fn is_game(process: &sysinfo::Process) -> bool {
     PROCESSES.iter().any(|w| name.eq_ignore_ascii_case(w))
 }
 
-/// Whether the player is in the game right now and not in another program.
+/// The window that gets the keys right now, and its program.
 #[cfg(windows)]
+pub fn front_window() -> Option<(isize, u32)> {
+    let window = winsafe::HWND::GetForegroundWindow()?;
+    Some((window.ptr() as isize, window.GetWindowThreadProcessId().1))
+}
+
+#[cfg(not(windows))]
+pub fn front_window() -> Option<(isize, u32)> {
+    None
+}
+
+/// Whether the player is in the game right now and not in another program.
 pub fn in_front() -> bool {
-    use sysinfo::Pid;
-    let Some(window) = winsafe::HWND::GetForegroundWindow() else {
-        return false;
-    };
-    let pid = Pid::from_u32(window.GetWindowThreadProcessId().1);
+    front_window().is_some_and(|(_, program)| is_game_program(program))
+}
+
+pub fn is_game_program(pid: u32) -> bool {
+    let pid = sysinfo::Pid::from_u32(pid);
     let Ok(mut system) = System::new() else {
         return false;
     };
@@ -235,11 +246,6 @@ pub fn in_front() -> bool {
         ProcessRefreshKind::nothing(),
     );
     system.process(pid).is_some_and(is_game)
-}
-
-#[cfg(not(windows))]
-pub fn in_front() -> bool {
-    false
 }
 
 fn log_path(settings: &Settings) -> Option<PathBuf> {
@@ -312,7 +318,6 @@ pub fn watch(app: AppHandle) {
             let game = app.state::<Game>();
             game.change(&app, |g| g.view.log = state);
             let starting = game.tick(&app);
-            crate::hotkeys_follow_game(&app);
             if starting {
                 // An update must not end the app halfway.
                 app.state::<Updates>().used();

@@ -144,7 +144,7 @@ fn is_function_key(key: Code) -> bool {
 }
 
 /// A function key on its own means something in most programs, so the app
-/// takes it only while the game runs.
+/// takes it only while the player is in the game.
 pub fn only_with_game(shortcut: &Shortcut) -> bool {
     shortcut.mods.is_empty()
 }
