@@ -40,7 +40,7 @@ checksum = "57b212daf2e827b1ccdd778b7eb48ba433e58cb0e4f27b43cd6b7a608425a014"
 
 [[package]]
 name = "analysis"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "build-fit",
  "data-catalog",
@@ -438,7 +438,7 @@ dependencies = [
 
 [[package]]
 name = "build-file"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -451,7 +451,7 @@ dependencies = [
 
 [[package]]
 name = "build-fit"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -527,7 +527,7 @@ dependencies = [
 
 [[package]]
 name = "campaign"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "domain",
  "game-log",
@@ -540,7 +540,7 @@ dependencies = [
 
 [[package]]
 name = "capture"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "domain",
  "image",
@@ -925,7 +925,7 @@ dependencies = [
 
 [[package]]
 name = "data-catalog"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "domain",
  "serde",
@@ -1066,7 +1066,7 @@ dependencies = [
 
 [[package]]
 name = "domain"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -1158,7 +1158,7 @@ checksum = "66b7e2430c6dff6a955451e2cfc438f09cea1965a9d6f87f7e3b90decc014099"
 
 [[package]]
 name = "enhance"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "build-fit",
  "data-catalog",
@@ -1479,7 +1479,7 @@ dependencies = [
 
 [[package]]
 name = "game-log"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "tempfile",
 ]
@@ -2198,7 +2198,7 @@ dependencies = [
 
 [[package]]
 name = "item-parser"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -2210,7 +2210,7 @@ dependencies = [
 
 [[package]]
 name = "item-value"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -2522,7 +2522,7 @@ checksum = "5d15f86d12da44cd8d4ec3c73984537eb7f4cadcb9776a575a0a8a05ca11005c"
 
 [[package]]
 name = "loot-filter"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "domain",
  "item-parser",
@@ -2534,7 +2534,7 @@ dependencies = [
 
 [[package]]
 name = "market"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "data-catalog",
  "domain",
@@ -3195,7 +3195,7 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "persistence"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "domain",
  "market",
@@ -3346,7 +3346,7 @@ dependencies = [
 
 [[package]]
 name = "pob"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "build-file",
  "domain",
@@ -3359,7 +3359,7 @@ dependencies = [
 
 [[package]]
 name = "poe2-companion"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "analysis",
  "base64 0.22.1",
@@ -3670,7 +3670,7 @@ dependencies = [
 
 [[package]]
 name = "roadmap"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "build-file",
  "data-catalog",
@@ -5243,7 +5243,7 @@ dependencies = [
 
 [[package]]
 name = "trial"
-version = "0.19.1"
+version = "0.20.0"
 dependencies = [
  "domain",
  "item-parser",
