@@ -340,13 +340,18 @@ fn augments(item: &Item, now: &Situation, weigh: &Weigh, can_add: bool) -> Optio
             .filter(|m| m.origin == ModOrigin::Rune)
             .flat_map(|m| &m.lines)
     };
-    let filled = in_place().next().is_some();
+    // Only the account page names each rune.
+    let named = item.properties.socketed.len() as u32;
+    let filled = named > 0 || in_place().next().is_some();
+    let empty = has.saturating_sub(named) + adding;
     let mut details = Vec::new();
     let title = if !filled {
         format!("빈 홈 {}개에 룬 넣기", has + adding)
+    } else if named > 0 && empty > 0 {
+        format!("빈 홈 {empty}개에 룬 넣기")
     } else if adding > 0 {
         "추가한 홈에 룬 넣기".to_owned()
-    } else if has > 1 {
+    } else if has > 1 && named == 0 {
         // Equal runes share one line, so the text does not say how many are in.
         details.push("홈이 모두 찼는지는 아이템 정보만으로 알 수 없습니다.".to_owned());
         "빈 홈이 있으면 룬 넣기".to_owned()

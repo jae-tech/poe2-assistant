@@ -317,6 +317,9 @@ pub struct Properties {
     pub block_chance: Option<f64>,
     pub spirit: Option<f64>,
     pub sockets: u32,
+    /// The names of what is in the sockets, when the text says so. The game's own
+    /// text only has the modifiers they give.
+    pub socketed: Vec<String>,
     /// Set for flasks and charms only.
     pub flask: Option<Flask>,
 }

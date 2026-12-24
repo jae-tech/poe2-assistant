@@ -135,6 +135,20 @@ fn a_corrupted_item_only_takes_runes() {
 }
 
 #[test]
+fn named_runes_tell_which_sockets_are_empty() {
+    let two = |names: &str| {
+        let sockets = format!("Sockets: S S\nSocketed: {names}\n--------\n");
+        run(&mace("", &sockets, ""), &Situation::default())
+    };
+    let one = two("Iron Rune");
+    let step = found(&one, EnhanceKind::Augments);
+    assert!(step.title.contains("빈 홈 1개"), "{}", step.title);
+    let full = two("Iron Rune, Iron Rune");
+    let titles = full.steps.iter().map(|s| s.title.as_str());
+    assert!(!titles.collect::<String>().contains("빈 홈"));
+}
+
+#[test]
 fn a_copy_and_a_sanctified_item_are_left_alone() {
     let mirrored = mace("", "Sockets: S S\n--------\n", "") + "--------\nMirrored\n";
     let e = run(&mirrored, &Situation::default());
