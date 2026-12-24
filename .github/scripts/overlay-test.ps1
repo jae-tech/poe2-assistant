@@ -99,8 +99,7 @@ $game = Start-Process $program -ArgumentList '-NoProfile', '-ExecutionPolicy', '
 Check 'the game opens' { (Title) -like 'game*' } 30
 Click @(100, 600)
 Check 'the game is in front' { Game-In-Front }
-# The app looks for the game every five seconds.
-Start-Sleep 8
+Start-Sleep 1
 
 Press $Analyze
 Check 'the overlay appears' { Shown } 20
@@ -171,6 +170,14 @@ $before = Clicks
 Click $inside
 if ((Clicks) -ne $before) { throw 'the hotkey did not turn click-through off' }
 Write-Host 'ok: the hotkey gives the overlay its clicks back'
+
+# The click put the overlay itself in front, where the hotkeys work as well.
+Check 'the overlay is in front' { [Win.Api]::GetForegroundWindow() -eq (Overlay) }
+Press $Close
+Check 'the hotkey closes the overlay that is in front' { -not (Shown) }
+Click @(100, 600)
+Press $Analyze
+Check 'the overlay appears once more' { Shown } 20
 Click @(100, 600)
 Press $Through
 Game-Keeps-Keys 'after the hotkey turns click-through on'
@@ -241,5 +248,16 @@ Start-Sleep 3
 if (Hinted) { throw 'a copy in another program opened the hint' }
 if (Says 'Grim Maw') { throw 'a copy in another program was read' }
 Write-Host 'ok: copies in other programs are left alone'
+
+# Function keys belong to the other program while it is in front.
+Press $Analyze
+Start-Sleep 3
+if (Shown) { throw 'the hotkey worked in another program' }
+Write-Host 'ok: the hotkey leaves other programs alone'
 Stop-Process -Name notepad
+Click @(100, 600)
+Check 'the game is in front again' { Game-In-Front }
+Start-Sleep 1
+Press $Analyze
+Check 'the hotkey works again in the game' { Shown } 20
 Stop-Process $app, $game
