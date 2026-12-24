@@ -206,6 +206,15 @@ impl Words {
         Some((name.to_owned(), base.to_owned()))
     }
 
+    /// The English name of the item's base alone, also for a magic or rare one.
+    pub fn base_name<'a>(&'a self, item: &'a Item) -> Option<&'a str> {
+        match item.locale {
+            Locale::Ko if self.shared.contains(&item.base) => None,
+            Locale::Ko => self.base(&item.base),
+            Locale::En => Some(&item.base),
+        }
+    }
+
     /// The address of the item's picture. A unique without one gets none, as
     /// its base looks different.
     pub fn picture(&self, item: &Item) -> Option<&str> {

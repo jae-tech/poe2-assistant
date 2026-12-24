@@ -101,9 +101,18 @@ impl Hit<'_> {
     }
 }
 
+/// What the player's item filter points the item out for.
+#[derive(Debug, Clone, Copy)]
+pub enum Pointed<'a> {
+    /// By their place in `item.mods`.
+    Mods(&'a [usize]),
+    Base,
+}
+
 /// `None` for anything but rare equipment, whose price is looked up by name
-/// or which nobody buys.
-pub fn resale(item: &Item) -> Option<Resale> {
+/// or which nobody buys. What a filter hides does not count against the item:
+/// it hides nearly everything the player has identified.
+pub fn resale(item: &Item, pointed: Option<Pointed>) -> Option<Resale> {
     if item.rarity != Rarity::Rare {
         return None;
     }
@@ -128,14 +137,33 @@ pub fn resale(item: &Item) -> Option<Resale> {
         .max_by_key(|u| (points(&hits, *u), std::cmp::Reverse(*u as u8)))
         .expect("the list is not empty");
     hits.retain(|h| h.want.wanted_by.is_none_or(|u| u == buyer));
-    let points = points(&hits, buyer);
-    let found: Vec<String> = hits.iter().map(Hit::text).collect();
+    let mut points = points(&hits, buyer);
+    let mut found: Vec<String> = hits.iter().map(Hit::text).collect();
+    if let Some(Pointed::Mods(at)) = pointed {
+        // Filters only name modifiers that sell on their own.
+        let counted = |m: &Mod| {
+            let mut stats = m.lines.iter().filter_map(|l| l.stat.as_ref());
+            stats.any(|s| hits.iter().any(|h| h.want.stats.contains_key(s)))
+        };
+        let mods = at.iter().filter_map(|i| item.mods.get(*i));
+        let more = mods.filter(|m| !counted(m)).flat_map(|m| &m.lines);
+        found.splice(0..0, more.map(|l| l.text.clone()));
+        let reason = "필터가 강조하는 옵션이 있습니다";
+        return Some(verdict(Demand::High, found, reason));
+    }
+    // One good modifier does not sell a rare item, whatever its base.
+    let good_base = matches!(pointed, Some(Pointed::Base)) && hits.len() > 1;
+    points += u32::from(good_base);
 
     let unknown = unknown_lines(item);
     let missing =
         !group.needs.is_empty() && !hits.iter().any(|h| group.needs.contains(&h.want.label));
     Some(if points >= HIGH_POINTS && !missing {
-        verdict(Demand::High, found, "많이 찾는 옵션이 함께 있습니다")
+        let reason = match good_base {
+            true => "필터가 강조하는 베이스에 많이 찾는 옵션이 있습니다",
+            false => "많이 찾는 옵션이 함께 있습니다",
+        };
+        verdict(Demand::High, found, reason)
     } else if points == 0 && unknown > 0 {
         let reason = format!("인식하지 못한 옵션이 {unknown}개 있습니다");
         verdict(Demand::Unknown, found, &reason)

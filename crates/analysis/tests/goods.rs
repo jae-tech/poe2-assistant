@@ -42,6 +42,7 @@ impl Player {
             guide: None,
             gems: Some(&self.gems),
             global,
+            filter: None,
         };
         analyze(&raw, &context, |_| Vec::new()).unwrap()
     }
@@ -124,6 +125,7 @@ fn a_waystone_warns_of_what_kills() {
         guide: None,
         gems: None,
         global: None,
+        filter: None,
     };
     let a = analyze(&raw, &context, |_| Vec::new()).unwrap();
     assert_eq!(a.advice.label, "주의해서 입장");

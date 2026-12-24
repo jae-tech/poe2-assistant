@@ -2,6 +2,7 @@
 import type { Advice } from "./Advice";
 import type { BuildFitResult } from "./BuildFitResult";
 import type { Enhancement } from "./Enhancement";
+import type { FilterVerdict } from "./FilterVerdict";
 import type { GlobalPrice } from "./GlobalPrice";
 import type { Item } from "./Item";
 import type { ItemValueResult } from "./ItemValueResult";
@@ -13,7 +14,12 @@ export type Analysis = { item: Item, itemKey: string, value: ItemValueResult,
 /**
  * Whether others may want it. `None` for anything but rare equipment.
  */
-resale: Resale | null, fit: BuildFitResult, market: MarketPriceResult, 
+resale: Resale | null, 
+/**
+ * What the player's item filter does with it. `None` for uniques and for
+ * what nobody wears.
+ */
+filter: FilterVerdict | null, fit: BuildFitResult, market: MarketPriceResult, 
 /**
  * What it costs on the global realm, for uniques and materials.
  */

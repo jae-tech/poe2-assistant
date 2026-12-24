@@ -11,7 +11,8 @@ use data_catalog::Catalog;
 use domain::{Equipment, Item, ItemClass, Profile, Rarity};
 use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
-use item_value::{Demand, Grade, ItemValueResult, Resale};
+use item_value::{Demand, Grade, ItemValueResult, Pointed, Resale};
+use loot_filter::{FilterVerdict, Picked};
 use market::{GlobalPrice, MarketPriceResult, PriceObservation};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
@@ -52,6 +53,9 @@ pub struct Analysis {
     pub value: ItemValueResult,
     /// Whether others may want it. `None` for anything but rare equipment.
     pub resale: Option<Resale>,
+    /// What the player's item filter does with it. `None` for uniques and for
+    /// what nobody wears.
+    pub filter: Option<FilterVerdict>,
     pub fit: BuildFitResult,
     pub market: MarketPriceResult,
     /// What it costs on the global realm, for uniques and materials.
@@ -78,6 +82,7 @@ pub struct Context<'a> {
     /// All gems of the build file, for gems.
     pub gems: Option<&'a [PlannedGem]>,
     pub global: Option<GlobalPrice>,
+    pub filter: Option<FilterVerdict>,
 }
 
 /// `prices` receives the item's key and returns what the player recorded.
@@ -90,7 +95,13 @@ pub fn analyze(
     let item = item_parser::parse(raw)?;
     let item_key = market::item_key(&item);
     let value = item_value::evaluate(&item, catalog);
-    let mut resale = item_value::resale(&item);
+    let filter = context.filter.clone();
+    let pointed = filter.as_ref().and_then(|f| f.picked.as_ref());
+    let pointed = pointed.map(|p| match p {
+        Picked::Mods(at) => Pointed::Mods(at),
+        Picked::Base => Pointed::Base,
+    });
+    let mut resale = item_value::resale(&item, pointed);
     let fit = build_fit::evaluate(
         &item,
         context.profile,
@@ -123,6 +134,7 @@ pub fn analyze(
         item_key,
         value,
         resale,
+        filter,
         fit,
         market,
         global,

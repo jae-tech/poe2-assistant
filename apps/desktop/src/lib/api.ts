@@ -23,6 +23,7 @@ import type { Room } from './bindings/Room';
 import type { Confirmed } from './bindings/Confirmed';
 import type { Progress } from './bindings/Progress';
 import type { Roadmap } from './bindings/Roadmap';
+import type { FilterView } from './bindings/FilterView';
 import type { GlossaryView } from './bindings/GlossaryView';
 import type { SettingsView } from './bindings/SettingsView';
 import type { Run } from './bindings/Run';
@@ -86,6 +87,9 @@ export const api = {
   glossaryView: () => invoke<GlossaryView | null>('glossary_view'),
   importGlossary: (data: string) => invoke<void>('import_glossary', { data }),
   removeGlossary: () => invoke<void>('remove_glossary'),
+  filterView: () => invoke<FilterView>('filter_view'),
+  importFilter: (name: string, data: string) => invoke<void>('import_filter', { name, data }),
+  removeFilter: () => invoke<void>('remove_filter'),
   saveSettings: (settings: Settings) => invoke<void>('save_settings', { settings }),
   deleteRecords: () => invoke<void>('delete_records'),
   updateView: () => invoke<UpdateView>('update_view'),

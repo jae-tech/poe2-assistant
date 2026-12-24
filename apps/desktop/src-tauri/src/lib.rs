@@ -10,6 +10,7 @@ mod build;
 mod classes;
 mod commands;
 mod copied;
+mod filter;
 mod fit;
 mod front;
 mod game;
@@ -30,6 +31,7 @@ mod trial_screen;
 mod update;
 
 use build::Judge;
+use filter::Filters;
 use hotkey::{HotkeyAction, Hotkeys, PressGate};
 use prices::Prices;
 use session::{OverlayView, ReadClipboard, Session};
@@ -234,7 +236,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     let prices = Prices::new(move || {
         let _ = handle.emit("data-changed", ());
     });
-    app.manage(Session::new(store, judge, prices));
+    app.manage(Session::new(store, judge, prices).with_filters(Filters::new(&folder)));
     app.manage(pictures::Pictures::new(&folder, prices::client()));
     app.manage(trade::Trade::default());
     app.manage(portal::Inside::default());
@@ -356,6 +358,9 @@ pub fn run() {
             commands::glossary_view,
             commands::import_glossary,
             commands::remove_glossary,
+            commands::filter_view,
+            commands::import_filter,
+            commands::remove_filter,
             commands::save_settings,
             commands::delete_records,
             commands::update_view,

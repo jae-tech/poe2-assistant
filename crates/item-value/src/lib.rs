@@ -11,7 +11,7 @@ use std::collections::BTreeSet;
 use ts_rs::TS;
 
 mod resale;
-pub use resale::{Demand, Resale, resale};
+pub use resale::{Demand, Pointed, Resale, resale};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
