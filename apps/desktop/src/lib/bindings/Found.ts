@@ -3,4 +3,12 @@
 /**
  * What a character has according to the game's log.
  */
-export type Found = { rewards: Array<string>, points: number, };
+export type Found = { rewards: Array<string>, points: number, 
+/**
+ * The log's words for rewards that let the player choose.
+ */
+chosen: { [key in string]: string }, 
+/**
+ * The highest act the character has been to. 0 if the log had none.
+ */
+act: number, };

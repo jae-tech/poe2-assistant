@@ -5,11 +5,11 @@
 //! The facts are in `data/campaign.json`; docs/adr/0009-campaign.md says how
 //! they were checked.
 
-use domain::Item;
-use game_log::Happening;
+use domain::{Item, Resistances};
+use game_log::{ENDGAME, Happening};
 use roadmap::{Step, StepKind};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 use ts_rs::TS;
 
@@ -106,6 +106,10 @@ pub struct Progress {
 pub struct Found {
     pub rewards: BTreeSet<String>,
     pub points: u32,
+    /// The log's words for rewards that let the player choose.
+    pub chosen: BTreeMap<String, String>,
+    /// The highest act the character has been to. 0 if the log had none.
+    pub act: u32,
 }
 
 /// A reward is claimed before so much else has happened.
@@ -149,8 +153,13 @@ pub fn found(history: &[Happening]) -> Found {
                         })
                         .copied(),
                 };
-                found.rewards.extend(one.map(|r| r.id.clone()));
+                let Some(one) = one else { continue };
+                found.rewards.insert(one.id.clone());
+                if !one.choices.is_empty() {
+                    found.chosen.insert(one.id.clone(), text.clone());
+                }
             }
+            Happening::Made { act, .. } => found.act = found.act.max(*act),
             Happening::Passive { id, taken } if id.starts_with("Ascendancy") => {
                 if *taken {
                     nodes.insert(id);
@@ -184,6 +193,10 @@ impl Progress {
             known.points = found.points;
             self.points = Some(self.points.unwrap_or(0).max(found.points));
         }
+        let facts = (known.act, known.chosen.clone());
+        known.act = known.act.max(found.act);
+        known.chosen.extend(found.chosen.clone());
+        let more = more || facts != (known.act, known.chosen.clone());
         known.rewards.extend(new.iter().cloned());
         self.rewards.extend(new.iter().cloned());
         more || !new.is_empty()
@@ -215,6 +228,83 @@ pub fn passive_points(level: u32, progress: &Progress) -> (u32, u32) {
         }
     }
     (got, left)
+}
+
+/// The levels at which the acts start, by the level of their areas.
+const ACTS: [u32; ENDGAME as usize] = [1, 16, 33, 46, 54, 61, 65];
+/// Every act behind the character takes this from the elemental resistances.
+const ACT_PENALTY: i32 = -10;
+
+/// What the campaign does to a character's resistances.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct FromCampaign {
+    /// [`ENDGAME`] after the last one.
+    pub act: u32,
+    /// The log named the act. Otherwise it is a guess from the level.
+    pub act_known: bool,
+    /// For elemental resistances. Chaos has none.
+    pub penalty: i32,
+    pub rewards: Resistances,
+    /// Rewards behind the character that are not ticked, and ticked ones of
+    /// which the choice is not known. None of them is counted.
+    pub left_out: Vec<String>,
+}
+
+/// "냉기 저항 +10%" as numbers.
+fn resistance(text: &str) -> Option<Resistances> {
+    let (element, value) = text.split_once(" 저항 +")?;
+    let value = value.strip_suffix('%')?.parse().ok()?;
+    let mut out = Resistances::default();
+    match element {
+        "화염" => out.fire = value,
+        "냉기" => out.cold = value,
+        "번개" => out.lightning = value,
+        "카오스" => out.chaos = value,
+        _ => return None,
+    }
+    Some(out)
+}
+
+pub fn resistances(level: u32, progress: &Progress) -> FromCampaign {
+    let data = Campaign::embedded();
+    let ticked = |r: &&Reward| progress.rewards.contains(&r.id);
+    let act_known = progress.from_log.act > 0;
+    let act = match act_known {
+        true => progress.from_log.act,
+        false => ACTS.iter().filter(|from| **from <= level).count() as u32,
+    };
+    // A ticked reward proves that the character was there.
+    let been = data.rewards.iter().filter(ticked).map(|r| r.act).max();
+    let act = act.max(been.unwrap_or(1));
+    let mut out = FromCampaign {
+        act,
+        act_known,
+        penalty: ACT_PENALTY * (act as i32 - 1),
+        ..FromCampaign::default()
+    };
+    for r in &data.rewards {
+        let Some(offered) = r.log.iter().find(|text| resistance(text).is_some()) else {
+            continue;
+        };
+        let taken = match progress.from_log.chosen.get(&r.id) {
+            _ if !ticked(&r) => None,
+            Some(chosen) => Some(chosen),
+            None if r.choices.is_empty() => Some(offered),
+            None => None,
+        };
+        match taken {
+            Some(text) => {
+                let gained = resistance(text).unwrap_or_default();
+                out.rewards.fire += gained.fire;
+                out.rewards.cold += gained.cold;
+                out.rewards.lightning += gained.lightning;
+                out.rewards.chaos += gained.chaos;
+            }
+            None if ticked(&r) || r.level < level => out.left_out.push(offered.clone()),
+            None => {}
+        }
+    }
+    out
 }
 
 const NAMED: usize = 3;
