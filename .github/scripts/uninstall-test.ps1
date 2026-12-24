@@ -86,6 +86,8 @@ Wait-Until 'a silent uninstaller leaves nothing, although the app was running' 6
 # As a player does it.
 Use-App
 Get-Process poe2-companion | Stop-Process
+# After a silent installer it would first ask for the language.
+Set-ItemProperty 'HKCU:\Software\jaetech\POE2 Companion' 'Installer Language' '1042'
 Start-Process "$folder\uninstall.exe"
 # Its window has the class of every dialog; the check box is the only one there.
 function Buttons {
@@ -103,6 +105,8 @@ finally {
 }
 $BM_GETCHECK = 0xF0; $BM_CLICK = 0xF5
 if ([Ui]::SendMessageW((Check-Box), $BM_GETCHECK, [IntPtr]::Zero, [IntPtr]::Zero) -ne 1) { throw 'deleting the data is not ticked' }
+$label = [Ui]::Text((Check-Box))
+if ($label -ne '캐릭터, 설정, 로그인 정보도 모두 삭제') { throw "the check box says: $label" }
 Write-Host 'ok: deleting the data is ticked'
 $go = Buttons | Where-Object { [Ui]::Text($_).Replace('&', '') -match '^(Uninstall|제거)' } | Select-Object -First 1
 if (-not $go) { throw 'no button to uninstall' }
