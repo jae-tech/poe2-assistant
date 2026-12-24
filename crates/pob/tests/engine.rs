@@ -2,8 +2,8 @@
 //! `cargo test -p pob -- --ignored`
 
 use build_file::BuildFile;
-use domain::{EquipSlot, Item};
-use pob::{Calculator, Enemy, Loadout, Swap};
+use domain::{EquipSlot, Item, Resistances};
+use pob::{Calculator, Character, Enemy, EngineError, Loadout, Swap};
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -155,7 +155,7 @@ fn a_missing_engine_is_an_error_and_not_a_crash() {
         build: &build,
         equipment: &BTreeMap::new(),
     };
-    assert_eq!(calculator.load(&loadout), Err(pob::EngineError::Missing));
+    assert_eq!(calculator.load(&loadout), Err(EngineError::Missing));
 }
 
 fn jewel(base: &str, mods: &str) -> Item {
@@ -212,4 +212,56 @@ fn the_word_list_knows_where_pictures_are() {
         let picture = words.picture(&korean(name)).unwrap();
         assert!(picture.starts_with("https://web.poecdn.com/"), "{picture}");
     }
+}
+
+#[test]
+#[ignore = "needs engine/build.sh"]
+fn resistances_add_up_and_the_build_comes_back() {
+    let calculator = calculator();
+    let build = build();
+    let worn = BTreeMap::from([(EquipSlot::MainHand, mace("가", "사원 대형 망치", GOOD))]);
+    let loadout = Loadout {
+        level: 40,
+        build: &build,
+        equipment: &worn,
+    };
+    let slot = EquipSlot::MainHand;
+    let better = mace("나", "사원 대형 망치", BAD);
+    let before = calculator.swap(&loadout, slot, &better).unwrap();
+
+    let ring = "아이템 종류: 반지\n아이템 희귀도: 희귀\n가\n루비 반지\n--------\n아이템 레벨: 40\n--------\n화염 저항 +25(20-30)% (implicit)\n--------\n{ 접미어 속성 부여 \"나\" (등급: 5) }\n모든 원소 저항 +7(5-8)%\n{ 접미어 속성 부여 \"다\" (등급: 5) }\n모르는 저항 3% 증가";
+    let mut character = Character {
+        level: 40,
+        penalty: -30,
+        rewards: Resistances {
+            cold: 10,
+            ..Resistances::default()
+        },
+        // +5% to Cold Resistance, far from the start of the tree.
+        passives: ["shaman4".to_owned()].into(),
+        equipment: BTreeMap::from([
+            (EquipSlot::RingLeft, item_parser::parse(ring).unwrap()),
+            (EquipSlot::Jewel1, jewel("루비", "카오스 저항 +5%")),
+        ]),
+    };
+    let got = calculator.resistances(&character).unwrap();
+    let expected = Resistances {
+        fire: -30 + 25 + 7,
+        cold: -30 + 10 + 5 + 7,
+        lightning: -30 + 7,
+        chaos: 5,
+    };
+    assert_eq!(got.resistances, expected);
+    assert_eq!(got.ignored, ["모르는 저항 3% 증가"]);
+    assert!(got.unknown_items.is_empty());
+
+    // Nothing is cut off at the limit.
+    character.rewards.fire = 100;
+    let got = calculator.resistances(&character).unwrap();
+    assert_eq!(got.resistances.fire, expected.fire + 100);
+
+    assert_eq!(calculator.swap(&loadout, slot, &better).unwrap(), before);
+    let other = mace("다", "사원 대형 망치", GOOD);
+    let same = calculator.swap(&loadout, slot, &other).unwrap();
+    assert!(change(&same, Enemy::Normal).abs() < 1e-9, "{same:?}");
 }

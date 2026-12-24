@@ -8,7 +8,7 @@
   import AccountRead from '#lib/features/AccountRead.svelte';
   import Choice from '#lib/components/Choice.svelte';
   import { drafts } from '#lib/drafts.svelte.ts';
-  import { blankProfile, resistances } from '#lib/profile.ts';
+  import { blankProfile, calculatedFor, resistances } from '#lib/profile.ts';
 
   const numbers: [keyof CharacterStats, string][] = [
     ['level', '레벨'], ['strength', '힘'], ['dexterity', '민첩'], ['intelligence', '지능'],
@@ -25,6 +25,7 @@
   const id = $derived(saved?.id ?? 0);
   const form = $derived(drafts.get(id));
   const inGame = $derived(id !== 0 && saved?.name === view?.inGame);
+  const calculated = $derived(id === 0 ? null : (view?.calculated ?? null));
   const changed = $derived(saved !== null && drafts.changed(saved));
 
   onMount(() => {
@@ -82,7 +83,7 @@
   <AccountRead />
 
   {#if inGame}
-    <p class="text-[13px] text-muted">이름, 직업, 레벨은 자동으로 갱신됩니다. 능력치와 저항은 자동으로 불러올 수 없어 직접 입력해야 합니다.</p>
+    <p class="text-[13px] text-muted">이름, 직업, 레벨은 자동으로 갱신됩니다. 능력치는 자동으로 불러올 수 없어 직접 입력해야 합니다.</p>
   {/if}
   <fieldset class="grid grid-cols-3 gap-3">
     <label class="label">이름<input class="field" maxlength="60" required readonly={inGame} bind:value={form.name} /></label>
@@ -112,21 +113,38 @@
   </fieldset>
 
   <fieldset>
-    <legend class="title mb-2 text-[15px]">저항</legend>
+    <legend class="title mb-1 text-[15px]">저항</legend>
+    <p class="mb-3 text-[13px] text-muted">현재 저항을 비워 두면 계산값을 사용합니다. 직접 입력하면 입력한 값을 우선합니다.</p>
     <table class="w-full">
       <thead class="text-left text-[13px] text-muted">
-        <tr><th class="w-24 pb-1 font-normal"></th><th class="pb-1 font-normal">현재 (%)</th><th class="pb-1 pl-3 font-normal">목표 (%)</th></tr>
+        <tr><th class="w-24 pb-1 font-normal"></th><th class="pb-1 font-normal">현재 (%)</th><th class="w-24 pb-1 pl-3 font-normal">계산값 (%)</th><th class="pb-1 pl-3 font-normal">목표 (%)</th></tr>
       </thead>
       <tbody>
         {#each resistances as [key, label] (key)}
+          {const known = $derived(calculatedFor(key, calculated))}
           <tr>
             <th class="text-left font-normal">{label}</th>
             <td class="py-1"><input class="field" type="number" aria-label="현재 {label} 저항" bind:value={form.stats[key]} /></td>
+            <td class="py-1 pl-3">{known ?? '-'}</td>
             <td class="py-1 pl-3"><input class="field" type="number" aria-label="목표 {label} 저항" bind:value={form.targets[key]} /></td>
           </tr>
         {/each}
       </tbody>
     </table>
+    {#if calculated?.resistances}
+      <div class="mt-3 text-[13px] text-muted">
+        <p>계산에 넣은 것: {calculated.sources.join(', ')}</p>
+        <p>스킬과 플라스크의 효과는 넣지 않았고, 75%를 넘는 저항도 자르지 않고 표시합니다.</p>
+        {#if calculated.notes.length}
+          <p class="mt-2">게임과 다르다면 다음을 확인하세요.</p>
+          <ul class="list-disc pl-5">
+            {#each calculated.notes as line (line)}<li>{line}</li>{/each}
+          </ul>
+        {/if}
+      </div>
+    {:else if calculated}
+      <p class="mt-3 text-[13px] text-muted">{calculated.notes.join(' ')}</p>
+    {/if}
   </fieldset>
 
   {#if error}<p class="text-negative" role="alert">{error}</p>{/if}

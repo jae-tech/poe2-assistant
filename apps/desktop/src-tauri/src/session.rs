@@ -5,10 +5,11 @@ use crate::build::{Build, Judge};
 use crate::prices::Prices;
 use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
-use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity};
+use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity, Resistances};
 use game_log::{Happening, Seen};
 use market::EnglishName;
 use persistence::{Store, StoreError, now};
+use pob::Character;
 use roadmap::{Confirmed, Taken};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
@@ -52,6 +53,48 @@ pub struct ListedItem {
     #[ts(type = "number")]
     pub at: i64,
     pub analysis: Analysis,
+}
+
+/// Resistances worked out from what the app knows of the character.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct Calculated {
+    /// `None` while there is no result; `notes` says why.
+    pub resistances: Option<Resistances>,
+    /// What went into it.
+    pub sources: Vec<String>,
+    /// What is missing in it.
+    pub notes: Vec<String>,
+}
+
+impl Calculated {
+    fn nothing(why: &str) -> Self {
+        Self {
+            notes: vec![why.to_owned()],
+            ..Self::default()
+        }
+    }
+}
+
+/// Where resistances come from. Weapons rarely have any.
+const ARMOUR_AND_JEWELLERY: [EquipSlot; 8] = [
+    EquipSlot::Helmet,
+    EquipSlot::Body,
+    EquipSlot::Gloves,
+    EquipSlot::Boots,
+    EquipSlot::Amulet,
+    EquipSlot::RingLeft,
+    EquipSlot::RingRight,
+    EquipSlot::Belt,
+];
+/// With fewer of them registered, the result would only look like a character
+/// without resistances.
+const ENOUGH_WORN: usize = 4;
+
+fn names(slots: &[EquipSlot]) -> String {
+    let names: Vec<_> = slots.iter().map(|s| s.label_ko()).collect();
+    names.join(", ")
 }
 
 const ACCOUNT: &str = "account";
@@ -124,6 +167,9 @@ const MAX_RECENT: usize = 20;
 /// How long a result waits for Path of Building. What is not ready by then
 /// arrives later through a refresh.
 const PATIENCE: Duration = Duration::from_millis(1500);
+
+/// Starting Path of Building can take this long.
+const PREPARING: Duration = Duration::from_secs(90);
 
 struct Recent {
     at: i64,
@@ -206,6 +252,114 @@ impl Session {
             .filter_map(|(slot, raw)| Some((slot, item_parser::parse(&raw).ok()?)))
             .collect();
         Ok((Some(profile), items))
+    }
+
+    /// The active character with calculated resistances where the player typed
+    /// none. What is not ready before `deadline` stays unknown for now.
+    pub async fn whole_character(
+        &self,
+        deadline: Instant,
+    ) -> Result<(Option<Profile>, Equipment), StoreError> {
+        let (mut profile, equipment) = self.character().await?;
+        if let Some(p) = &mut profile {
+            let calculated = self.calculated(p, &equipment, deadline).await?;
+            if let Some(r) = calculated.resistances {
+                p.stats.fill(r);
+            }
+        }
+        Ok((profile, equipment))
+    }
+
+    /// Works out the resistances from the equipment, the passives and the
+    /// quest rewards.
+    pub async fn calculated(
+        &self,
+        profile: &Profile,
+        equipment: &Equipment,
+        deadline: Instant,
+    ) -> Result<Calculated, StoreError> {
+        let Some(level) = profile.stats.level else {
+            return Ok(Calculated::nothing("레벨을 입력하면 저항을 계산합니다."));
+        };
+        let empty: Vec<_> = ARMOUR_AND_JEWELLERY
+            .into_iter()
+            .filter(|s| !equipment.contains_key(s))
+            .collect();
+        if ARMOUR_AND_JEWELLERY.len() - empty.len() < ENOUGH_WORN {
+            return Ok(Calculated::nothing(
+                "계정에서 장비를 불러오거나 착용 장비를 4개 이상 등록하면 저항을 계산합니다.",
+            ));
+        }
+        let progress = self.progress(profile.id).await?;
+        let taken = self.taken(profile.id).await?;
+        let campaign = campaign::resistances(level, &progress);
+        // The quests' rewards are passives to the game, and counted already.
+        let passives = taken.ids.iter().filter(|id| !id.starts_with("Quest"));
+        let character = Character {
+            level,
+            penalty: campaign.penalty,
+            rewards: campaign.rewards,
+            passives: passives.cloned().collect(),
+            equipment: equipment.clone(),
+        };
+        let resisted = match self.judge.resistances(character, deadline).await {
+            None => return Ok(Calculated::nothing("저항을 계산하는 중입니다.")),
+            Some(Err(problem)) => return Ok(Calculated::nothing(&problem)),
+            Some(Ok(resisted)) => resisted,
+        };
+
+        let endgame = campaign.act >= game_log::ENDGAME;
+        let act = match endgame {
+            true => "엔드게임".to_owned(),
+            false => format!("{}막", campaign.act),
+        };
+        let mut sources = vec!["장비와 주얼".to_owned()];
+        if campaign.rewards != Resistances::default() {
+            sources.push("퀘스트 보상".to_owned());
+        }
+        if !taken.ids.is_empty() {
+            sources.push(format!("패시브 {}개", taken.ids.len()));
+        }
+        if campaign.penalty != 0 {
+            sources.push(format!("{act} 원소 저항 {}%", campaign.penalty));
+        }
+
+        let mut notes = Vec::new();
+        if !campaign.act_known {
+            notes.push(format!(
+                "게임 로그에서 진행한 막을 찾지 못해 레벨을 보고 {act}으로 계산했습니다."
+            ));
+        }
+        if !empty.is_empty() {
+            notes.push(format!("등록하지 않은 장비: {}", names(&empty)));
+        }
+        if !resisted.unknown_items.is_empty() {
+            let unknown = names(&resisted.unknown_items);
+            notes.push(format!("계산하지 못한 장비: {unknown}"));
+        }
+        if !resisted.ignored.is_empty() {
+            let ignored = resisted.ignored.join(", ");
+            notes.push(format!("계산하지 못한 옵션: {ignored}"));
+        }
+        let (from_quests, _) = campaign::passive_points(level, &progress);
+        if taken
+            .unspent(level.saturating_sub(1) + from_quests)
+            .is_none()
+        {
+            notes.push("게임 로그에 없는 패시브의 저항".to_owned());
+        }
+        if !campaign.left_out.is_empty() {
+            let left = campaign.left_out.join(", ");
+            notes.push(format!("받았는지 확인하지 못한 퀘스트 보상: {left}"));
+        }
+        if endgame {
+            notes.push("엔드게임 탐험의 영구 보상(모든 원소 저항 +5%)".to_owned());
+        }
+        Ok(Calculated {
+            resistances: Some(resisted.resistances),
+            sources,
+            notes,
+        })
     }
 
     pub async fn followed(&self) -> Result<Followed, StoreError> {
@@ -499,6 +653,8 @@ impl Session {
 
     /// Starts Path of Building before the first hotkey needs it.
     pub async fn prepare(&self) {
+        // First, because it takes the place of the build in the program.
+        let _ = self.whole_character(Instant::now() + PREPARING).await;
         if let (Ok((Some(profile), equipment)), Ok(Some(build))) =
             (self.character().await, self.build().await)
         {
@@ -517,7 +673,8 @@ impl Session {
             .prices(&market::item_key(&item))
             .await
             .map_err(|e| e.to_string())?;
-        let (profile, equipment) = self.character().await.map_err(|e| e.to_string())?;
+        let whole = self.whole_character(deadline).await;
+        let (profile, equipment) = whole.map_err(|e| e.to_string())?;
         let build = self.build().await.map_err(|e| e.to_string())?;
         let guide = match (&build, &profile) {
             // It says nothing about flasks, and they add no damage.
@@ -1172,5 +1329,50 @@ mod tests {
         assert!(fit.build_label.unwrap().starts_with("빌드 파일"));
         assert!(!fit.slots[0].wants.is_empty());
         assert!(fit.slots[0].warnings.iter().any(|w| w.contains("설치되어")));
+    }
+
+    #[test]
+    fn resistances_wait_for_equipment_and_leave_the_saved_character_alone() {
+        let s = session();
+        block_on(s.adopt(&site(), true)).unwrap();
+        let get = |s: &Session| {
+            let (me, worn) = block_on(s.character()).unwrap();
+            block_on(s.calculated(&me.unwrap(), &worn, Instant::now() + PATIENCE)).unwrap()
+        };
+        let few = get(&s);
+        assert!(few.resistances.is_none() && few.notes[0].contains("4개 이상"));
+        let me = active(&s).unwrap().id;
+        for slot in [
+            EquipSlot::RingRight,
+            EquipSlot::RingLeft,
+            EquipSlot::Helmet,
+            EquipSlot::Body,
+        ] {
+            block_on(s.store.set_equipment(me, slot, Some(RING))).unwrap();
+        }
+        // The program is missing in this test, which is said and nothing else.
+        let missing = get(&s);
+        assert!(missing.resistances.is_none() && missing.notes[0].contains("PoB2"));
+        let (whole, _) = block_on(s.whole_character(Instant::now() + PATIENCE)).unwrap();
+        assert_eq!(whole.unwrap().stats, active(&s).unwrap().stats);
+    }
+
+    #[test]
+    fn a_typed_resistance_stays_beside_the_calculated_ones() {
+        let mut stats = domain::CharacterStats {
+            fire_resistance: Some(60),
+            ..Default::default()
+        };
+        stats.fill(Resistances {
+            fire: 1,
+            cold: 2,
+            lightning: 3,
+            chaos: 4,
+        });
+        assert_eq!(stats.fire_resistance, Some(60));
+        assert_eq!(
+            (stats.cold_resistance, stats.chaos_resistance),
+            (Some(2), Some(4))
+        );
     }
 }

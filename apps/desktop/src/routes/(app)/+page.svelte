@@ -8,7 +8,7 @@
   import type { Roadmap } from '#lib/bindings/Roadmap.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
   import { isJewel } from '#lib/labels.ts';
-  import { nextSteps } from '#lib/profile.ts';
+  import { nextSteps, resistances as elements, withCalculated } from '#lib/profile.ts';
   import GameStart from '#lib/features/GameStart.svelte';
   import ItemRows from '#lib/features/ItemRows.svelte';
   import RoadmapSteps from '#lib/features/RoadmapSteps.svelte';
@@ -33,18 +33,12 @@
     })
   );
 
-  const me = $derived(character?.active ?? null);
+  const typed = $derived(character?.active ?? null);
+  const me = $derived(typed && withCalculated(typed, character?.calculated ?? null));
   const empty = $derived((character?.slots ?? []).filter((s) => !s.item && !isJewel(s.slot)));
   const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label), build !== null, campaign?.steps) : []);
   const resistances = $derived(
-    me
-      ? ([
-          ['화염', me.stats.fireResistance, me.targets.fireResistance],
-          ['냉기', me.stats.coldResistance, me.targets.coldResistance],
-          ['번개', me.stats.lightningResistance, me.targets.lightningResistance],
-          ['카오스', me.stats.chaosResistance, me.targets.chaosResistance]
-        ] as const)
-      : []
+    me ? elements.map(([key, label]) => ({ label, now: me.stats[key], target: me.targets[key], typed: typed?.stats[key] != null })) : []
   );
   const about = $derived(
     me ? [me.stats.level && `${me.stats.level}레벨`, me.className, me.ascendancy, me.mainSkill].filter(Boolean).join(', ') : ''
@@ -72,11 +66,12 @@
           <h2 class="title mb-2 text-[15px]">저항</h2>
           <table class="w-full">
             <tbody>
-              {#each resistances as [label, now, target] (label)}
+              {#each resistances as { label, now, target, typed } (label)}
                 {const short = $derived(now !== null && target !== null && now < target)}
                 <tr class="border-t border-line first:border-0">
                   <td class="py-1.5">{label}</td>
-                  <td class="text-right {short ? 'text-negative' : ''}">{now === null ? '입력 안 함' : `${now}%`}</td>
+                  <td class="text-right {short ? 'text-negative' : ''}">{now === null ? '알 수 없음' : `${now}%`}</td>
+                  <td class="w-16 text-right text-[13px] text-muted">{now !== null && !typed ? '계산값' : ''}</td>
                   <td class="w-32 text-right text-[13px] text-muted">
                     {target === null ? '목표 없음' : short ? `${target - now!}% 부족` : `목표 ${target}%`}
                   </td>

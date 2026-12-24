@@ -93,22 +93,11 @@ end
 
 local operations = {}
 
--- { level, build = { ascendancy, passives, skills }, items = { [slot] = text } }
--- The passives and skills must already be the ones for that level.
-function operations.load(request)
-	base, skills, jewels = nil, nil, {}
-	newBuild()
-	build.characterLevel = request.level
-	build.characterLevelAutoMode = false
-	build.controls.characterLevel:SetText(tostring(request.level))
-	build.skillsTab.defaultGemLevel = "characterLevel"
-	local unknown, disconnected = planner.ImportTree(build.spec, request.build)
-	local set = build.skillsTab.skillSets[build.skillsTab.activeSkillSetId]
-	for _, id in ipairs(planner.ImportSkills(build.skillsTab, set, request.build)) do
-		unknown[#unknown + 1] = id
-	end
+-- Puts the items on. Returns the slots whose item is not known, and by slot the
+-- lines that do not count.
+local function wear(items)
 	local ignored, lines = {}, {}
-	for slot, text in pairs(request.items) do
+	for slot, text in pairs(items) do
 		local ok, item = pcall(new_item, text)
 		if ok then
 			if slot:match(JEWEL) then
@@ -123,6 +112,28 @@ function operations.load(request)
 		end
 	end
 	build.itemsTab:PopulateSlots()
+	return setmetatable(ignored, { __jsontype = "array" }), setmetatable(lines, { __jsontype = "object" })
+end
+
+local function new_character(level)
+	base, skills, jewels = nil, nil, {}
+	newBuild()
+	build.characterLevel = level
+	build.characterLevelAutoMode = false
+	build.controls.characterLevel:SetText(tostring(level))
+end
+
+-- { level, build = { ascendancy, passives, skills }, items = { [slot] = text } }
+-- The passives and skills must already be the ones for that level.
+function operations.load(request)
+	new_character(request.level)
+	build.skillsTab.defaultGemLevel = "characterLevel"
+	local unknown, disconnected = planner.ImportTree(build.spec, request.build)
+	local set = build.skillsTab.skillSets[build.skillsTab.activeSkillSetId]
+	for _, id in ipairs(planner.ImportSkills(build.skillsTab, set, request.build)) do
+		unknown[#unknown + 1] = id
+	end
+	local ignored, lines = wear(request.items)
 	build.buildFlag = true
 	runCallback("OnFrame")
 
@@ -157,8 +168,8 @@ function operations.load(request)
 		skills = setmetatable(names, { __jsontype = "array" }),
 		unknown = setmetatable(unknown, { __jsontype = "array" }),
 		disconnected = disconnected,
-		ignoredLines = setmetatable(lines, { __jsontype = "object" }),
-		ignoredSlots = setmetatable(ignored, { __jsontype = "array" }),
+		ignoredLines = lines,
+		ignoredSlots = ignored,
 	}
 end
 
@@ -181,6 +192,53 @@ function operations.compare(request)
 		skills = setmetatable(out, { __jsontype = "array" }),
 		ignored = setmetatable(ignored_lines(item), { __jsontype = "array" }),
 	}
+end
+
+local ELEMENTS = { "Fire", "Cold", "Lightning", "Chaos" }
+
+-- { level, penalty, passives = { id }, rewards = { Fire = 10 }, items }
+-- The resistances of a character without its skills. Takes the place of the
+-- loaded build.
+function operations.resistances(request)
+	new_character(request.level)
+	build.configTab.input.resistancePenalty = request.penalty
+	build.configTab:BuildModList()
+	local ignored, lines = wear(request.items)
+
+	local wanted, nodes, unknown = {}, {}, {}
+	for _, id in ipairs(request.passives) do
+		wanted[id] = true
+	end
+	-- One by one, because the ones that connect them may not be known.
+	for _, node in pairs(build.spec.nodes) do
+		if node.stringId and wanted[node.stringId] then
+			nodes[node] = true
+			wanted[node.stringId] = nil
+		end
+	end
+	for id in pairs(wanted) do
+		unknown[#unknown + 1] = id
+	end
+	for _, jewel in pairs(jewels) do
+		nodes[jewel] = true
+	end
+	local rewards = new("ModList"):ModList()
+	for element, value in pairs(request.rewards) do
+		rewards:NewMod(element .. "Resist", "BASE", value, "Quest")
+	end
+	local quests = { id = "Quests", type = "Normal", dn = "Quests", isQuestReward = true, modList = rewards, grantedSkills = {}, allocMode = 0 }
+	nodes[quests] = true
+
+	build.buildFlag = true
+	runCallback("OnFrame")
+	local calcs = build.calcsTab.calcs
+	local env = calcs.initEnv(build, "CALCULATOR", { addNodes = nodes })
+	calcs.perform(env, true)
+	local out = { unknown = setmetatable(unknown, { __jsontype = "array" }), ignoredLines = lines, ignoredSlots = ignored }
+	for _, element in ipairs(ELEMENTS) do
+		out[element:lower()] = math.floor(env.player.output[element .. "ResistTotal"])
+	end
+	return out
 end
 
 local function answer(value)
