@@ -229,6 +229,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Session::new(store, judge, prices));
     app.manage(pictures::Pictures::new(&folder, prices::client()));
     app.manage(trade::Trade::default());
+    app.manage(portal::Inside::default());
     app.manage(HotkeyStatus::default());
     app.manage(overlay::ClickThrough::default());
     app.manage(hint::Hint::default());
@@ -299,6 +300,10 @@ pub fn run() {
             commands::start_click_through,
             commands::reset_overlay,
             commands::open_trade,
+            commands::open_trade_page,
+            commands::place_trade_page,
+            commands::step_trade_page,
+            commands::trade_page_host,
             commands::recent_items,
             commands::saved_items,
             commands::save_item,

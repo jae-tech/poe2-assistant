@@ -6,19 +6,26 @@ use crate::account::{self, Account};
 use crate::fit;
 use crate::game::Game;
 use crate::start::{self, HOME};
-use crate::trade::Trade;
+use crate::trade::{self, Trade};
+use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
 use tauri::webview::{NewWindowResponse, PageLoadEvent};
 use tauri::{
-    AppHandle, LogicalSize, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
-    WindowEvent,
+    AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, WebviewUrl, WebviewWindow,
+    WebviewWindowBuilder, WindowEvent,
 };
+use tokio::sync::Mutex;
+use ts_rs::TS;
 
 pub const LABEL: &str = "portal";
 /// Shows the character page of the account, apart from a game start.
 pub const ACCOUNT: &str = "portal-account";
 /// Shows the trade site over the game.
 pub const TRADE: &str = "trade";
+/// Shows the trade site as a part of the app's main window.
+pub const INSIDE: &str = "inside-trade";
+/// Tells the main window that the page inside it is at another address.
+const INSIDE_MOVED: &str = "trade-page-changed";
 const FOLDER: &str = "portal";
 /// Less on a small screen.
 const WIDTH: f64 = 1360.0;
@@ -39,6 +46,7 @@ enum For {
     Start,
     Account,
     Trade,
+    Inside,
 }
 
 impl For {
@@ -46,7 +54,7 @@ impl For {
         match self {
             Self::Start => "게임 시작",
             Self::Account => "내 캐릭터",
-            Self::Trade => "거래소",
+            Self::Trade | Self::Inside => "거래소",
         }
     }
 }
@@ -94,8 +102,18 @@ fn builder<'a>(
                     blocked(&on_popup, purpose, &to);
                     return NewWindowResponse::Deny;
                 }
+                // Listings and searches stay inside the app. Other popups,
+                // such as a sign-in, may have to answer the page behind them.
+                if purpose == For::Inside
+                    && trade::on_trade_site(&to)
+                    && let Some(page) = on_popup.get_webview_window(INSIDE)
+                    && page.navigate(to.clone()).is_ok()
+                {
+                    return NewWindowResponse::Deny;
+                }
                 let (kind, purpose) = match purpose {
                     For::Trade => (TRADE, For::Trade),
+                    For::Inside => (INSIDE, For::Inside),
                     _ => (LABEL, For::Start),
                 };
                 let label = format!("{kind}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
@@ -135,11 +153,15 @@ fn builder<'a>(
                 let script = match purpose {
                     For::Account => app.state::<Account>().loaded(at),
                     For::Start => app.state::<Game>().loaded(app, window.label(), at),
-                    For::Trade => {
-                        if let Some(search) = app.state::<Trade>().loaded(at)
-                            && let Some(w) = app.get_webview_window(TRADE)
+                    For::Trade | For::Inside => {
+                        let main = if purpose == For::Trade { TRADE } else { INSIDE };
+                        if let Some(search) = app.state::<Trade>().loaded(main, at)
+                            && let Some(w) = app.get_webview_window(main)
                         {
                             let _ = w.navigate(search);
+                        }
+                        if window.label() == INSIDE {
+                            let _ = app.emit_to("main", INSIDE_MOVED, ());
                         }
                         None
                     }
@@ -157,7 +179,7 @@ fn blocked(app: &AppHandle, purpose: For, to: &Url) {
         For::Account => app.state::<Account>().blocked(app, place),
         For::Start => app.state::<Game>().blocked(app, place),
         // The page stays where it is, and nothing waits for it.
-        For::Trade => {}
+        For::Trade | For::Inside => {}
     }
 }
 
@@ -260,6 +282,101 @@ pub fn hide_trade(app: &AppHandle) {
     }
 }
 
+/// Where the main window leaves room for the trade site, in its own pixels.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize, TS)]
+#[ts(export)]
+pub struct Room {
+    pub x: f64,
+    pub y: f64,
+    pub width: f64,
+    pub height: f64,
+}
+
+/// `None` while the main window shows something else. Held while the page is
+/// moved, so that a late move cannot put it over another screen.
+#[derive(Default)]
+pub struct Inside(Mutex<Option<Room>>);
+
+/// Gives the page this room, or puts it away. It keeps running out of sight,
+/// so that a search is still there afterwards.
+pub async fn place_inside(app: &AppHandle, room: Option<Room>) -> tauri::Result<()> {
+    let inside = app.state::<Inside>();
+    let mut now = inside.0.lock().await;
+    *now = room;
+    arrange(app, room)
+}
+
+fn arrange(app: &AppHandle, room: Option<Room>) -> tauri::Result<()> {
+    let (Some(page), Some(main)) = (
+        app.get_webview_window(INSIDE),
+        app.get_webview_window("main"),
+    ) else {
+        return Ok(());
+    };
+    let Some(room) = room else {
+        return page.hide();
+    };
+    // The page may still have the scale of the screen it was made on.
+    let scale = main.scale_factor()?;
+    let size = LogicalSize::new(room.width, room.height).to_physical::<u32>(scale);
+    page.set_position(LogicalPosition::new(room.x, room.y).to_physical::<i32>(scale))?;
+    page.set_size(size)?;
+    if size.width == 0 || size.height == 0 {
+        return page.hide();
+    }
+    page.show()
+}
+
+/// Opens an address of the trade site inside the main window. It is seen once
+/// that window has room for it.
+pub async fn open_inside(app: &AppHandle, address: Url) -> tauri::Result<()> {
+    let inside = app.state::<Inside>();
+    let room = inside.0.lock().await;
+    if let Some(page) = app.get_webview_window(INSIDE) {
+        page.navigate(address)?;
+    } else if let Some(main) = app.get_webview_window("main") {
+        let new = builder(app, INSIDE, For::Inside, address)?
+            .decorations(false)
+            .shadow(false)
+            .resizable(false)
+            .focused(false);
+        // A real child moves, hides and minimizes with the main window.
+        #[cfg(windows)]
+        let new = new.parent_raw(main.hwnd()?);
+        #[cfg(not(windows))]
+        let new = new.parent(&main)?;
+        fit::watch(new.build()?);
+    }
+    arrange(app, *room)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub enum PageStep {
+    Back,
+    Reload,
+}
+
+pub fn step_inside(app: &AppHandle, step: PageStep) -> tauri::Result<()> {
+    match (app.get_webview_window(INSIDE), step) {
+        (Some(page), PageStep::Back) => page.eval("history.back()"),
+        (Some(page), PageStep::Reload) => page.reload(),
+        (None, _) => Ok(()),
+    }
+}
+
+/// The site the page is on, which the player should see before signing in.
+/// `None` when there is no page, and empty before a new one is anywhere.
+pub fn inside_host(app: &AppHandle) -> Option<String> {
+    let page = app.get_webview_window(INSIDE)?;
+    let host = page
+        .url()
+        .ok()
+        .and_then(|u| u.host_str().map(str::to_owned));
+    Some(host.unwrap_or_default())
+}
+
 pub fn show(app: &AppHandle, label: &str) {
     let window = app
         .get_webview_window(label)
@@ -308,8 +425,10 @@ pub fn sign_out(app: &AppHandle) -> tauri::Result<()> {
     let window = main_window(app, url("about:blank"))?;
     put_away(app);
     hide_trade(app);
-    if let Some(trade) = app.get_webview_window(TRADE) {
-        let _ = trade.destroy();
+    for label in [TRADE, INSIDE] {
+        if let Some(trade) = app.get_webview_window(label) {
+            let _ = trade.destroy();
+        }
     }
     window.clear_all_browsing_data()
 }

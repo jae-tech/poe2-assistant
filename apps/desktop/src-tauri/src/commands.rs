@@ -115,11 +115,41 @@ pub async fn reset_overlay(app: AppHandle) -> Reply<()> {
     overlay::reset(&app).await
 }
 
-/// Searches the official trade site for items like this one.
+/// Searches the official trade site for items like this one, over the game.
 #[tauri::command]
 pub async fn open_trade(app: AppHandle, session: State<'_, Session>, raw: String) -> Reply<()> {
     let item = item_parser::parse(&raw).map_err(text)?;
     trade::open(&app, &session, Some(&item)).await.map_err(text)
+}
+
+/// Opens the trade site inside the main window: a search for items like this
+/// one, or its front page.
+#[tauri::command]
+pub async fn open_trade_page(
+    app: AppHandle,
+    session: State<'_, Session>,
+    raw: Option<String>,
+) -> Reply<()> {
+    let item = raw.map(|r| item_parser::parse(&r)).transpose();
+    trade::open_inside(&app, &session, item.map_err(text)?.as_ref())
+        .await
+        .map_err(text)
+}
+
+/// Where the trade site may be seen, or `None` on the other screens.
+#[tauri::command]
+pub async fn place_trade_page(app: AppHandle, room: Option<portal::Room>) -> Reply<()> {
+    portal::place_inside(&app, room).await.map_err(text)
+}
+
+#[tauri::command]
+pub async fn step_trade_page(app: AppHandle, step: portal::PageStep) -> Reply<()> {
+    portal::step_inside(&app, step).map_err(text)
+}
+
+#[tauri::command]
+pub async fn trade_page_host(app: AppHandle) -> Reply<Option<String>> {
+    Ok(portal::inside_host(&app))
 }
 
 #[tauri::command]

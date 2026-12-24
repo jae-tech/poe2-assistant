@@ -5,6 +5,7 @@
 use crate::portal;
 use crate::session::Session;
 use domain::Item;
+use std::collections::HashMap;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Url};
 
@@ -12,9 +13,9 @@ const HOST: &str = "poe2.kakaogames.com";
 const SEARCH: [&str; 3] = ["trade", "search", "poe2"];
 
 /// Signing in forgets which search the player came for, so the window goes
-/// back to it once afterwards.
+/// back to it once afterwards. By the label of the window.
 #[derive(Default)]
-pub struct Trade(Mutex<Wanted>);
+pub struct Trade(Mutex<HashMap<&'static str, Wanted>>);
 
 #[derive(Default)]
 struct Wanted {
@@ -23,7 +24,7 @@ struct Wanted {
     away: bool,
 }
 
-fn on_trade_site(url: &Url) -> bool {
+pub fn on_trade_site(url: &Url) -> bool {
     url.host_str() == Some(HOST) && url.path().starts_with("/trade")
 }
 
@@ -35,16 +36,18 @@ fn has_search(url: &Url) -> bool {
 }
 
 impl Trade {
-    fn want(&self, search: Url) {
-        *self.0.lock().unwrap() = Wanted {
+    fn want(&self, window: &'static str, search: Url) {
+        let wanted = Wanted {
             search: Some(search),
             away: false,
         };
+        self.0.lock().unwrap().insert(window, wanted);
     }
 
     /// Where to go from a page that finished loading, if anywhere.
-    pub fn loaded(&self, at: &Url) -> Option<Url> {
-        let mut wanted = self.0.lock().unwrap();
+    pub fn loaded(&self, window: &'static str, at: &Url) -> Option<Url> {
+        let mut windows = self.0.lock().unwrap();
+        let wanted = windows.entry(window).or_default();
         if !on_trade_site(at) {
             wanted.away = true;
             return None;
@@ -81,12 +84,24 @@ fn address(league: &str, item: Option<&Item>) -> Url {
     url
 }
 
-/// The active character's league, or the current one.
+/// Shows the search over the game, in the active character's league or the
+/// current one.
 pub async fn open(app: &AppHandle, session: &Session, item: Option<&Item>) -> tauri::Result<()> {
     let league = session.trade_league().await;
     let address = address(&league, item);
-    app.state::<Trade>().want(address.clone());
+    app.state::<Trade>().want(portal::TRADE, address.clone());
     portal::show_trade(app, address)
+}
+
+/// The same inside the app's own window. Without an item it is the front page.
+pub async fn open_inside(
+    app: &AppHandle,
+    session: &Session,
+    item: Option<&Item>,
+) -> tauri::Result<()> {
+    let address = address(&session.trade_league().await, item);
+    app.state::<Trade>().want(portal::INSIDE, address.clone());
+    portal::open_inside(app, address).await
 }
 
 #[cfg(test)]
@@ -127,14 +142,26 @@ mod tests {
         let search = url("https://poe2.kakaogames.com/trade/search/poe2/A?q=1");
         let front = url("https://poe2.kakaogames.com/trade/search");
         let sign_in = url("https://accounts.kakao.com/login");
-        trade.want(search.clone());
-        assert_eq!(trade.loaded(&front), None);
-        assert_eq!(trade.loaded(&sign_in), None);
-        assert_eq!(trade.loaded(&front), Some(search.clone()));
-        trade.loaded(&sign_in);
-        assert_eq!(trade.loaded(&front), None);
-        trade.want(search.clone());
-        trade.loaded(&sign_in);
-        assert_eq!(trade.loaded(&search), None);
+        trade.want("a", search.clone());
+        assert_eq!(trade.loaded("a", &front), None);
+        assert_eq!(trade.loaded("a", &sign_in), None);
+        assert_eq!(trade.loaded("a", &front), Some(search.clone()));
+        trade.loaded("a", &sign_in);
+        assert_eq!(trade.loaded("a", &front), None);
+        trade.want("a", search.clone());
+        trade.loaded("a", &sign_in);
+        assert_eq!(trade.loaded("a", &search), None);
+    }
+
+    #[test]
+    fn each_window_goes_back_to_its_own_search() {
+        let trade = Trade::default();
+        let search = |n| url(&format!("https://{HOST}/trade/search/poe2/A?q={n}"));
+        let front = url("https://poe2.kakaogames.com/trade/search");
+        trade.want("a", search(1));
+        trade.want("b", search(2));
+        trade.loaded("a", &url("https://accounts.kakao.com/login"));
+        assert_eq!(trade.loaded("b", &front), None);
+        assert_eq!(trade.loaded("a", &front), Some(search(1)));
     }
 }

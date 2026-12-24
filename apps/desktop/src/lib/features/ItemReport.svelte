@@ -1,4 +1,6 @@
 <script lang="ts">
+  import { goto } from '$app/navigation';
+  import { api } from '#lib/api.ts';
   import type { Analysis } from '#lib/bindings/Analysis.ts';
   import Advice from './Advice.svelte';
   import CompareTable from './CompareTable.svelte';
@@ -14,13 +16,17 @@
   import ValuePanel from './ValuePanel.svelte';
 
   let { data, league = '', saved = false }: { data: Analysis; league?: string; saved?: boolean } = $props();
+  async function openTrade(raw: string) {
+    await api.openTradePage(raw);
+    await goto('/trade');
+  }
   const jewel = $derived(data.item.class === 'jewel');
 </script>
 
 <article class="mx-auto flex max-w-[1080px] flex-col gap-4 p-6">
   <ItemHeading item={data.item} />
   <Advice {data} />
-  <ItemActions item={data.item} slots={data.fit.slots} {saved} />
+  <ItemActions item={data.item} slots={data.fit.slots} {saved} {openTrade} />
 
   {#if data.usage}
   <div class="details grid items-start gap-4">
