@@ -35,7 +35,7 @@
 
   const typed = $derived(character?.active ?? null);
   const me = $derived(typed && withCalculated(typed, character?.calculated ?? null));
-  const empty = $derived((character?.slots ?? []).filter((s) => !s.item && !isJewel(s.slot)));
+  const empty = $derived((character?.slots ?? []).filter((s) => !s.item && !s.covered && !isJewel(s.slot)));
   const steps = $derived(me ? nextSteps(me, empty.map((s) => s.label), build !== null, campaign?.steps) : []);
   const resistances = $derived(
     me ? elements.map(([key, label]) => ({ label, now: me.stats[key], target: me.targets[key], typed: typed?.stats[key] != null })) : []

@@ -268,6 +268,11 @@ impl ItemClass {
                 | Self::Staff
         )
     }
+
+    /// Nothing is missing beside this weapon. A bow takes a quiver.
+    pub fn fills_off_hand(self) -> bool {
+        self.is_two_handed() && self != Self::Bow
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize, TS)]

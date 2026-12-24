@@ -10,6 +10,7 @@
   const belt: EquipSlot[] = ['lifeFlask', 'charm1', 'charm2', 'charm3', 'manaFlask'];
   const flasks = $derived(belt.flatMap((slot) => slots.find((s) => s.slot === slot) ?? []));
   const jewels = $derived(slots.filter((s) => isJewel(s.slot)));
+  const weapon = $derived(slots.find((s) => s.slot === 'mainHand')?.item);
   const worn = $derived(slots.filter((s) => !isJewel(s.slot) && !belt.includes(s.slot)));
 </script>
 
@@ -19,7 +20,7 @@
     class="cell {s.item ? `rarity-${s.item.rarity}` : 'empty'}"
     style:grid-area={s.slot}
     data-slot={s.slot}
-    aria-label="{s.label}: {name ?? '비어 있음'}"
+    aria-label="{s.label}: {name ?? (s.covered ? '양손 무기 착용 중' : '비어 있음')}"
     aria-pressed={selected === s.slot}
     title={name ?? s.label}
     onclick={() => onselect(s.slot)}
@@ -27,6 +28,11 @@
     {#if s.item}
       <ItemPicture raw={s.item.raw} class="h-full w-full">
         <span class="name">{name}</span>
+      </ItemPicture>
+    {:else if s.covered && weapon}
+      <!-- As in the game: the weapon again, faded. -->
+      <ItemPicture raw={weapon.raw} class="h-full w-full opacity-30">
+        <span class="name">양손 무기</span>
       </ItemPicture>
     {:else}
       <span class="name">{s.label}</span>

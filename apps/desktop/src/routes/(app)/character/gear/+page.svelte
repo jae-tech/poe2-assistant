@@ -73,7 +73,10 @@
         {#if shown}
           <h2 class="mb-2 text-[13px] text-muted">{shown.label}</h2>
           {#if shown.item}<WornItem item={shown.item} />{/if}
-          {#if editing || !shown.item}
+          {#if shown.covered && !editing}
+            <p class="mb-3">양손 무기를 착용 중이라 비워 두는 부위입니다.</p>
+            <button class="btn btn-quiet" onclick={() => (editing = true)}>그래도 등록</button>
+          {:else if editing || !shown.item}
             {#if !shown.item}
               <p class="mb-2">{isJewel(shown.slot) ? '등록한 주얼이 없습니다.' : '등록한 장비가 없습니다.'}</p>
             {/if}
@@ -82,7 +85,7 @@
               {#if error}<p class="text-[13px] text-negative" role="alert">{error}</p>{/if}
               <div class="flex gap-2">
                 <button class="btn btn-main" disabled={!raw.trim()}>등록</button>
-                {#if shown.item}<button class="btn btn-quiet" type="button" onclick={stopEditing}>취소</button>{/if}
+                {#if shown.item || shown.covered}<button class="btn btn-quiet" type="button" onclick={stopEditing}>취소</button>{/if}
               </div>
             </form>
           {:else}
