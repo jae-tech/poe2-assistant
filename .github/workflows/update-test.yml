@@ -84,3 +84,9 @@ jobs:
         if: github.event_name != 'push'
         shell: pwsh
         run: .github/scripts/uninstall-test.ps1
+      - if: always() && github.event_name != 'push'
+        uses: actions/upload-artifact@v4
+        with:
+          name: uninstaller
+          path: ${{ runner.temp }}/uninstaller.png
+          if-no-files-found: ignore

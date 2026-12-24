@@ -1,7 +1,30 @@
 ﻿# Runs after update-test.ps1, which leaves the app installed, set to start with
 # Windows, notified and updated: all that an uninstaller has to clean up.
 $ErrorActionPreference = 'Stop'
-Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
+Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+Add-Type -TypeDefinition @'
+using System; using System.Collections.Generic; using System.Runtime.InteropServices; using System.Text;
+public static class Ui {
+  delegate bool Each(IntPtr window, IntPtr extra);
+  [DllImport("user32.dll")] static extern bool EnumWindows(Each each, IntPtr extra);
+  [DllImport("user32.dll")] static extern bool EnumChildWindows(IntPtr parent, Each each, IntPtr extra);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassNameW(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowTextW(IntPtr window, StringBuilder text, int size);
+  [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
+  [DllImport("user32.dll")] public static extern int GetWindowLongW(IntPtr window, int index);
+  [DllImport("user32.dll")] public static extern IntPtr SendMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool PostMessageW(IntPtr window, uint message, IntPtr w, IntPtr l);
+  public static string Class(IntPtr window) { var b = new StringBuilder(256); GetClassNameW(window, b, 256); return b.ToString(); }
+  public static string Text(IntPtr window) { var b = new StringBuilder(256); GetWindowTextW(window, b, 256); return b.ToString(); }
+  // The visible windows, or those inside one.
+  public static IntPtr[] Windows(IntPtr parent) {
+    var found = new List<IntPtr>();
+    Each each = (w, _) => { if (IsWindowVisible(w)) found.Add(w); return true; };
+    if (parent == IntPtr.Zero) EnumWindows(each, parent); else EnumChildWindows(parent, each, IntPtr.Zero);
+    return found.ToArray();
+  }
+}
+'@
 $id = 'dev.jaetech.poe2companion'
 $new = "$env:RUNNER_TEMP\site\new.exe"
 $folder = (Get-ItemProperty 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\POE2 Companion').UninstallString.Trim('"') | Split-Path
@@ -64,19 +87,26 @@ Wait-Until 'a silent uninstaller leaves nothing, although the app was running' 6
 Use-App
 Get-Process poe2-companion | Stop-Process
 Start-Process "$folder\uninstall.exe"
-function Control([string]$type, [string]$name) {
-  $root = [Windows.Automation.AutomationElement]::RootElement
-  $all = [Windows.Automation.Condition]::TrueCondition
-  $window = $root.FindAll('Children', $all) | Where-Object { $_.Current.Name -like '*POE2 Companion*' -and $_.Current.ClassName -eq '#32770' } | Select-Object -First 1
-  if ($window) {
-    $window.FindAll('Descendants', $all) | Where-Object { $_.Current.ControlType.ProgrammaticName -eq "ControlType.$type" -and $_.Current.Name -match $name -and $_.Current.IsEnabled } | Select-Object -First 1
-  }
+# Its window has the class of every dialog; the check box is the only one there.
+function Buttons {
+  [Ui]::Windows([IntPtr]::Zero) | Where-Object { [Ui]::Class($_) -eq '#32770' -and [Ui]::Text($_) -like '*POE2 Companion*' } |
+    ForEach-Object { [Ui]::Windows($_) } | Where-Object { [Ui]::Class($_) -eq 'Button' }
 }
-Wait-Until 'the uninstaller asks' 60 { Control 'CheckBox' '.' }
-$box = (Control 'CheckBox' '.').GetCurrentPattern([Windows.Automation.TogglePattern]::Pattern)
-if ($box.Current.ToggleState -ne 'On') { throw 'deleting the data is not ticked' }
+function Check-Box { Buttons | Where-Object { ([Ui]::GetWindowLongW($_, -16) -band 0xF) -in 2, 3 } | Select-Object -First 1 }
+try { Wait-Until 'the uninstaller asks' 30 { Check-Box } }
+finally {
+  [Ui]::Windows([IntPtr]::Zero) | ForEach-Object { "$([Ui]::Class($_)) | $([Ui]::Text($_))" } | Out-Host
+  $size = [Windows.Forms.Screen]::PrimaryScreen.Bounds
+  $picture = [Drawing.Bitmap]::new($size.Width, $size.Height)
+  [Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+  $picture.Save("$env:RUNNER_TEMP\uninstaller.png")
+}
+$BM_GETCHECK = 0xF0; $BM_CLICK = 0xF5
+if ([Ui]::SendMessageW((Check-Box), $BM_GETCHECK, [IntPtr]::Zero, [IntPtr]::Zero) -ne 1) { throw 'deleting the data is not ticked' }
 Write-Host 'ok: deleting the data is ticked'
-(Control 'Button' '^(Uninstall|제거|&)').GetCurrentPattern([Windows.Automation.InvokePattern]::Pattern).Invoke()
+$go = Buttons | Where-Object { [Ui]::Text($_).Replace('&', '') -match '^(Uninstall|제거)' } | Select-Object -First 1
+if (-not $go) { throw 'no button to uninstall' }
+[void][Ui]::PostMessageW($go, $BM_CLICK, [IntPtr]::Zero, [IntPtr]::Zero)
 Wait-Until 'it leaves nothing' 60 { -not (Left) }
 
 Write-Host 'What Windows itself still notes about the app:'
