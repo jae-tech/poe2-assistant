@@ -163,6 +163,7 @@ pub struct GameLog {
     /// What happened since that login while nobody was named.
     unclaimed: Vec<Happening>,
     histories: HashMap<String, Vec<Happening>>,
+    area: Option<String>,
 }
 
 impl GameLog {
@@ -176,7 +177,13 @@ impl GameLog {
             playing: None,
             unclaimed: Vec::new(),
             histories: HashMap::new(),
+            area: None,
         }
+    }
+
+    /// The area visited last, by whichever character.
+    pub fn area(&self) -> Option<&str> {
+        self.area.as_deref()
     }
 
     /// What happened to each character, the oldest first.
@@ -199,6 +206,9 @@ impl GameLog {
     }
 
     fn happened(&mut self, happening: Happening) {
+        if let Happening::Area(name) = &happening {
+            self.area = Some(name.clone());
+        }
         let list = match &self.playing {
             Some(name) => self.histories.entry(name.clone()).or_default(),
             None => &mut self.unclaimed,
@@ -334,6 +344,18 @@ mod tests {
             level: 41,
         };
         assert_eq!(log.current(), Some(&expected));
+    }
+
+    #[test]
+    fn the_last_area_is_known_before_anybody_is_named() {
+        let (mut file, mut log) = Written::new();
+        client(&mut file, "[SCENE] Set Source [수로]");
+        client(&mut file, "[SCENE] Set Source [(null)]");
+        log.catch_up().unwrap();
+        assert_eq!(log.area(), Some("수로"));
+        client(&mut file, "[SCENE] Set Source [은신처]");
+        log.catch_up().unwrap();
+        assert_eq!(log.area(), Some("은신처"));
     }
 
     #[test]

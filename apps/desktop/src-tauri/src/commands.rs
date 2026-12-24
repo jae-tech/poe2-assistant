@@ -10,7 +10,7 @@ use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, hint, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
 use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, want};
-use campaign::{Ascent, Campaign, Progress, Reward};
+use campaign::{Ascent, BossGuide, Campaign, Progress, Reward};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Item, Profile};
 use market::{PriceKind, PriceObservation};
@@ -641,6 +641,9 @@ pub struct CampaignView {
     checked: String,
     rewards: Vec<Reward>,
     ascents: Vec<Ascent>,
+    bosses: BossGuide,
+    /// The area the game's log named last.
+    area: Option<String>,
     /// `None` without a character.
     progress: Option<Progress>,
     level: Option<u32>,
@@ -667,6 +670,8 @@ pub async fn campaign_view(session: State<'_, Session>) -> Reply<CampaignView> {
         checked: data.checked.clone(),
         rewards: data.rewards.clone(),
         ascents: data.ascents.clone(),
+        bosses: BossGuide::embedded().clone(),
+        area: session.area(),
         progress,
         level,
         steps,

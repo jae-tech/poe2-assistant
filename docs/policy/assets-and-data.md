@@ -9,6 +9,7 @@
 | 주얼 옵션과 비중 | `crates/data-catalog/data/jewel-stats.json` | 직접 작성. 문구와 수치 범위는 repoe-fork/poe2의 게임 자료로 확인했고, 실제로 복사한 주얼과 맞춰 본 적은 없음. 비중은 직접 정한 가설. 문구는 Grinding Gear Games의 것([ADR-014](../adr/0014-jewels-and-goods.md)) |
 | 직업과 전직 이름 | `apps/desktop/src/lib/classes.ts` | 직접 작성. 1.0 기준 이름을 poe2db.tw와 인벤 글로 확인 |
 | 퀘스트 보상과 시련 조건 | `crates/campaign/data/campaign.json` | 직접 작성. 1.0 기준 사실을 여러 공개 글로 맞춰 보고, 이름은 poe2db.tw의 한국어 표기로 확인([ADR-009](../adr/0009-campaign.md)) |
+| 보스 공략 | `crates/campaign/data/bosses.json` | 직접 작성. 1.0 기준 공개 공략을 비교해 새로 씀. 이름은 poe2db.tw의 한국어 표기로 확인([ADR-018](../adr/0018-bosses.md)) |
 | 룬과 영혼 핵 | `crates/enhance/data/augments.json` | 추천에 쓰는 것만 골라 정리. 이름과 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에서 확인. 문구는 Grinding Gear Games의 것([ADR-010](../adr/0010-enhance.md)) |
 | 플라스크와 호신부 종류 | `crates/data-catalog/src/flasks.rs` | 직접 정리. 이름과 요구 레벨은 PoB2의 1.0 자료와 게임의 한국어 표기로 확인. 호신부의 순서는 직접 정한 가설([ADR-013](../adr/0013-flasks-and-charms.md)) |
 | 혼돈의 시련 선택지 | `crates/trial/data/trial.json` | 이름, 등급, 문구는 1.0 기준으로 poe2db.tw의 한국어 표기에서 확인. 문구는 Grinding Gear Games의 것. 위험도와 설명은 직접 정한 가설([ADR-011](../adr/0011-trial-choices.md)) |
