@@ -5,7 +5,14 @@
   import type { SlotComparison } from '#lib/bindings/SlotComparison.ts';
   import { equipChoices } from '#lib/labels.ts';
 
-  let { item, slots = [], saved = false }: { item: Item; slots?: SlotComparison[]; saved?: boolean } = $props();
+  type Props = {
+    item: Item;
+    slots?: SlotComparison[];
+    saved?: boolean;
+    /** Opens the trade site: over the game, unless the app's own window shows it. */
+    openTrade?: (raw: string) => Promise<void>;
+  };
+  let { item, slots = [], saved = false, openTrade = api.openTrade }: Props = $props();
 
   type Note = { raw: string; text: string; bad?: boolean; undo?: { slot: EquipSlot; raw: string } };
   let note = $state<Note | null>(null);
@@ -41,7 +48,7 @@
     });
   const trade = () =>
     run(async () => {
-      await api.openTrade(item.raw);
+      await openTrade(item.raw);
       return { text: '' };
     });
   const tradeLabel = $derived(item.rarity === 'unique' || item.goods !== null ? '거래소에서 보기' : '비슷한 매물 보기');

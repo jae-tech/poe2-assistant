@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-trade-page-host"
+description = "Enables the trade_page_host command without any pre-configured scope."
+commands.allow = ["trade_page_host"]
+
+[[permission]]
+identifier = "deny-trade-page-host"
+description = "Denies the trade_page_host command without any pre-configured scope."
+commands.deny = ["trade_page_host"]

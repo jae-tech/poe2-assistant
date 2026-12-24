@@ -1,0 +1,51 @@
+# The trade site is a window of its own inside the main one. Whether it stays in
+# its place depends on Windows, so this uses the real windows.
+name: trade-test
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - .github/workflows/trade-test.yml
+      - .github/scripts/trade-*
+      - apps/desktop/src/routes/(app)/trade/**
+      - apps/desktop/src-tauri/src/portal.rs
+      - apps/desktop/src-tauri/src/trade.rs
+      - apps/desktop/src-tauri/src/fit.rs
+
+permissions:
+  contents: read
+
+jobs:
+  trade:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: apps/desktop/pnpm-lock.yaml
+      - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: false
+      - run: pnpm install --frozen-lockfile
+        working-directory: apps/desktop
+      - name: Build
+        shell: bash
+        run: |
+          # The debugging port lets the test press the app's own buttons.
+          jq '{app: {windows: [.app.windows[] + {additionalBrowserArgs: "--remote-debugging-port=9222"}]}}' \
+            apps/desktop/src-tauri/tauri.conf.json > "$RUNNER_TEMP/test.conf.json"
+          cd apps/desktop && pnpm tauri build --debug --no-bundle --config "$RUNNER_TEMP/test.conf.json"
+      - name: The trade site inside the main window
+        shell: pwsh
+        run: .github/scripts/trade-test.ps1
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screens
+          path: ${{ runner.temp }}/screens

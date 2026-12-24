@@ -11,6 +11,8 @@ const PATIENCE: Duration = Duration::from_secs(5);
 /// Below these a page is hard to read, and scrolling is better.
 const SMALLEST_FOR_WIDTH: f64 = 0.5;
 const SMALLEST_FOR_HEIGHT: f64 = 0.65;
+/// A window that changed by more than a scroll bar gets a new look.
+const RESIZED: f64 = 40.0;
 /// A page that grows with its window would shrink for ever.
 const CHANGES: u8 = 3;
 
@@ -23,6 +25,8 @@ struct Measured {
 
 struct Fit {
     page: String,
+    /// The window itself, whatever the zoom.
+    window: [f64; 2],
     zoom: f64,
     changes: u8,
 }
@@ -31,6 +35,7 @@ impl Fit {
     fn new() -> Self {
         Self {
             page: String::new(),
+            window: [0.0; 2],
             zoom: 1.0,
             changes: 0,
         }
@@ -39,8 +44,11 @@ impl Fit {
     /// The zoom to set, if it should change.
     fn next(&mut self, m: &Measured) -> Option<f64> {
         let before = self.zoom;
-        if m.page != self.page {
+        let window = m.room.map(|r| r * before);
+        let resized = (0..2).any(|i| (window[i] - self.window[i]).abs() > RESIZED);
+        if m.page != self.page || resized {
             *self = Self::new();
+            self.window = window;
             self.page.clone_from(&m.page);
             if before != self.zoom {
                 // Measured at the old page's zoom, so look again first.
@@ -142,11 +150,22 @@ mod tests {
         let mut fit = Fit::new();
         let changes = (0..20)
             .filter(|_| {
-                fit.next(&at("a", [1000.0, 800.0], [1050.0, 850.0]))
-                    .is_some()
+                let room = [1000.0, 800.0].map(|r| r / fit.zoom);
+                fit.next(&at("a", room, room.map(|r| r * 1.05))).is_some()
             })
             .count();
         assert_eq!(changes, usize::from(CHANGES));
+    }
+
+    #[test]
+    fn a_larger_window_shows_the_page_larger_again() {
+        let mut fit = Fit::new();
+        fit.next(&at("a", [1000.0, 800.0], [1220.0, 800.0]));
+        assert_eq!(
+            fit.next(&at("a", [1605.0, 1234.0], [1605.0, 900.0])),
+            Some(1.0)
+        );
+        assert_eq!(fit.next(&at("a", [1300.0, 1000.0], [1300.0, 900.0])), None);
     }
 
     #[test]

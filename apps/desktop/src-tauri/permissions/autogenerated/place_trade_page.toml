@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-place-trade-page"
+description = "Enables the place_trade_page command without any pre-configured scope."
+commands.allow = ["place_trade_page"]
+
+[[permission]]
+identifier = "deny-place-trade-page"
+description = "Denies the place_trade_page command without any pre-configured scope."
+commands.deny = ["place_trade_page"]

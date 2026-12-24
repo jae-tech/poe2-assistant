@@ -9,6 +9,7 @@
     { href: '/', label: '홈', icon: 'home' },
     { href: '/character', label: '캐릭터', icon: 'character' },
     { href: '/items', label: '아이템', icon: 'items' },
+    { href: '/trade', label: '거래소', icon: 'trade' },
     { href: '/guide', label: '가이드', icon: 'guide' },
     { href: '/updates', label: '업데이트', icon: 'updates' },
     { href: '/settings', label: '설정', icon: 'settings' }
