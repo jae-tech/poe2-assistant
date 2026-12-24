@@ -337,6 +337,21 @@ mod tests {
     }
 
     #[test]
+    fn effects_of_a_worn_unique_are_its_own() {
+        let mut item = crossbow();
+        item["frameType"] = json!(3);
+        item["explicitMods"] = json!([
+            "이 무기로 [Hit|명중]한 [DamageTypes|모든 피해]가 [Chill|냉각] [BuffMagnitude|강도]에 [Contributes|반영]",
+            "[Rarity|희귀 및 고유] 적 [HeavyStun|강력 기절] 시 닻 낙하 스킬 [Trigger|발동]"
+        ]);
+        let parsed = crate::parse(&worn(&item).unwrap().1).unwrap();
+        let own = parsed.mods.iter().filter(|m| m.origin == ModOrigin::Unique);
+        assert_eq!(own.count(), 2);
+        assert_eq!(parsed.unknown_lines, Vec::<String>::new());
+        assert_eq!(parsed.flavour, Vec::<String>::new());
+    }
+
+    #[test]
     fn english_items_work_too() {
         let item = json!({
             "inventoryId": "Weapon", "frameType": 1, "name": "", "typeLine": "Heavy Warhammer",

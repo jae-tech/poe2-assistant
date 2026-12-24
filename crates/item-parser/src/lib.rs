@@ -13,7 +13,7 @@ use domain::*;
 use words::{Key, Words};
 
 /// Raise when the same text would now give a different [`Item`].
-pub const PARSER_VERSION: u32 = 5;
+pub const PARSER_VERSION: u32 = 6;
 
 /// Far above any real item, and small enough to parse instantly.
 const MAX_CHARS: usize = 20_000;
@@ -107,6 +107,7 @@ fn split_sections(raw: &str) -> Vec<Vec<&str>> {
 fn read_section(item: &mut Item, words: &Words, section: &[&str], has_headers: bool) {
     let mut under_header = false;
     let effects = item.class.is_flask() && flask::is_printed(section);
+    let takes_effects = !has_headers && takes_unique_effects(item);
     for &line in section {
         if let Some(header) = lines::modifier_header(line, words) {
             item.mods.push(header);
@@ -121,7 +122,7 @@ fn read_section(item: &mut Item, words: &Words, section: &[&str], has_headers: b
         } else if !read_property(item, words, line) {
             match &mut item.properties.flask {
                 Some(flask) if effects => flask.effect.push(line.to_owned()),
-                _ => read_loose_line(item, line, has_headers),
+                _ => read_loose_line(item, line, has_headers, takes_effects),
             }
         }
     }
@@ -143,8 +144,24 @@ fn detail(line: &str) -> Option<(&str, &str)> {
 
 const MAX_LABEL: usize = 24;
 
+/// Whether the next section without headers can hold a unique's own effects.
+/// They come first; what follows them is flavour text.
+fn takes_unique_effects(item: &Item) -> bool {
+    let effect =
+        |m: &Mod| m.origin == ModOrigin::Unique && !(m.fractured || m.desecrated || m.crafted);
+    item.rarity == Rarity::Unique && item.identified && !item.mods.iter().any(effect)
+}
+
+/// What the parser has no field for, though it is not a modifier either.
+fn is_state(item: &Item, line: &str) -> bool {
+    ["축성", "Sanctified"].contains(&line)
+        || ["퀄리티", "Quality"].iter().any(|q| line.starts_with(q))
+        // Unknown properties are printed above the item level.
+        || (item.item_level.is_none() && detail(line).is_some())
+}
+
 /// A line outside any modifier header that is not a property.
-fn read_loose_line(item: &mut Item, line: &str, has_headers: bool) {
+fn read_loose_line(item: &mut Item, line: &str, has_headers: bool, takes_effects: bool) {
     if MANUAL.iter().any(|m| line.starts_with(m)) {
         return;
     }
@@ -167,9 +184,21 @@ fn read_loose_line(item: &mut Item, line: &str, has_headers: bool) {
         return;
     }
     let (parsed, marks) = lines::mod_line(line, item.locale, item.class);
-    if marks.origin.is_some() || (parsed.stat.is_some() && !has_headers) {
+    let unique = item.rarity == Rarity::Unique;
+    // Most effects of uniques are in no dictionary, so the place tells.
+    let effect = unique && !has_headers && !is_state(item, line);
+    let marked = marks.fractured || marks.desecrated || marks.crafted;
+    if marks.origin.is_some()
+        || (parsed.stat.is_some() && !has_headers)
+        || (effect && (takes_effects || marked))
+    {
+        let plain = if unique {
+            ModOrigin::Unique
+        } else {
+            ModOrigin::Unspecified
+        };
         item.mods.push(Mod {
-            origin: marks.origin.unwrap_or(ModOrigin::Unspecified),
+            origin: marks.origin.unwrap_or(plain),
             name: None,
             tier: None,
             fractured: marks.fractured,
@@ -177,7 +206,7 @@ fn read_loose_line(item: &mut Item, line: &str, has_headers: bool) {
             crafted: marks.crafted,
             lines: vec![parsed],
         });
-    } else if item.rarity == Rarity::Unique && has_headers {
+    } else if unique && (has_headers || effect) {
         item.flavour.push(line.to_owned());
     } else {
         item.unknown_lines.push(line.to_owned());
