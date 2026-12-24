@@ -140,6 +140,15 @@ fn an_empty_slot_leads_but_not_the_one_beside_a_two_handed_weapon() {
 }
 
 #[test]
+fn a_bow_still_wants_its_quiver() {
+    let mut worn = good();
+    let mods = "100% increased Physical Damage\n10% increased Attack Speed\n+2 to Level of all Melee Skills";
+    let bow = item("Bows", "Rare", "Good Bow", 44, mods);
+    worn.insert(EquipSlot::MainHand, bow);
+    assert_eq!(gear(&worn)[0].text, "빈 부위 채우기: 보조 장비");
+}
+
+#[test]
 fn resistances_name_the_gear_without_them_and_unknown_ones_are_not_guessed() {
     let mut p = Profile::named("나");
     p.stats.lightning_resistance = Some(20);

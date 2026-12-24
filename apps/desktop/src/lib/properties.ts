@@ -23,7 +23,8 @@ export function printed({ properties: p }: Pick<Item, 'properties'>): [label: st
     ['회복량', p.flask?.amount ? num(p.flask.amount) : null],
     ['지속시간', p.flask?.seconds ? `${num(p.flask.seconds)}초` : null],
     ['충전', p.flask?.used && p.flask.capacity ? `${num(p.flask.capacity)} 중 ${num(p.flask.used)} 소모` : null],
-    ['홈', p.sockets ? `${p.sockets}개` : null]
+    ['홈', p.sockets ? `${p.sockets}개` : null],
+    ['장착한 룬', p.socketed.join(', ')]
   ].map(([label, value]) => [label as string, value ? String(value) : null]);
   return lines.filter((l): l is [string, string] => l[1] !== null);
 }

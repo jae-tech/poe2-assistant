@@ -7,6 +7,11 @@ import type { Flask } from "./Flask";
  */
 export type Properties = { quality: number | null, physical: DamageRange | null, elemental: Array<DamageRange>, chaos: DamageRange | null, criticalChance: number | null, attacksPerSecond: number | null, reloadTime: number | null, armour: number | null, evasion: number | null, energyShield: number | null, blockChance: number | null, spirit: number | null, sockets: number, 
 /**
+ * The names of what is in the sockets, when the text says so. The game's own
+ * text only has the modifiers they give.
+ */
+socketed: Array<string>, 
+/**
  * Set for flasks and charms only.
  */
 flask: Flask | null, };

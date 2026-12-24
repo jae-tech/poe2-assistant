@@ -69,6 +69,13 @@ mod tests {
     }
 
     #[test]
+    fn only_a_bow_leaves_the_off_hand_free_among_two_handed_weapons() {
+        assert!(ItemClass::TwoHandMace.fills_off_hand());
+        assert!(!ItemClass::Bow.fills_off_hand());
+        assert!(!ItemClass::OneHandMace.fills_off_hand());
+    }
+
+    #[test]
     fn a_ring_fits_both_ring_slots() {
         assert_eq!(
             ItemClass::Ring.slots(),

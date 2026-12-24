@@ -194,14 +194,14 @@ fn worn_item(s: &Situation, slot: EquipSlot, catalog: &Catalog) -> Option<Step> 
 
 /// Slots the build file describes and nothing is registered for.
 fn empty_slots(s: &Situation) -> Option<Step> {
-    let two_handed = s
+    let filled = s
         .equipment
         .get(&EquipSlot::MainHand)
-        .is_some_and(|i| i.class.is_two_handed());
+        .is_some_and(|i| i.class.fills_off_hand());
     let empty: Vec<EquipSlot> = EquipSlot::ALL
         .into_iter()
         .filter(|slot| !s.equipment.contains_key(slot))
-        .filter(|slot| !(two_handed && *slot == EquipSlot::OffHand))
+        .filter(|slot| !(filled && *slot == EquipSlot::OffHand))
         .filter(|slot| guide_at(s.guides, *slot, s.level).is_some())
         .collect();
     let most = empty.iter().map(|slot| slot_weight(*slot));

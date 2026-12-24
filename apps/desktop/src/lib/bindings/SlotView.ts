@@ -2,4 +2,8 @@
 import type { EquipSlot } from "./EquipSlot";
 import type { Item } from "./Item";
 
-export type SlotView = { slot: EquipSlot, label: string, item: Item | null, };
+export type SlotView = { slot: EquipSlot, label: string, item: Item | null, 
+/**
+ * Empty because the weapon takes both hands, so nothing is missing.
+ */
+covered: boolean, };
