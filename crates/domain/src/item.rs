@@ -485,6 +485,20 @@ pub fn same_text(raw: &str) -> String {
     lines.collect::<Vec<_>>().join("\n")
 }
 
+/// What the base of an item may be called, the likeliest first. A magic item
+/// has the names of its modifiers around it: `건강한 루비 반지 - 끝없음`,
+/// `Hale Ruby Ring of the Brewer`.
+pub fn base_names(name: &str) -> impl Iterator<Item = &str> {
+    let cut = [" - ", " of "].iter().find_map(|s| name.split_once(s));
+    let ends = |text| {
+        let words = str::match_indices(text, ' ');
+        std::iter::once(text).chain(words.map(move |(i, _)| &text[i + 1..]))
+    };
+    // Some bases have an "of" of their own.
+    let before = cut.into_iter().flat_map(move |(before, _)| ends(before));
+    std::iter::once(name).chain(before).chain(ends(name))
+}
+
 impl Item {
     pub fn title(&self) -> &str {
         self.name.as_deref().unwrap_or(&self.base)
