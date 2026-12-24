@@ -14,10 +14,12 @@ import type { NewPrice } from './bindings/NewPrice';
 import type { OverlayLayout } from './bindings/OverlayLayout';
 import type { OverlayState } from './bindings/OverlayState';
 import type { OverlayWindow } from './bindings/OverlayWindow';
+import type { PageStep } from './bindings/PageStep';
 import type { PassivesView } from './bindings/PassivesView';
 import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
+import type { Room } from './bindings/Room';
 import type { Confirmed } from './bindings/Confirmed';
 import type { Progress } from './bindings/Progress';
 import type { Roadmap } from './bindings/Roadmap';
@@ -37,6 +39,10 @@ export const api = {
   startClickThrough: () => invoke<void>('start_click_through'),
   resetOverlay: () => invoke<void>('reset_overlay'),
   openTrade: (raw: string) => invoke<void>('open_trade', { raw }),
+  openTradePage: (raw: string | null) => invoke<void>('open_trade_page', { raw }),
+  placeTradePage: (room: Room | null) => invoke<void>('place_trade_page', { room }),
+  stepTradePage: (step: PageStep) => invoke<void>('step_trade_page', { step }),
+  tradePageHost: () => invoke<string | null>('trade_page_host'),
   recentItems: () => invoke<ListedItem[]>('recent_items'),
   savedItems: () => invoke<ListedItem[]>('saved_items'),
   saveItem: (raw: string) => invoke<void>('save_item', { raw }),

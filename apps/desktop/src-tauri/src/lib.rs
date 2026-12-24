@@ -11,6 +11,7 @@ mod classes;
 mod commands;
 mod copied;
 mod fit;
+mod front;
 mod game;
 mod hint;
 mod hotkey;
@@ -43,9 +44,9 @@ use update::Updates;
 pub struct HotkeyStatus {
     gate: PressGate,
     taken: Mutex<Vec<String>>,
-    /// Whether the game ran when the hotkeys were registered. Held while
-    /// registering, which happens from more than one thread.
-    with_game: Mutex<bool>,
+    /// Whether the player is in the game. Held while registering, which
+    /// happens from more than one thread.
+    in_game: Mutex<bool>,
 }
 
 struct SystemClipboard<'a>(&'a AppHandle);
@@ -147,18 +148,21 @@ async fn read_trial(app: &AppHandle) -> tauri::Result<()> {
 
 /// Replaces every registered hotkey. One that another program holds is
 /// reported in the settings instead of failing the rest. Function keys on
-/// their own are left to other programs until the game runs.
+/// their own are left to other programs unless the player is in the game.
 fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     let parsed = hotkeys.parse()?;
     let status = app.state::<HotkeyStatus>();
-    let mut with_game = status.with_game.lock().unwrap();
-    *with_game = app.state::<game::Game>().view().running;
+    let in_game = status.in_game.lock().unwrap();
     let shortcuts = app.global_shortcut();
     shortcuts.unregister_all().map_err(|e| e.to_string())?;
     status.gate.reset();
+    let before = std::mem::take(&mut *status.taken.lock().unwrap());
     let mut taken = Vec::new();
     for ((action, shortcut), (_, text)) in parsed.into_iter().zip(hotkeys.entries()) {
-        if hotkey::only_with_game(&shortcut) && !*with_game {
+        if hotkey::only_with_game(&shortcut) && !*in_game {
+            // The settings are read outside the game, so what was found out
+            // in it still has to be there.
+            taken.extend(before.iter().find(|t| *t == text).cloned());
             continue;
         }
         let registered = shortcuts.on_shortcut(shortcut, move |app, _, event| {
@@ -172,17 +176,21 @@ fn register_hotkeys(app: &AppHandle, hotkeys: &Hotkeys) -> Result<(), String> {
     Ok(())
 }
 
-/// Takes or gives back the function keys when the game starts or ends.
-fn hotkeys_follow_game(app: &AppHandle) {
-    let running = app.state::<game::Game>().view().running;
-    if *app.state::<HotkeyStatus>().with_game.lock().unwrap() == running {
+/// Takes the function keys when the player enters the game and gives them back
+/// when another program comes to the front.
+async fn hotkeys_follow_front(app: &AppHandle, in_game: bool) {
+    let status = app.state::<HotkeyStatus>();
+    if std::mem::replace(&mut *status.in_game.lock().unwrap(), in_game) == in_game {
         return;
     }
-    let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
-    match register_hotkeys(app, &settings.hotkeys) {
-        // The settings show which keys another program holds.
-        Ok(()) => drop(app.emit("data-changed", ())),
-        Err(e) => eprintln!("hotkeys: {e}"),
+    let before = status.taken.lock().unwrap().clone();
+    let settings = commands::load_settings(&app.state::<Session>()).await;
+    if let Err(e) = register_hotkeys(app, &settings.hotkeys) {
+        eprintln!("hotkeys: {e}");
+    }
+    // The settings show which keys another program holds.
+    if *status.taken.lock().unwrap() != before {
+        let _ = app.emit("data-changed", ());
     }
 }
 
@@ -229,6 +237,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Session::new(store, judge, prices));
     app.manage(pictures::Pictures::new(&folder, prices::client()));
     app.manage(trade::Trade::default());
+    app.manage(portal::Inside::default());
     app.manage(HotkeyStatus::default());
     app.manage(overlay::ClickThrough::default());
     app.manage(hint::Hint::default());
@@ -265,6 +274,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     tauri::async_runtime::spawn(async move { handle.state::<Session>().prepare().await });
     game::watch(app.handle().clone());
     copied::watch(app.handle().clone());
+    front::watch(app.handle().clone());
     account::refresh(app.handle());
     Ok(())
 }
@@ -299,6 +309,10 @@ pub fn run() {
             commands::start_click_through,
             commands::reset_overlay,
             commands::open_trade,
+            commands::open_trade_page,
+            commands::place_trade_page,
+            commands::step_trade_page,
+            commands::trade_page_host,
             commands::recent_items,
             commands::saved_items,
             commands::save_item,
