@@ -2,7 +2,7 @@
 
 use crate::glossary::{Glossary, Kind, Phrases, Summary};
 use crate::{EngineError, rarity_name};
-use domain::{Item, Locale, ModLine, ModOrigin, Rarity};
+use domain::{Item, Locale, ModLine, ModOrigin, Rarity, base_names};
 use regex::Regex;
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
@@ -227,11 +227,12 @@ impl Words {
                 let mut gems = self.gems.iter();
                 Some(gems.find(|(_, name)| **name == item.base)?.0.as_str())
             };
-            let english = match korean {
-                true => self.base(&item.base).or_else(gem)?,
-                false => &item.base,
-            };
-            self.pictures.get(plain_base(english))
+            if korean {
+                let english = self.base(&item.base).or_else(gem)?;
+                self.pictures.get(plain_base(english))
+            } else {
+                base_names(&item.base).find_map(|n| self.pictures.get(plain_base(n)))
+            }
         };
         picture.map(String::as_str)
     }
@@ -293,14 +294,9 @@ impl Words {
         })
     }
 
-    /// A magic item's name wraps its base, so the longest base at the end of
-    /// the name is taken when the whole name is not one.
     fn base(&self, name: &str) -> Option<&str> {
-        if let Some(base) = self.bases.get(name) {
-            return Some(base);
-        }
-        name.match_indices(' ')
-            .find_map(|(i, _)| self.bases.get(&name[i + 1..]))
+        base_names(name)
+            .find_map(|n| self.bases.get(n))
             .map(String::as_str)
     }
 
@@ -503,10 +499,12 @@ mod tests {
     }
 
     #[test]
-    fn a_magic_name_ends_with_its_base() {
+    fn a_magic_name_contains_its_base() {
         let w = words();
         assert_eq!(w.base("루비 반지"), Some("Ruby Ring"));
         assert_eq!(w.base("건강한 루비 반지"), Some("Ruby Ring"));
+        assert_eq!(w.base("루비 반지 - 끝없음"), Some("Ruby Ring"));
+        assert_eq!(w.base("건강한 루비 반지 - 끝없는 반지"), Some("Ruby Ring"));
         assert_eq!(w.base("건강한 투구"), None);
         assert_eq!(w.gem("Sunder"), "산산조각");
         assert_eq!(w.gem("Other"), "Other");
@@ -533,6 +531,15 @@ mod tests {
             Some("https://x/ruby")
         );
         assert_eq!(picture("마법", "건강한 루비 반지"), Some("https://x/ruby"));
+        assert_eq!(
+            picture("마법", "건강한 루비 반지 - 끝없음"),
+            Some("https://x/ruby")
+        );
+        let english = "Rarity: Magic\nHale Ruby Ring of the Brewer\n--------\nItem Level: 3\n";
+        assert_eq!(
+            w.picture(&item_parser::parse(english).unwrap()),
+            Some("https://x/ruby")
+        );
         // A runeforged base looks like the plain one.
         assert_eq!(picture("일반", "룬벼림 루비 반지"), Some("https://x/ruby"));
         assert_eq!(picture("일반", "옛 활"), Some("https://x/bow"));
