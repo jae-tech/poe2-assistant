@@ -13,7 +13,7 @@ use domain::*;
 use words::{Key, Words};
 
 /// Raise when the same text would now give a different [`Item`].
-pub const PARSER_VERSION: u32 = 4;
+pub const PARSER_VERSION: u32 = 5;
 
 /// Far above any real item, and small enough to parse instantly.
 const MAX_CHARS: usize = 20_000;
@@ -214,6 +214,7 @@ fn set_property(item: &mut Item, words: &Words, key: Key, value: &str) -> bool {
         Key::GrantsSkill => item.granted_skills.push(value.to_owned()),
         Key::Note => item.note = Some(value.to_owned()),
         Key::Sockets => p.sockets = value.split_whitespace().count() as u32,
+        Key::Socketed => p.socketed.extend(value.split(", ").map(str::to_owned)),
         Key::Quality => p.quality = number,
         Key::Physical => p.physical = lines::damage_ranges(value).first().copied(),
         Key::Elemental => p.elemental.extend(lines::damage_ranges(value)),

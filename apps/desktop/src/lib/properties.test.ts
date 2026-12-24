@@ -4,7 +4,7 @@ import { printed, required } from './properties.ts';
 
 const none: Properties = {
   quality: null, physical: null, elemental: [], chaos: null, criticalChance: null, attacksPerSecond: null,
-  reloadTime: null, armour: null, evasion: null, energyShield: null, blockChance: null, spirit: null, sockets: 0, flask: null
+  reloadTime: null, armour: null, evasion: null, energyShield: null, blockChance: null, spirit: null, sockets: 0, socketed: [], flask: null
 };
 
 test('only the numbers the item has are shown', () => {
@@ -23,6 +23,13 @@ test('a charm has a duration and charges but recovers nothing', () => {
   expect(printed({ properties: { ...none, flask } })).toEqual([
     ['지속시간', '3.7초'],
     ['충전', '40 중 14 소모']
+  ]);
+});
+
+test('the runes in the sockets are named', () => {
+  expect(printed({ properties: { ...none, sockets: 2, socketed: ['철 룬', '상위 철 룬'] } })).toEqual([
+    ['홈', '2개'],
+    ['장착한 룬', '철 룬, 상위 철 룬']
   ]);
 });
 
