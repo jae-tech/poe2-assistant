@@ -3,7 +3,8 @@ Add-Type -AssemblyName System.Windows.Forms, System.Drawing
 Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [StructLayout(LayoutKind.Sequential)] public struct Rect { public int Left, Top, Right, Bottom; }
 [StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
-[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string cls, string title);
+[DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr cls, string title);
+[DllImport("user32.dll")] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, IntPtr cls, IntPtr title);
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern int GetWindowTextW(IntPtr window, System.Text.StringBuilder text, int size);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
 [DllImport("user32.dll")] public static extern bool IsChild(IntPtr parent, IntPtr window);
@@ -24,12 +25,18 @@ function Shot([string]$name) {
   $image = [Drawing.Bitmap]::new($b.Width, $b.Height)
   [Drawing.Graphics]::FromImage($image).CopyFromScreen(0, 0, 0, 0, $image.Size)
   $image.Save("$screens\$name.png")
+  # Also in the log, for a reader who cannot download the artifact.
+  $small = [IO.MemoryStream]::new()
+  $image.Save($small, [Drawing.Imaging.ImageFormat]::Jpeg)
+  Write-Host "::group::picture $name"
+  [Convert]::ToBase64String($small.ToArray()) -split '(.{4000})' | Where-Object { $_ } | ForEach-Object { Write-Host "jpeg:$_" }
+  Write-Host '::endgroup::'
 }
 function Title($window) { $t = [Text.StringBuilder]::new(200); [void][Win.Api]::GetWindowTextW($window, $t, 200); "$t" }
 # The windows directly inside another one, or on the desktop.
 function Inside($parent) {
   $w = [IntPtr]::Zero
-  while (($w = [Win.Api]::FindWindowExW($parent, $w, $null, $null)) -ne [IntPtr]::Zero) { $w }
+  while (($w = [Win.Api]::FindWindowExW($parent, $w, [IntPtr]::Zero, [IntPtr]::Zero)) -ne [IntPtr]::Zero) { $w }
 }
 function Check([string]$what, [scriptblock]$test, [int]$seconds = 15) {
   $end = (Get-Date).AddSeconds($seconds)
@@ -38,7 +45,7 @@ function Check([string]$what, [scriptblock]$test, [int]$seconds = 15) {
   Inside $main | ForEach-Object { Write-Host "in the app: '$(Title $_)' $([Win.Api]::IsWindowVisible($_)) $(Box $_ | Out-String)" }
   throw "not so: $what"
 }
-function Main-Window { [Win.Api]::FindWindowExW([IntPtr]::Zero, [IntPtr]::Zero, $null, 'POE2 Companion') }
+function Main-Window { [Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion') }
 function Trade { Inside $main | Where-Object { (Title $_).StartsWith('거래소') } | Select-Object -First 1 }
 function Box($window) { $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect($window, [ref]$r); $r }
 function Seen { $t = Trade; $t -and [Win.Api]::IsWindowVisible($t) }
