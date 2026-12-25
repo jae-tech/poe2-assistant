@@ -211,7 +211,7 @@ impl<'a> Judge<'a> {
             out.warnings.extend(guided.problem.clone());
             return out;
         };
-        if same_text(&worn.raw) == same_text(&new.raw) {
+        if worn.is_same(new) {
             out.outlook = Outlook::Same;
             return out;
         }

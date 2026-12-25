@@ -224,7 +224,7 @@ pub(crate) fn compare(
         out.missing.push(format!("착용 중인 {}", slot.label_ko()));
         return out;
     };
-    if same_text(&worn.raw) == same_text(&new.raw) {
+    if worn.is_same(new) {
         out.outlook = Outlook::Same;
         return out;
     }

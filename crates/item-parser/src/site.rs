@@ -411,6 +411,25 @@ mod tests {
     }
 
     #[test]
+    fn a_worn_item_is_the_same_as_its_copy() {
+        let mut belt = json!({
+            "inventoryId": "Belt", "frameType": 2, "ilvl": 56, "identified": true,
+            "name": "괴로운 실타래", "typeLine": "이중 허리띠",
+            "requirements": [{"name": "레벨", "values": [["44", 0]]}],
+            "implicitMods": ["[Charm|호신부] 충전량 24% 증가", "[Charm|호신부] 슬롯 2개 보유"],
+            "explicitMods": [
+                "[Armour|방어도] +159", "마나 최대치 +55", "생명력 최대치 +33",
+                "[Lightning|번개] 저항 +24%", "플라스크 충전량 15% 증가", "[Cold|냉기] 저항 +21%"
+            ]
+        });
+        let copy = crate::parse(include_str!("../tests/fixtures/ko/belt_rare_double.txt")).unwrap();
+        let same = |belt: &Value| crate::parse(&worn(belt).unwrap().1).unwrap().is_same(&copy);
+        assert!(same(&belt));
+        belt["explicitMods"][2] = json!("생명력 최대치 +34");
+        assert!(!same(&belt));
+    }
+
+    #[test]
     fn everything_else_is_left_out() {
         for id in ["Weapon2", "Offhand2", "MainInventory"] {
             assert_eq!(
