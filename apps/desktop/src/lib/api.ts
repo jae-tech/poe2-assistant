@@ -29,6 +29,10 @@ import type { GlossaryView } from './bindings/GlossaryView';
 import type { SettingsView } from './bindings/SettingsView';
 import type { Run } from './bindings/Run';
 import type { TrialView } from './bindings/TrialView';
+import type { Altar } from './bindings/Altar';
+import type { RelicsView } from './bindings/RelicsView';
+import type { SekhemaRun } from './bindings/SekhemaRun';
+import type { SekhemaView } from './bindings/SekhemaView';
 import type { UpdateView } from './bindings/UpdateView';
 
 export const api = {
@@ -79,6 +83,12 @@ export const api = {
   trialView: () => invoke<TrialView>('trial_view'),
   saveTrial: (run: Run) => invoke<void>('save_trial', { run }),
   chooseTrial: (index: number) => invoke<void>('choose_trial', { index }),
+  sekhemaView: () => invoke<SekhemaView>('sekhema_view'),
+  saveSekhema: (run: SekhemaRun) => invoke<void>('save_sekhema', { run }),
+  chooseSekhema: (index: number) => invoke<void>('choose_sekhema', { index }),
+  relicsView: () => invoke<RelicsView>('relics_view'),
+  addRelics: (text: string) => invoke<number>('add_relics', { text }),
+  saveAltar: (altar: Altar) => invoke<void>('save_altar', { altar }),
   importBuild: (data: string) => invoke<void>('import_build', { data }),
   saveWants: (index: number, wants: string[]) => invoke<void>('save_wants', { index, wants }),
   removeBuild: () => invoke<void>('remove_build'),

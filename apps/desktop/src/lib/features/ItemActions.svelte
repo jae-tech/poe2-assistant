@@ -46,6 +46,11 @@
       await api.saveItem(item.raw);
       return { text: '저장했습니다.' };
     });
+  const addRelic = () =>
+    run(async () => {
+      await api.addRelics(item.raw);
+      return { text: '유물 목록에 추가했습니다. 가이드의 유물 조합에서 볼 수 있습니다.' };
+    });
   const trade = () =>
     run(async () => {
       await openTrade(item.raw);
@@ -60,6 +65,7 @@
       <button class="btn" onclick={() => equip(slot)}>{label}</button>
     {/each}
   {/if}
+  {#if item.goods === 'relic'}<button class="btn" onclick={addRelic}>유물 목록에 추가</button>{/if}
   {#if item.goods !== 'quest'}<button class="btn" onclick={trade}>{tradeLabel}</button>{/if}
   {#if !saved}<button class="btn" onclick={save}>아이템 저장</button>{/if}
   {#if shown}<span class="text-[13px] {shown.bad ? 'text-negative' : 'text-muted'}" role="status">{shown.text}</span>{/if}
