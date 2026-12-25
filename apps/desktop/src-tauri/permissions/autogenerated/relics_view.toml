@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-relics-view"
+description = "Enables the relics_view command without any pre-configured scope."
+commands.allow = ["relics_view"]
+
+[[permission]]
+identifier = "deny-relics-view"
+description = "Denies the relics_view command without any pre-configured scope."
+commands.deny = ["relics_view"]

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-choose-sekhema"
+description = "Enables the choose_sekhema command without any pre-configured scope."
+commands.allow = ["choose_sekhema"]
+
+[[permission]]
+identifier = "deny-choose-sekhema"
+description = "Denies the choose_sekhema command without any pre-configured scope."
+commands.deny = ["choose_sekhema"]

@@ -142,4 +142,46 @@ mod tests {
         assert!(wrong.is_empty());
         assert!(doubtful * 10 <= right);
     }
+
+    /// Drawn too: a tooltip of the Trial of the Sekhemas' map each, as
+    /// docs/adr/0021 guesses it. The file's name says what is on it, such as
+    /// `03-ritual.key_gold.blunt_sword.png`.
+    #[test]
+    #[ignore = "needs Windows with Korean text recognition"]
+    fn rooms_on_drawn_screens_are_read() {
+        let engine = engine().unwrap();
+        let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/rooms");
+        let (mut right, mut doubtful, mut wrong) = (0, 0, Vec::new());
+        for file in std::fs::read_dir(folder).unwrap() {
+            let path = file.unwrap().path();
+            let name = path.file_stem().unwrap().to_str().unwrap().to_owned();
+            let picture = image::open(&path).unwrap().to_rgba8();
+            let lines = read(&engine, picture).unwrap();
+            let got = trial::sekhema::read(&lines).rooms;
+            let found: Vec<String> = got
+                .iter()
+                .map(|r| {
+                    let part = |p: &Option<String>| p.clone().unwrap_or_default();
+                    [part(&r.kind), part(&r.reward), part(&r.affliction)].join(".")
+                })
+                .collect();
+            let expected = name.split_once('-').unwrap().1;
+            let is_right = found == [expected];
+            let is_sure = got.iter().all(|r| r.sure);
+            match (is_right, is_sure) {
+                (true, true) => right += 1,
+                (_, false) => doubtful += 1,
+                (false, true) => wrong.push(format!("{name}: {found:?}")),
+            }
+            if !(is_right && is_sure) {
+                println!("{name}: {got:?}");
+                for l in &lines {
+                    println!("    {:.0},{:.0} {}", l.x, l.y, l.text);
+                }
+            }
+        }
+        println!("right {right}, doubtful {doubtful}, wrong {wrong:#?}");
+        assert!(wrong.is_empty());
+        assert!(doubtful * 10 <= right);
+    }
 }

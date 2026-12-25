@@ -13,6 +13,8 @@
 | 룬과 영혼 핵 | `crates/enhance/data/augments.json` | 추천에 쓰는 것만 골라 정리. 이름과 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에서 확인. 문구는 Grinding Gear Games의 것([ADR-010](../adr/0010-enhance.md)) |
 | 플라스크와 호신부 종류 | `crates/data-catalog/src/flasks.rs` | 직접 정리. 이름과 요구 레벨은 PoB2의 1.0 자료와 게임의 한국어 표기로 확인. 호신부의 순서는 직접 정한 가설([ADR-013](../adr/0013-flasks-and-charms.md)) |
 | 혼돈의 시련 선택지 | `crates/trial/data/trial.json` | 이름, 등급, 문구는 1.0 기준으로 poe2db.tw의 한국어 표기에서 확인. 문구는 Grinding Gear Games의 것. 위험도와 설명은 직접 정한 가설([ADR-011](../adr/0011-trial-choices.md)) |
+| 세케마의 시련 방, 고난, 은혜 | `crates/trial/data/sekhema.json` | 이름과 문구는 2026-12-25에 poe2db.tw의 한국어 표기에서 확인. 문구는 Grinding Gear Games의 것. 위험도와 설명은 직접 정한 가설([ADR-021](../adr/0021-sekhemas.md)) |
+| 유물과 유물 제단 | `crates/trial/data/relics.json` | 제단의 칸은 poe2db.tw, 유물의 크기와 옵션 문구는 공개된 게임 데이터 정리(repoe-fork/poe2)에서 확인. 문구는 Grinding Gear Games의 것. 옵션의 비중은 직접 정한 가설([ADR-021](../adr/0021-sekhemas.md)) |
 | 글자 인식 시험 화면 | `crates/capture/tests/screens` | 직접 그림. 게임 화면이 아님 |
 | 감정 규칙 | `crates/data-catalog/data/rules.json` | 직접 정한 가설 |
 | 판매 가치 기준 | `crates/item-value/data/resale.json` | 부위별로 많이 찾는 옵션은 직접 정한 가설. 기준 수치는 repoe-fork/poe2의 게임 자료 1.0.0.5.3에 있는 옵션 등급에서 고름([ADR-012](../adr/0012-resale.md)) |

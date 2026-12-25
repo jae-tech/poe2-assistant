@@ -5,7 +5,9 @@
   const links = [
     { href: '/guide', label: '퀘스트와 전직 시련' },
     { href: '/guide/bosses', label: '보스 공략' },
-    { href: '/guide/chaos', label: '혼돈의 시련 선택지' }
+    { href: '/guide/chaos', label: '혼돈의 시련 선택지' },
+    { href: '/guide/sekhema', label: '세케마의 시련 방' },
+    { href: '/guide/relics', label: '유물 조합' }
   ];
 </script>
 

@@ -21,6 +21,8 @@ use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
+use trial::relics::{Altar, RelicPlan};
+use trial::sekhema::{Sekhema, SekhemaKnown, SekhemaRun, SekhemaVerdict};
 use trial::{Build as TrialBuild, Known, Run, Trial, Verdict};
 use ts_rs::TS;
 
@@ -885,6 +887,104 @@ pub async fn choose_trial(app: AppHandle, session: State<'_, Session>, index: us
         .change_trial(|run| run.choose(index))
         .await
         .map_err(text)??;
+    changed(&app);
+    Ok(())
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct SekhemaView {
+    patch: String,
+    checked: String,
+    run: SekhemaRun,
+    verdict: SekhemaVerdict,
+    /// What about the character was taken into account.
+    traits: Vec<String>,
+    known: SekhemaKnown,
+}
+
+/// The running Trial of the Sekhemas and how its next rooms compare.
+#[tauri::command]
+pub async fn sekhema_view(session: State<'_, Session>) -> Reply<SekhemaView> {
+    let (profile, equipment) = session
+        .whole_character(Instant::now())
+        .await
+        .map_err(text)?;
+    let build = TrialBuild::of(profile.as_ref(), &equipment);
+    let run = session.sekhema().await.map_err(text)?;
+    let data = Sekhema::embedded();
+    let traits = build.sekhema_labels().into_iter().map(str::to_owned);
+    Ok(SekhemaView {
+        patch: data.patch.clone(),
+        checked: data.checked.clone(),
+        verdict: trial::sekhema::weigh(&run, &build),
+        run,
+        traits: traits.collect(),
+        known: trial::sekhema::known(),
+    })
+}
+
+/// The player's corrections.
+#[tauri::command]
+pub async fn save_sekhema(
+    app: AppHandle,
+    session: State<'_, Session>,
+    run: SekhemaRun,
+) -> Reply<()> {
+    session
+        .change_sekhema(|old| *old = run)
+        .await
+        .map_err(text)?;
+    changed(&app);
+    Ok(())
+}
+
+/// Records which of the rooms the player went to in the game.
+#[tauri::command]
+pub async fn choose_sekhema(
+    app: AppHandle,
+    session: State<'_, Session>,
+    index: usize,
+) -> Reply<()> {
+    session
+        .change_sekhema(|run| run.choose(index))
+        .await
+        .map_err(text)??;
+    changed(&app);
+    Ok(())
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct RelicsView {
+    altar: Altar,
+    plan: RelicPlan,
+}
+
+/// The player's relics and the best ones to put on the altar together.
+#[tauri::command]
+pub async fn relics_view(session: State<'_, Session>) -> Reply<RelicsView> {
+    let altar = session.altar().await.map_err(text)?;
+    let plan = trial::relics::plan(&altar);
+    Ok(RelicsView { altar, plan })
+}
+
+/// Adds the copied relics and returns how many there were.
+#[tauri::command]
+pub async fn add_relics(app: AppHandle, session: State<'_, Session>, text: String) -> Reply<usize> {
+    let count = session.add_relics(&text).await?;
+    changed(&app);
+    Ok(count)
+}
+
+#[tauri::command]
+pub async fn save_altar(app: AppHandle, session: State<'_, Session>, altar: Altar) -> Reply<()> {
+    session
+        .change_altar(|old| *old = altar)
+        .await
+        .map_err(text)?;
     changed(&app);
     Ok(())
 }

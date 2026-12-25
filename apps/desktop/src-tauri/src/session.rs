@@ -4,6 +4,7 @@
 use crate::build::{Build, Judge};
 use crate::filter::Filters;
 use crate::prices::Prices;
+use crate::trial_screen::Screen;
 use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
 use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity, Resistances};
@@ -16,7 +17,9 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, HashMap};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
-use trial::{Added, Reading, Run};
+use trial::relics::{self, Altar, Judged};
+use trial::sekhema::{SekhemaAdded, SekhemaRun};
+use trial::{Added, Run};
 use ts_rs::TS;
 
 /// Read by the app only when the player presses a hotkey, or copies something
@@ -33,6 +36,8 @@ pub enum OverlayView {
     Compare,
     /// The choices of the Trial of Chaos.
     Trial,
+    /// The rooms of the Trial of the Sekhemas.
+    Sekhema,
 }
 
 #[derive(Debug, Clone, Serialize, TS)]
@@ -164,6 +169,13 @@ fn trial_key(profile: Option<i64>) -> String {
     format!("trial.{}", profile.unwrap_or(0))
 }
 
+fn sekhema_key(profile: Option<i64>) -> String {
+    format!("sekhema.{}", profile.unwrap_or(0))
+}
+
+/// The relics lie in a locker that all characters share.
+const RELICS: &str = "relics";
+
 const MAX_RECENT: usize = 20;
 /// How long a result waits for Path of Building. What is not ready by then
 /// arrives later through a refresh.
@@ -195,6 +207,8 @@ pub struct Session {
     area: Mutex<Option<String>>,
     /// Held while the running trial is changed.
     trial: tokio::sync::Mutex<()>,
+    /// The trial read last, which an unreadable screen is taken for.
+    last_trial: Mutex<OverlayView>,
     /// Held while the known pictures are changed.
     pictures: tokio::sync::Mutex<()>,
 }
@@ -220,7 +234,7 @@ fn trial_note(added: Added) -> &'static str {
     match added {
         Added::Joined => "",
         Added::Nothing => {
-            "화면에서 선택지를 찾지 못했습니다. 선택지에 마우스를 올려 설명이 보일 때 다시 눌러 주세요."
+            "화면에서 선택지를 찾지 못했습니다. 선택지나 시련 지도의 방에 마우스를 올려 설명이 보일 때 다시 눌러 주세요."
         }
         Added::Replaced => {
             "새 선택지로 바꿨습니다. 지난번에 고른 선택지가 기록되지 않았다면 가이드에서 추가해 주세요."
@@ -230,6 +244,55 @@ fn trial_note(added: Added) -> &'static str {
             "선택지를 4개 넘게 찾아 구분하지 못했습니다. 하나씩 마우스를 올리고 다시 눌러 주세요."
         }
     }
+}
+
+fn sekhema_note(added: SekhemaAdded, found_held: bool) -> &'static str {
+    match (added, found_held) {
+        (SekhemaAdded::Joined, _) => "",
+        (SekhemaAdded::Replaced, _) => {
+            "새 방으로 바꿨습니다. 지난번에 들어간 방이 기록되지 않았다면 받은 고난을 가이드에서 추가해 주세요."
+        }
+        (SekhemaAdded::HeldOnly, true) => "적용 중인 은혜와 고난을 기록했습니다.",
+        (SekhemaAdded::HeldOnly, false) => {
+            "화면에서 방을 찾지 못했습니다. 시련 지도에서 방에 마우스를 올려 설명이 보일 때 다시 눌러 주세요."
+        }
+    }
+}
+
+/// What the player's other relics say about a copied one.
+fn relic_advice(advice: &mut Advice, altar: &Altar, relic: &relics::Relic) {
+    let (action, label, why) = match relics::judge(altar, relic) {
+        Judged::Unique => (
+            Action::Keep,
+            "고유 유물",
+            "시련 수가 4인 바리야에서만 쓸 수 있고 쓰면 사라집니다".to_owned(),
+        ),
+        _ if altar.relics.is_empty() => {
+            let why = "유물 목록에 추가하면 함께 놓을 조합을 알려 드립니다".to_owned();
+            advice.reasons.insert(0, why);
+            advice.reasons.truncate(3);
+            return;
+        }
+        Judged::Unused => (
+            Action::Undecided,
+            "지금 조합에는 필요 없음",
+            "목록에 있는 유물만으로 만든 조합이 더 좋습니다".to_owned(),
+        ),
+        Judged::Used { instead_of } if instead_of.is_empty() => (
+            Action::Keep,
+            "유물 조합에 사용",
+            "목록에 있는 유물과 함께 놓으면 좋습니다".to_owned(),
+        ),
+        Judged::Used { instead_of } => (
+            Action::Keep,
+            "유물 조합에 사용",
+            format!("대신 뺄 유물: {}", instead_of.join(", ")),
+        ),
+    };
+    advice.action = action;
+    advice.label = label.to_owned();
+    advice.reasons.insert(0, why);
+    advice.reasons.truncate(3);
 }
 
 impl Session {
@@ -243,6 +306,7 @@ impl Session {
             shown: Mutex::default(),
             area: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
+            last_trial: Mutex::new(OverlayView::Trial),
             pictures: tokio::sync::Mutex::default(),
         }
     }
@@ -617,17 +681,102 @@ impl Session {
         Ok(out)
     }
 
-    /// Takes the choices one press has read, and shows them in the overlay.
-    pub async fn read_trial(&self, read: Result<Vec<Reading>, String>) {
-        let note = match read {
-            Err(e) => e,
-            Ok(read) => match self.change_trial(|run| run.add(&read)).await {
-                Err(e) => e.to_string(),
-                Ok(added) => trial_note(added).to_owned(),
-            },
+    /// The active character's running Trial of the Sekhemas.
+    pub async fn sekhema(&self) -> Result<SekhemaRun, StoreError> {
+        let active = self.store.active_profile().await?;
+        let key = sekhema_key(active.map(|p| p.id));
+        let stored: Option<SekhemaRun> = self.store.setting(&key).await?;
+        Ok(stored.unwrap_or_default().checked())
+    }
+
+    pub async fn change_sekhema<T>(
+        &self,
+        change: impl FnOnce(&mut SekhemaRun) -> T,
+    ) -> Result<T, StoreError> {
+        let _alone = self.trial.lock().await;
+        let mut run = self.sekhema().await?;
+        let out = change(&mut run);
+        let active = self.store.active_profile().await?;
+        let key = sekhema_key(active.map(|p| p.id));
+        self.store.set_setting(&key, &run.checked()).await?;
+        Ok(out)
+    }
+
+    /// The player's relics.
+    pub async fn altar(&self) -> Result<Altar, StoreError> {
+        let stored: Option<Altar> = self.store.setting(RELICS).await?;
+        Ok(stored.unwrap_or_default().checked())
+    }
+
+    pub async fn change_altar<T>(
+        &self,
+        change: impl FnOnce(&mut Altar) -> T,
+    ) -> Result<T, StoreError> {
+        let _alone = self.trial.lock().await;
+        let mut altar = self.altar().await?;
+        let out = change(&mut altar);
+        self.store.set_setting(RELICS, &altar.checked()).await?;
+        Ok(out)
+    }
+
+    /// Adds every relic in the text and says how many there were.
+    pub async fn add_relics(&self, text: &str) -> Result<usize, String> {
+        let (new, others) = relics::parse(text);
+        if new.is_empty() {
+            return Err(
+                "유물을 찾지 못했습니다. 게임에서 유물을 Ctrl+C로 복사해 붙여 넣어 주세요."
+                    .to_owned(),
+            );
+        }
+        if others > 0 {
+            eprintln!("relics: {others} other items left out");
+        }
+        let count = new.len();
+        let add = |altar: &mut Altar| {
+            let fits = altar.relics.len() + count <= relics::MOST;
+            if fits {
+                altar.relics.extend(new);
+            }
+            fits
         };
+        match self.change_altar(add).await {
+            Ok(true) => Ok(count),
+            Ok(false) => Err(format!(
+                "유물은 {}개까지 등록할 수 있습니다. 쓰지 않는 유물을 먼저 삭제해 주세요.",
+                relics::MOST
+            )),
+            Err(e) => Err(e.to_string()),
+        }
+    }
+
+    /// Takes what one press has read of either trial, and shows it in the
+    /// overlay.
+    pub async fn read_trial(&self, read: Result<Screen, String>) {
+        let last = *self.last_trial.lock().unwrap();
+        let (view, note) = match read {
+            Err(e) => (last, e),
+            Ok(s)
+                if !s.sekhema.is_empty()
+                    || (s.choices.is_empty() && last != OverlayView::Trial) =>
+            {
+                let held = !s.sekhema.held.is_empty();
+                let note = match self.change_sekhema(|run| run.add(s.sekhema)).await {
+                    Err(e) => e.to_string(),
+                    Ok(added) => sekhema_note(added, held).to_owned(),
+                };
+                (OverlayView::Sekhema, note)
+            }
+            Ok(s) => {
+                let note = match self.change_trial(|run| run.add(&s.choices)).await {
+                    Err(e) => e.to_string(),
+                    Ok(added) => trial_note(added).to_owned(),
+                };
+                (OverlayView::Trial, note)
+            }
+        };
+        *self.last_trial.lock().unwrap() = view;
         *self.shown.lock().unwrap() = Some(Shown {
-            view: OverlayView::Trial,
+            view,
             raw: Err(note),
         });
     }
@@ -744,6 +893,12 @@ impl Session {
             filter,
         };
         let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;
+        if item.goods == Some(GoodsKind::Relic)
+            && let Some(relic) = relics::parse(raw).0.first()
+        {
+            let altar = self.altar().await.map_err(|e| e.to_string())?;
+            relic_advice(&mut analysis.advice, &altar, relic);
+        }
         let points = match &profile {
             Some(p) => self.progress(p.id).await.map_err(|e| e.to_string())?.points,
             None => None,
@@ -984,15 +1139,18 @@ mod tests {
     #[test]
     fn a_trial_is_kept_and_shown_in_the_overlay() {
         let s = session();
-        let seen = |id: &str| Reading {
-            id: id.into(),
-            step: 1,
-            sure: true,
+        let seen = |id: &str| Screen {
+            choices: vec![trial::Reading {
+                id: id.into(),
+                step: 1,
+                sure: true,
+            }],
+            ..Screen::default()
         };
-        block_on(s.read_trial(Ok(vec![seen("drought")])));
+        block_on(s.read_trial(Ok(seen("drought"))));
         let shown = block_on(s.overlay_state());
         assert!(shown.view == OverlayView::Trial && shown.error.is_none());
-        block_on(s.read_trial(Ok(Vec::new())));
+        block_on(s.read_trial(Ok(Screen::default())));
         assert!(block_on(s.overlay_state()).error.is_some());
         block_on(s.read_trial(Err("고장".into())));
         assert_eq!(block_on(s.overlay_state()).error.unwrap(), "고장");
@@ -1009,6 +1167,60 @@ mod tests {
         }))
         .unwrap();
         assert_eq!(block_on(s.trial()).unwrap(), Run::default());
+    }
+
+    #[test]
+    fn the_key_shows_the_trial_that_is_on_the_screen() {
+        let s = session();
+        let room = |kind: &str| Screen {
+            sekhema: trial::sekhema::Seen {
+                rooms: vec![trial::sekhema::SeenRoom {
+                    kind: Some(kind.into()),
+                    affliction: Some("blunt_sword".into()),
+                    sure: true,
+                    ..Default::default()
+                }],
+                ..Default::default()
+            },
+            ..Screen::default()
+        };
+        block_on(s.read_trial(Ok(room("ritual"))));
+        let shown = block_on(s.overlay_state());
+        assert!(shown.view == OverlayView::Sekhema && shown.error.is_none());
+        // A screen without anything keeps the trial and says what to do.
+        block_on(s.read_trial(Ok(Screen::default())));
+        let shown = block_on(s.overlay_state());
+        assert!(shown.view == OverlayView::Sekhema);
+        assert!(shown.error.unwrap().contains("시련 지도"));
+        assert_eq!(block_on(s.sekhema()).unwrap().offered.len(), 1);
+        block_on(s.change_sekhema(|run| run.choose(0)))
+            .unwrap()
+            .unwrap();
+        assert_eq!(block_on(s.sekhema()).unwrap().held, ["blunt_sword"]);
+        assert_eq!(block_on(s.trial()).unwrap(), Run::default());
+    }
+
+    #[test]
+    fn a_copied_relic_is_judged_with_the_ones_on_the_list() {
+        let relic = |line: &str| {
+            format!(
+                "아이템 종류: 유물\n아이템 희귀도: 마법\n되살아나는 궤짝 유물\n--------\n아이템 레벨: 80\n--------\n{line}\n--------\n세케마의 시련을 시작할 때 유물 제단에 이 아이템을 놓으십시오\n"
+            )
+        };
+        let (weak, good) = (relic("명예 회복량 7(6-10)% 증가"), relic("명예 저항 +30%"));
+        let s = session();
+        let advice = |raw: &str| block_on(s.analyze(raw)).unwrap().advice;
+        assert_eq!(advice(&weak).label, "세케마의 시련에서 사용");
+        assert!(advice(&weak).reasons[0].contains("유물 목록"));
+        assert_eq!(block_on(s.add_relics(&weak)), Ok(1));
+        assert_eq!(advice(&good).label, "유물 조합에 사용");
+        assert!(advice(&good).reasons[0].contains("되살아나는 궤짝 유물"));
+        block_on(s.add_relics(&good)).unwrap();
+        assert_eq!(advice(&weak).label, "지금 조합에는 필요 없음");
+        assert!(block_on(s.add_relics("아무 글")).is_err());
+        assert_eq!(block_on(s.add_relics(&good.repeat(58))), Ok(58));
+        assert!(block_on(s.add_relics(&good)).is_err());
+        assert_eq!(block_on(s.altar()).unwrap().relics.len(), 60);
     }
 
     #[test]
@@ -1295,7 +1507,7 @@ mod tests {
             );
         }
         assert_eq!(staff.reads.get(), 2);
-        block_on(s.read_trial(Ok(Vec::new())));
+        block_on(s.read_trial(Ok(Screen::default())));
         s.take_copied(&staff);
         let now = block_on(s.overlay_state());
         assert!(now.view == OverlayView::Summary && now.analysis.is_some());

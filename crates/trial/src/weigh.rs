@@ -17,6 +17,8 @@ pub enum Trait {
     Physical,
     NonPhysical,
     EnergyShield,
+    Armour,
+    Evasion,
     ShortResistance,
     LowChaos,
     HighChaos,
@@ -31,6 +33,8 @@ impl Trait {
             Self::Physical => "물리 피해 위주",
             Self::NonPhysical => "원소·카오스 피해 위주",
             Self::EnergyShield => "에너지 보호막 위주",
+            Self::Armour => "방어도 위주",
+            Self::Evasion => "회피 위주",
             Self::ShortResistance => "원소 저항 부족",
             Self::LowChaos => "카오스 저항 낮음",
             Self::HighChaos => "카오스 저항 높음",
@@ -86,8 +90,17 @@ impl Build {
             equipment.values().filter_map(|i| of(&i.properties)).sum()
         };
         let shield = sum(|p| p.energy_shield);
-        if shield > sum(|p| p.armour).max(sum(|p| p.evasion)) {
+        let (armour, evasion) = (sum(|p| p.armour), sum(|p| p.evasion));
+        if shield > armour.max(evasion) {
             traits.insert(Trait::EnergyShield);
+        }
+        // Armour with a mix of both relies on both.
+        let relied_on = |part: f64| part > 0.4 * (armour + evasion + shield);
+        if relied_on(armour) {
+            traits.insert(Trait::Armour);
+        }
+        if relied_on(evasion) {
+            traits.insert(Trait::Evasion);
         }
         let stats = profile.map(|p| &p.stats);
         for (name, value) in [
@@ -113,9 +126,23 @@ impl Build {
         build
     }
 
-    /// What was taken into account.
+    pub(crate) fn has(&self, what: Trait) -> bool {
+        self.traits.contains(&what)
+    }
+
+    /// What was taken into account for the Trial of Chaos.
     pub fn labels(&self) -> Vec<&'static str> {
-        self.traits.iter().map(|t| t.label()).collect()
+        let unused = [Trait::Armour, Trait::Evasion];
+        let used = self.traits.iter().filter(|t| !unused.contains(t));
+        used.map(|t| t.label()).collect()
+    }
+
+    /// And for the Trial of the Sekhemas.
+    pub fn sekhema_labels(&self) -> Vec<&'static str> {
+        use Trait::*;
+        let used = [Melee, Armour, Evasion, EnergyShield];
+        let has = used.into_iter().filter(|t| self.has(*t));
+        has.map(Trait::label).collect()
     }
 }
 
@@ -201,7 +228,7 @@ fn danger(m: &Modifier, step: usize, run: &Run, build: &Build) -> (f64, Vec<Stri
         },
         |(danger, why)| (danger, vec![why]),
     );
-    for a in m.adjust.iter().filter(|a| build.traits.contains(&a.when)) {
+    for a in m.adjust.iter().filter(|a| build.has(a.when)) {
         danger *= a.times;
         reasons.push(a.why.clone());
     }

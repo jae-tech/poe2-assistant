@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-save-altar"
+description = "Enables the save_altar command without any pre-configured scope."
+commands.allow = ["save_altar"]
+
+[[permission]]
+identifier = "deny-save-altar"
+description = "Denies the save_altar command without any pre-configured scope."
+commands.deny = ["save_altar"]
