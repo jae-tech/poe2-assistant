@@ -448,6 +448,9 @@ fn compare(
             })
         })
         .collect();
+    for d in &mut deltas {
+        d.matters = counted_change(profile, d) != 0.0;
+    }
     let impact = |d: &StatDelta| {
         // Calculated damage counts these once already.
         if calculated && is_damage(&d.stat) {
@@ -459,7 +462,7 @@ fn compare(
         } else {
             catalog.stat(&d.stat).map_or(1.0, |s| s.scale)
         };
-        catalog.rules.weight(build, &d.stat) * d.change() / scale
+        catalog.rules.weight(build, &d.stat) * counted_change(profile, d) / scale
     };
     let mut score: f64 = deltas.iter().map(impact).sum();
     deltas.sort_by(|a, b| impact(b).abs().total_cmp(&impact(a).abs()));
@@ -576,20 +579,10 @@ struct Targeted {
     below: Vec<StatDelta>,
 }
 
-/// Resistance targets and reserved spirit. The elemental resistances count
-/// together: one may fall as long as the others make up for it. Points above a
-/// target make up for nothing.
-fn check_targets(
-    p: &Profile,
-    change: &impl Fn(&str) -> f64,
-    warnings: &mut Vec<String>,
-    missing: &mut Vec<String>,
-) -> Targeted {
+/// Each resistance with the character's total and its target.
+fn resistances(p: &Profile) -> [(&'static str, &'static str, Option<i32>, Option<i32>); 4] {
     let (s, t) = (&p.stats, &p.targets);
-    let mut out = Targeted::default();
-    // By how much the elemental resistances fall further short of their targets.
-    let mut elemental = 0.0;
-    for (id, label, now, target) in [
+    [
         (
             "fire_resistance",
             "화염 저항",
@@ -614,7 +607,37 @@ fn check_targets(
             s.chaos_resistance,
             t.chaos_resistance,
         ),
-    ] {
+    ]
+}
+
+/// The change as the score counts it. Losing resistance above its target costs
+/// nothing. Without the total or a target all of it counts.
+fn counted_change(profile: Option<&Profile>, d: &StatDelta) -> f64 {
+    let change = d.change();
+    let known = profile.filter(|_| change < 0.0).and_then(|p| {
+        let of_stat = resistances(p).into_iter().find(|(id, ..)| *id == d.stat);
+        let (_, _, now, target) = of_stat?;
+        Some((f64::from(now?), f64::from(target?)))
+    });
+    known.map_or(change, |(now, target)| {
+        (now + change).min(target) - now.min(target)
+    })
+}
+
+/// Resistance targets and reserved spirit. The elemental resistances count
+/// together: one may fall as long as the others make up for it. Points above a
+/// target make up for nothing.
+fn check_targets(
+    p: &Profile,
+    change: &impl Fn(&str) -> f64,
+    warnings: &mut Vec<String>,
+    missing: &mut Vec<String>,
+) -> Targeted {
+    let s = &p.stats;
+    let mut out = Targeted::default();
+    // By how much the elemental resistances fall further short of their targets.
+    let mut elemental = 0.0;
+    for (id, label, now, target) in resistances(p) {
         let delta = change(id);
         let (Some(target), true) = (target, delta != 0.0) else {
             continue;

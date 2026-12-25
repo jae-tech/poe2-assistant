@@ -460,3 +460,24 @@ fn a_resistance_above_its_target_makes_up_for_nothing() {
     assert_eq!(r.outlook, Outlook::Better);
     assert!(r.below_target.is_empty());
 }
+
+#[test]
+fn losing_resistance_above_the_target_costs_nothing() {
+    let score = |cold: Option<i32>, old: &str, new: &str| {
+        let mut p = Profile::named("시험");
+        p.stats.cold_resistance = cold;
+        let worn = worn([(EquipSlot::Helmet, item("Helmets", "Old", old))]);
+        let slot = fit(&item("Helmets", "New", new), &p, &worn).slots.remove(0);
+        let cold = slot.deltas.iter().find(|d| d.stat == "cold_resistance");
+        (slot.score, cold.unwrap().matters)
+    };
+    const COLD: &str = "+28% to Cold Resistance";
+    const NONE: &str = "+1 to maximum Mana";
+    let (whole, _) = score(None, COLD, NONE);
+    assert!(whole < 0.0);
+    assert_eq!(score(Some(75), COLD, NONE), (whole, true));
+    // 7 of the 28 points are missed.
+    let (part, _) = score(Some(96), COLD, NONE);
+    assert!((part - whole / 4.0).abs() < 1e-9);
+    assert_eq!(score(Some(103), COLD, NONE), (0.0, false));
+}

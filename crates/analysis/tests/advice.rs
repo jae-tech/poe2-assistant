@@ -275,10 +275,17 @@ fn guide(slot: EquipSlot, wants: &[(&str, &[&str])]) -> build_fit::Guide {
 }
 
 fn swap_boots(old: &str, new: &str) -> Analysis {
+    swap_boots_at(None, old, new)
+}
+
+fn swap_boots_at(lightning: Option<i32>, old: &str, new: &str) -> Analysis {
+    let mut profile = Profile::named("나");
+    profile.build_type = me().build_type;
+    profile.stats.lightning_resistance = lightning;
     let equipment = [(EquipSlot::Boots, item_parser::parse(old).unwrap())].into();
     let wants = [&[SPEED], &SURVIVAL[..]].concat();
     let context = Context {
-        profile: Some(&me()),
+        profile: Some(&profile),
         equipment: &equipment,
         guide: Some(&guide(EquipSlot::Boots, &wants)),
         gems: None,
@@ -432,4 +439,22 @@ fn a_swap_away_from_the_targets_is_not_recommended() {
     assert_eq!(a.reasons[0], "냉기 저항 40% → 12%, 목표 75% 미달");
     assert_eq!(a.resistance_loss, None);
     assert_eq!(swap_helmets(40, 103).resistance_loss, None);
+}
+
+/// Faster boots without the lightning resistance of the worn ones.
+#[test]
+fn a_worse_item_that_may_sell_leaves_no_doubt_about_wearing_it() {
+    let (old, new) = (
+        ko!("boots_rare_lightning.txt"),
+        ko!("boots_rare_hybrid.txt"),
+    );
+    for lightning in [None, Some(40), Some(75)] {
+        let a = swap_boots_at(lightning, old, new).advice;
+        assert_eq!(a.action, Action::Keep);
+        assert_eq!(a.label, "지금 장비 유지");
+        assert_eq!(a.reasons[0], "지금 장비보다 나쁩니다");
+    }
+    let spare = swap_boots_at(Some(110), old, new).advice;
+    assert_ne!(spare.label, "지금 장비 유지");
+    assert_eq!(spare.reasons[0], "지금 장비와 비슷합니다");
 }
