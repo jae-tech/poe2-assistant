@@ -75,6 +75,7 @@ pub struct Analysis {
 
 /// More modifiers only help an item whose first ones are good.
 const MIN_CRAFT_QUALITY: f64 = 0.5;
+const WORSE: &str = "지금 장비보다 나쁩니다";
 
 pub struct Context<'a> {
     pub profile: Option<&'a Profile>,
@@ -190,7 +191,31 @@ fn price_note(global: Option<&GlobalPrice>, market: &MarketPriceResult) -> Strin
     }
 }
 
+/// Nothing is left to decide about an item that loses to the worn one and is
+/// neither for sale, for crafting nor for the vendor.
 fn advise(
+    item: &Item,
+    value: &ItemValueResult,
+    resale: Option<&Resale>,
+    fit: &BuildFitResult,
+    price_note: String,
+    global: Option<&GlobalPrice>,
+) -> Advice {
+    let mut out = weigh(item, value, resale, fit, price_note, global);
+    let worse = (fit.slots.first()).is_some_and(|s| s.outlook == Outlook::Worse);
+    if worse && out.action == Action::Undecided && item.class != ItemClass::Jewel {
+        out.action = Action::Keep;
+        out.label = "지금 장비 유지".to_owned();
+        let why = WORSE.to_owned();
+        if !out.reasons.contains(&why) {
+            out.reasons.insert(0, why);
+            out.reasons.truncate(3);
+        }
+    }
+    out
+}
+
+fn weigh(
     item: &Item,
     value: &ItemValueResult,
     resale: Option<&Resale>,
@@ -208,7 +233,7 @@ fn advise(
         Outlook::Worse if item.class == ItemClass::Jewel => {
             Some("등록한 주얼보다 나쁩니다".to_owned())
         }
-        Outlook::Worse => Some("지금 장비보다 나쁩니다".to_owned()),
+        Outlook::Worse => Some(WORSE.to_owned()),
         Outlook::Similar => Some("지금 장비와 비슷합니다".to_owned()),
         _ => None,
     };
