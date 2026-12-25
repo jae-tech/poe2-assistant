@@ -93,7 +93,7 @@ if (Shown) { throw 'the hotkey worked without the game' }
 Write-Host 'ok: the hotkey waits for the game'
 
 # The app knows the game by its program's name.
-$program = "$env:RUNNER_TEMP\PathOfExile_KG.exe"
+$program = "$env:RUNNER_TEMP\PathOfExile_x64_KG.exe"
 Copy-Item "$env:SystemRoot\System32\WindowsPowerShell\v1.0\powershell.exe" $program
 $game = Start-Process $program -ArgumentList '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', '.github\scripts\overlay-game.ps1' -PassThru
 Check 'the game opens' { (Title) -like 'game*' } 30
