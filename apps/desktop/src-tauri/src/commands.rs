@@ -10,15 +10,16 @@ use crate::startup;
 use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, hint, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
+use best_mods::{BestMods, Pool};
 use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, want};
 use campaign::{Ascent, BossGuide, Campaign, Progress, Reward};
 use data_catalog::Catalog;
-use domain::{EquipSlot, Equipment, Item, Profile};
+use domain::{EquipSlot, Equipment, Item, Locale, Profile};
 use loot_filter::Filter;
 use market::{PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
 use trial::{Build as TrialBuild, Known, Run, Trial, Verdict};
 use ts_rs::TS;
@@ -708,6 +709,67 @@ pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<Passives
             true => compared.extra.iter().map(|id| row(id)).collect(),
             false => Vec::new(),
         },
+    }))
+}
+
+/// The page has nothing else to show, so it waits for the resistances.
+const RESISTANCES_FIRST: Duration = Duration::from_secs(8);
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct BestModsView {
+    /// The character's, taken as the item level too.
+    level: u32,
+    /// The game version of the list of modifiers.
+    patch: String,
+    /// What the build file wants here, the most wanted first.
+    wants: Vec<String>,
+    best: BestMods,
+    /// Why the skill damage is not part of it.
+    problem: Option<String>,
+    /// Whether what the character lacks is known for the resistances.
+    resistances_known: bool,
+}
+
+/// The modifiers that do the most for the build in one slot. `None` without a
+/// build file or a level.
+#[tauri::command]
+pub async fn best_mods(
+    session: State<'_, Session>,
+    slot: EquipSlot,
+) -> Reply<Option<BestModsView>> {
+    let deadline = Instant::now() + RESISTANCES_FIRST;
+    let (profile, equipment) = session.whole_character(deadline).await.map_err(text)?;
+    let build = session.build().await.map_err(text)?;
+    let (Some(profile), Some(build)) = (profile, build) else {
+        return Ok(None);
+    };
+    let Some(level) = profile.stats.level else {
+        return Ok(None);
+    };
+    if let Some(worn) = equipment.get(&slot)
+        && worn.locale != Locale::Ko
+    {
+        return Err("한국어로 복사한 장비만 계산할 수 있습니다.".into());
+    }
+    let judged = session
+        .judge
+        .best_mods(&build, &profile, level, &equipment, slot);
+    let (best, problem) = judged.await?;
+    let guide = build_file::guide_at(&build.guides, slot, level);
+    let wants = guide.map(|g| g.wants.as_slice()).unwrap_or_default();
+    let labels = wants.iter().filter_map(|id| want(id));
+    let stats = &profile.stats;
+    Ok(Some(BestModsView {
+        level,
+        patch: Pool::embedded().patch.clone(),
+        wants: labels.map(|w| w.label.to_owned()).collect(),
+        best,
+        problem,
+        resistances_known: stats.fire_resistance.is_some()
+            && stats.cold_resistance.is_some()
+            && stats.lightning_resistance.is_some(),
     }))
 }
 

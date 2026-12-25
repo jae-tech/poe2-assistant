@@ -2,6 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AccountView } from './bindings/AccountView';
 import type { Analysis } from './bindings/Analysis';
+import type { BestModsView } from './bindings/BestModsView';
 import type { BuildCheck } from './bindings/BuildCheck';
 import type { BuildTypeInfo } from './bindings/BuildTypeInfo';
 import type { BuildView } from './bindings/BuildView';
@@ -72,6 +73,7 @@ export const api = {
   roadmap: () => invoke<Roadmap | null>('roadmap'),
   confirmRoadmap: (confirmed: Confirmed) => invoke<void>('confirm_roadmap', { confirmed }),
   passivesView: () => invoke<PassivesView | null>('passives_view'),
+  bestMods: (slot: EquipSlot) => invoke<BestModsView | null>('best_mods', { slot }),
   campaignView: () => invoke<CampaignView>('campaign_view'),
   saveProgress: (progress: Progress) => invoke<void>('save_progress', { progress }),
   trialView: () => invoke<TrialView>('trial_view'),

@@ -221,13 +221,24 @@ const DAMAGE_STATS: &[&str] = &[
     "minion_damage",
 ];
 
-fn is_damage(stat: &str) -> bool {
+/// Whether calculated skill damage already contains the stat.
+pub fn is_damage(stat: &str) -> bool {
     DAMAGE_STATS.contains(&stat)
 }
 
 /// The weight falls with every place in the list and never below 0.4.
 fn place_weight(place: usize) -> f64 {
     (1.0 - 0.12 * place as f64).max(0.4)
+}
+
+/// How many good modifiers a doubled skill damage is worth in the slot.
+pub fn damage_weight(slot: EquipSlot, guidance: &SlotGuidance) -> f64 {
+    if slot == EquipSlot::MainHand {
+        return DPS_WEIGHT;
+    }
+    let mut wants = guidance.wants.iter();
+    let asked = wants.position(|(_, stats)| stats.iter().any(|s| is_damage(s)));
+    OTHER_SLOT_DPS_WEIGHT * asked.map_or(UNWANTED_DPS_SHARE, place_weight)
 }
 
 /// The note of a slot in the form the rules use.
@@ -474,16 +485,7 @@ fn compare(
         .collect();
     if !changes.is_empty() {
         let mean = changes.iter().sum::<f64>() / changes.len() as f64;
-        let weight = if slot == EquipSlot::MainHand {
-            DPS_WEIGHT
-        } else {
-            let asked = guided
-                .wants
-                .iter()
-                .position(|(_, stats)| stats.iter().any(|s| is_damage(s)));
-            OTHER_SLOT_DPS_WEIGHT * asked.map_or(UNWANTED_DPS_SHARE, place_weight)
-        };
-        score += weight * mean;
+        score += damage_weight(slot, guided) * mean;
         if changes.iter().any(|c| *c >= DISAGREEMENT) && changes.iter().any(|c| *c <= -DISAGREEMENT)
         {
             warnings.push("스킬이나 적에 따라 피해가 늘거나 줄어듭니다.".to_owned());

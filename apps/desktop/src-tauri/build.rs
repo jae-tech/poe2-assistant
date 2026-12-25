@@ -42,6 +42,7 @@ const COMMANDS: &[&str] = &[
     "roadmap",
     "confirm_roadmap",
     "passives_view",
+    "best_mods",
     "campaign_view",
     "save_progress",
     "trial_view",

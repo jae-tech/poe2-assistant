@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-best-mods"
+description = "Enables the best_mods command without any pre-configured scope."
+commands.allow = ["best_mods"]
+
+[[permission]]
+identifier = "deny-best-mods"
+description = "Denies the best_mods command without any pre-configured scope."
+commands.deny = ["best_mods"]

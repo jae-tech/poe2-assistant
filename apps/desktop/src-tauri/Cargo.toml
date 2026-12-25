@@ -22,6 +22,7 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 analysis.workspace = true
 base64 = "0.22"
+best-mods.workspace = true
 build-file.workspace = true
 build-fit.workspace = true
 campaign.workspace = true
