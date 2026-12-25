@@ -1,8 +1,10 @@
 //! Joins the player's build file with Path of Building's numbers.
 
 use analysis::PlannedGem;
+use best_mods::{BestMods, Pool, Situation};
 use build_file::{BuildFile, BuildFileError, BuildGem, BuildSkill, SlotGuide, guide_at, want};
 use build_fit::{Guide, SkillDamage, SlotGuidance, overall};
+use data_catalog::Catalog;
 use domain::{EquipSlot, Equipment, Item, ItemClass, Profile};
 use pob::{
     Calculator, Character, Enemy, EngineError, Glossary, Loadout, PassiveLabel, Resisted, Summary,
@@ -303,6 +305,55 @@ impl Judge {
         out
     }
 
+    /// Which modifiers do the most in the slot, in place of those of the worn
+    /// item there. Takes about a second. The text says why the damage is not
+    /// part of it.
+    pub async fn best_mods(
+        &self,
+        build: &Build,
+        profile: &Profile,
+        level: u32,
+        equipment: &Equipment,
+        slot: EquipSlot,
+    ) -> Result<(BestMods, Option<String>), String> {
+        let calculator = self.calculator.clone();
+        let passives = build.file.at_level(level);
+        let guidance = noted(build, slot, level);
+        let (profile, equipment) = (profile.clone(), equipment.clone());
+        spawn_blocking(move || {
+            let worn = equipment
+                .get(&slot)
+                .ok_or("이 부위에 등록한 장비가 없습니다.")?;
+            let loadout = Loadout {
+                level,
+                build: &passives,
+                equipment: &equipment,
+            };
+            let situation = Situation {
+                slot,
+                worn,
+                item_level: level,
+                profile: &profile,
+                guidance: &guidance,
+            };
+            let mut problem = None;
+            let shares = |item: &Item| match calculator.swap(&loadout, slot, item) {
+                Ok(swap) => Some(shares(&swap)),
+                Err(e) => {
+                    problem.get_or_insert(e.to_string());
+                    None
+                }
+            };
+            let best = best_mods::best(&situation, Pool::embedded(), Catalog::embedded(), shares);
+            if best.set_damage.is_none() && problem.is_none() {
+                problem = Some("주무기를 등록하면 스킬 피해도 계산할 수 있습니다.".to_owned());
+            }
+            Ok((best, problem))
+        })
+        .await
+        .map_err(|e| e.to_string())?
+    }
+
     /// No note is about jewels, so they are judged by the whole build.
     async fn describe(&self, out: &mut Guide, build: &Build, level: u32) {
         let notes = EquipSlot::ALL.map(|slot| noted(build, slot, level));
@@ -474,14 +525,15 @@ fn single_lines(item: &Item, equipment: &Equipment) -> Vec<(EquipSlot, String, I
     out
 }
 
+/// The damage of every skill and enemy as a share of what it is now.
+fn shares(swap: &Swap) -> Vec<f64> {
+    let known = swap.damage.iter().filter(|d| d.before > 0.0);
+    known.map(|d| d.after / d.before).collect()
+}
+
 fn mean_change(swap: &Swap) -> Option<f64> {
-    let changes: Vec<f64> = swap
-        .damage
-        .iter()
-        .filter(|d| d.before > 0.0)
-        .map(|d| d.after / d.before - 1.0)
-        .collect();
-    (!changes.is_empty()).then(|| changes.iter().sum::<f64>() / changes.len() as f64)
+    let shares = shares(swap);
+    (!shares.is_empty()).then(|| shares.iter().sum::<f64>() / shares.len() as f64 - 1.0)
 }
 
 /// Each want as its label and catalog stats.

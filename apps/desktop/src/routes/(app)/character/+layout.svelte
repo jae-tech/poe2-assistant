@@ -5,6 +5,7 @@
   const links = [
     { href: '/character', label: '능력치와 목표' },
     { href: '/character/gear', label: '착용 장비' },
+    { href: '/character/best', label: '부위별 최고 옵션' },
     { href: '/character/build', label: '빌드 파일' },
     { href: '/character/passives', label: '찍은 패시브' }
   ];

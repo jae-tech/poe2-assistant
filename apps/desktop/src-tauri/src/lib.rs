@@ -343,6 +343,7 @@ pub fn run() {
             commands::roadmap,
             commands::confirm_roadmap,
             commands::passives_view,
+            commands::best_mods,
             commands::campaign_view,
             commands::save_progress,
             commands::trial_view,

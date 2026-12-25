@@ -314,6 +314,22 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "best-mods"
+version = "0.20.0"
+dependencies = [
+ "build-file",
+ "build-fit",
+ "data-catalog",
+ "domain",
+ "item-parser",
+ "pob",
+ "regex",
+ "serde",
+ "serde_json",
+ "ts-rs",
+]
+
+[[package]]
 name = "bindgen"
 version = "0.72.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -3363,6 +3379,7 @@ version = "0.20.0"
 dependencies = [
  "analysis",
  "base64 0.22.1",
+ "best-mods",
  "build-file",
  "build-fit",
  "campaign",

@@ -9,6 +9,7 @@ publish = false
 
 [workspace.dependencies]
 analysis = { path = "crates/analysis" }
+best-mods = { path = "crates/best-mods" }
 build-file = { path = "crates/build-file" }
 build-fit = { path = "crates/build-fit" }
 campaign = { path = "crates/campaign" }
