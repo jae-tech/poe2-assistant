@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-sekhema-view"
+description = "Enables the sekhema_view command without any pre-configured scope."
+commands.allow = ["sekhema_view"]
+
+[[permission]]
+identifier = "deny-sekhema-view"
+description = "Denies the sekhema_view command without any pre-configured scope."
+commands.deny = ["sekhema_view"]

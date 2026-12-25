@@ -32,12 +32,12 @@ const CLEAN: f64 = 0.97;
 
 /// A letter, or a whole number as `#`.
 #[derive(Debug, Clone, PartialEq)]
-struct Token {
+pub(crate) struct Token {
     letter: char,
     number: String,
 }
 
-fn tokens(text: &str) -> Vec<Token> {
+pub(crate) fn tokens(text: &str) -> Vec<Token> {
     let mut out: Vec<Token> = Vec::new();
     for c in text.chars().filter(|c| !c.is_whitespace()) {
         let digit = c.is_ascii_digit();
@@ -59,19 +59,19 @@ fn tokens(text: &str) -> Vec<Token> {
     out
 }
 
-fn letters(tokens: &[Token]) -> Vec<char> {
+pub(crate) fn letters(tokens: &[Token]) -> Vec<char> {
     tokens.iter().map(|t| t.letter).collect()
 }
 
 #[derive(Debug, Clone, Copy)]
-struct Place {
-    score: f64,
-    start: usize,
-    end: usize,
+pub(crate) struct Place {
+    pub score: f64,
+    pub start: usize,
+    pub end: usize,
 }
 
 /// Where `text` comes closest to `pattern`, by edit distance.
-fn closest(pattern: &[char], text: &[char]) -> Option<Place> {
+pub(crate) fn closest(pattern: &[char], text: &[char]) -> Option<Place> {
     // For each prefix of the pattern: the distance, and where it started.
     let mut row: Vec<(usize, usize)> = (0..=pattern.len()).map(|i| (i, 0)).collect();
     let mut best = (pattern.len(), 0, 0);
@@ -99,7 +99,7 @@ fn closest(pattern: &[char], text: &[char]) -> Option<Place> {
 }
 
 /// Lines that belong together, such as one tooltip.
-fn blocks(lines: &[ScreenLine]) -> Vec<Vec<&ScreenLine>> {
+pub(crate) fn blocks(lines: &[ScreenLine]) -> Vec<Vec<&ScreenLine>> {
     let near = |a: &ScreenLine, b: &ScreenLine| {
         let height = a.height.max(b.height);
         let down = a.y.max(b.y) - (a.y + a.height).min(b.y + b.height);

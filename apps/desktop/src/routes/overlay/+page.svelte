@@ -5,6 +5,7 @@
   import { api, live } from '#lib/api.ts';
   import type { OverlayLayout } from '#lib/bindings/OverlayLayout.ts';
   import type { OverlayState } from '#lib/bindings/OverlayState.ts';
+  import type { SekhemaView } from '#lib/bindings/SekhemaView.ts';
   import type { TrialView } from '#lib/bindings/TrialView.ts';
   import Advice from '#lib/features/Advice.svelte';
   import CompareTable from '#lib/features/CompareTable.svelte';
@@ -13,6 +14,7 @@
   import ItemHeading from '#lib/features/ItemHeading.svelte';
   import JewelPanel from '#lib/features/JewelPanel.svelte';
   import ModList from '#lib/features/ModList.svelte';
+  import SekhemaRooms from '#lib/features/SekhemaRooms.svelte';
   import TrialChoices from '#lib/features/TrialChoices.svelte';
   import UsagePanel from '#lib/features/UsagePanel.svelte';
   import { price } from '#lib/format.ts';
@@ -21,6 +23,7 @@
 
   let shown = $state<OverlayState | null>(null);
   let trial = $state.raw<TrialView | null>(null);
+  let sekhema = $state.raw<SekhemaView | null>(null);
   let trialKey = $state('');
   let opacity = $state(94);
   let closeKey = $state('');
@@ -35,6 +38,7 @@
     const load = async () => {
       const [state, view, win] = await Promise.all([api.overlayState(), api.settingsView(), api.overlayWindow()]);
       if (state.view === 'trial') trial = await api.trialView();
+      if (state.view === 'sekhema') sekhema = await api.sekhemaView();
       shown = state;
       opacity = view.settings.overlayOpacity;
       const works = (key: string) => (view.takenHotkeys.includes(key) ? '' : key);
@@ -123,6 +127,9 @@
     {#if shown?.view === 'trial' && trial}
       {#if shown.error}<p class="text-[13px] text-accent" role="alert">{shown.error}</p>{/if}
       <TrialChoices view={trial} {trialKey} />
+    {:else if shown?.view === 'sekhema' && sekhema}
+      {#if shown.error}<p class="text-[13px] text-accent" role="alert">{shown.error}</p>{/if}
+      <SekhemaRooms view={sekhema} {trialKey} />
     {:else if a}
       <ItemHeading item={a.item} size="small" />
       <Advice data={a} />

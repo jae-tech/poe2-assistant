@@ -3,9 +3,14 @@
 //!
 //! The choices are in `data/trial.json`. How dangerous each one is, is a
 //! guess that no play has confirmed; see docs/adr/0011-trial-choices.md.
+//!
+//! The rooms and relics of the Trial of the Sekhemas are in modules of their
+//! own; see docs/adr/0021-sekhemas.md.
 
 mod read;
+pub mod relics;
 mod run;
+pub mod sekhema;
 mod weigh;
 
 pub use read::{Reading, read};

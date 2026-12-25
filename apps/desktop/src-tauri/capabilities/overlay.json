@@ -1,6 +1,6 @@
 {
   "identifier": "overlay",
-  "description": "The overlay window shows one result. It can save or register that item, correct and record the trial's choices, and size, pin, hide itself or let clicks through, nothing else.",
+  "description": "The overlay window shows one result. It can save or register that item, correct and record the trials' choices, add a relic to the list, and size, pin, hide itself or let clicks through, nothing else.",
   "windows": ["overlay"],
   "permissions": [
     "core:event:allow-listen",
@@ -22,6 +22,10 @@
     "allow-settings-view",
     "allow-trial-view",
     "allow-save-trial",
-    "allow-choose-trial"
+    "allow-choose-trial",
+    "allow-sekhema-view",
+    "allow-save-sekhema",
+    "allow-choose-sekhema",
+    "allow-add-relics"
   ]
 }
