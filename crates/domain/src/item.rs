@@ -1,5 +1,6 @@
 use crate::goods::*;
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 use ts_rs::TS;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
@@ -343,6 +344,31 @@ impl Properties {
     }
 }
 
+impl Properties {
+    /// The numbers that tell two items with the same modifiers apart, in
+    /// hundredths.
+    fn printed(&self) -> (Vec<Option<i64>>, u32) {
+        let flask = self.flask.clone().unwrap_or_default();
+        let numbers = [
+            self.quality,
+            self.weapon_dps(),
+            self.armour,
+            self.evasion,
+            self.energy_shield,
+            flask.amount,
+            flask.seconds,
+            flask.used,
+            flask.capacity,
+        ];
+        let numbers = numbers.map(|n| n.map(hundredths));
+        (numbers.to_vec(), self.sockets)
+    }
+}
+
+fn hundredths(value: f64) -> i64 {
+    (value * 100.0).round() as i64
+}
+
 /// A requirement and whether the game marked it as unmet for the character
 /// that was being played when the text was copied.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
@@ -388,7 +414,7 @@ pub struct RolledValue {
 }
 
 /// The passives a jewel with a radius adds a line to.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum PassiveKind {
@@ -509,6 +535,35 @@ impl Item {
 
     pub fn explicit_mods(&self) -> impl Iterator<Item = &Mod> {
         self.mods.iter().filter(|m| m.is_explicit())
+    }
+
+    /// Whether both texts describe one item. The account's gear and a plain copy
+    /// have neither tiers nor roll ranges, so other text alone means nothing.
+    pub fn is_same(&self, other: &Item) -> bool {
+        let named = |i: &Item| {
+            let state = (i.identified, i.corrupted, i.mirrored);
+            (i.name.clone(), i.base.clone(), i.item_level, state)
+        };
+        same_text(&self.raw) == same_text(&other.raw)
+            || ((self.class, self.rarity) == (other.class, other.rarity)
+                && named(self) == named(other)
+                && self.properties.printed() == other.properties.printed()
+                && self.rolled() == other.rolled())
+    }
+
+    /// Every modifier with its numbers, in hundredths. A plain text adds up the
+    /// modifiers that say the same, so they are added up here too.
+    fn rolled(&self) -> BTreeMap<(&str, Option<PassiveKind>), Vec<i64>> {
+        let mut out = BTreeMap::new();
+        for line in self.mods.iter().flat_map(|m| &m.lines) {
+            let what = line.stat.as_deref().unwrap_or(&line.text);
+            let sums: &mut Vec<i64> = out.entry((what, line.per_passive)).or_default();
+            sums.resize(sums.len().max(line.values.len()), 0);
+            for (sum, v) in sums.iter_mut().zip(&line.values) {
+                *sum += hundredths(v.value);
+            }
+        }
+        out
     }
 
     /// How many of them were copied together.

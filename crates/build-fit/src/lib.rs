@@ -533,7 +533,7 @@ fn compare(
         warnings.push("고유 아이템의 특수 효과는 계산에 포함되지 않았습니다.".to_owned());
     }
 
-    let outlook = if worn.is_some_and(|w| w.raw.trim() == candidate.raw.trim()) {
+    let outlook = if worn.is_some_and(|w| w.is_same(candidate)) {
         Outlook::Same
     } else if worn.is_none()
         || !candidate.identified

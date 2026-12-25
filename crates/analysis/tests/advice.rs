@@ -347,6 +347,22 @@ fn what_nobody_buys_can_only_go_when_it_is_not_better() {
     assert_eq!(label(compared), "버려도 됨");
 }
 
+/// The account's gear has neither tiers nor roll ranges.
+#[test]
+fn the_worn_item_is_known_without_its_modifier_details() {
+    let copy = ko!("belt_rare_double.txt");
+    let lines = copy.lines().filter(|l| !l.starts_with('{'));
+    let plain = lines.collect::<Vec<_>>().join("\n");
+    let on = |worn: &str| [(EquipSlot::Belt, item_parser::parse(worn).unwrap())].into();
+    let a = run(copy, Some(&me()), &on(&plain));
+    assert_eq!(a.advice.label, "착용 중");
+    assert_eq!(a.resale.unwrap().label, "팔기 어려움");
+
+    let other = plain.replace("괴로운 실타래", "다른 실타래");
+    let a = run(copy, Some(&me()), &on(&other));
+    assert_eq!(a.resale.unwrap().label, "버려도 됨");
+}
+
 #[test]
 fn an_upgrade_is_worn_and_still_shows_its_resale() {
     let a = run(&ring(STRONG), Some(&me()), &wearing(&ring(WEAK)));
