@@ -38,6 +38,8 @@ const ENOUGH: f64 = 0.75;
 const CLEAR: f64 = 0.85;
 /// The next best has to be this much worse.
 const APART: f64 = 0.08;
+/// How much of a line has to be a part of what was found.
+const EXPLAINED: f64 = 0.6;
 /// Descriptions shorter than this also occur elsewhere, as on relics.
 const TELLING: usize = 14;
 
@@ -163,6 +165,33 @@ fn listed(blocks: &[Block]) -> Vec<String> {
     all.filter(there).map(|e| e.id.clone()).collect()
 }
 
+/// Whether the box of a room has a line that is none of what was found in it.
+/// Without this a reward or affliction that was read badly would look like none.
+fn unexplained(block: &Block, room: &SeenRoom) -> bool {
+    let data = Sekhema::embedded();
+    let is = |id: &str, found: &Option<String>| found.as_deref() == Some(id);
+    let mut known: Vec<Vec<char>> = Vec::new();
+    for k in data.rooms.iter().filter(|k| is(&k.id, &room.kind)) {
+        known.push(plain(&k.name));
+    }
+    for r in data.rewards.iter().filter(|r| is(&r.id, &room.reward)) {
+        known.extend(r.titles.iter().chain(&r.texts).map(|t| plain(t)));
+    }
+    for a in data.afflictions.iter() {
+        if is(&a.id, &room.affliction) {
+            known.push(plain(&format!("입장 시 {} 고난 획득", a.name)));
+            known.push(plain(&a.text));
+        }
+    }
+    if is(UNKNOWN, &room.affliction) {
+        known.push(plain("입장 시 미확인 고난 획득"));
+    }
+    let part_of =
+        |line: &[char], text: &Vec<char>| closest(line, text).is_some_and(|p| p.score >= EXPLAINED);
+    let mut lines = block.lines.iter().filter(|l| l.len() >= 3);
+    lines.any(|line| !known.iter().any(|text| part_of(line, text)))
+}
+
 /// `명예: 812/1,340`.
 fn honour(text: &str) -> Option<f64> {
     let rest = text.split_once("명예")?.1;
@@ -249,6 +278,9 @@ pub fn read(lines: &[ScreenLine]) -> Seen {
         take(|r| &mut r.reward, reward);
         take(|r| &mut r.affliction, affliction);
     }
+    for (block, room) in &mut rooms {
+        room.sure &= !unexplained(block, room);
+    }
     seen.rooms = rooms.into_iter().map(|r| r.1).collect();
     seen
 }
@@ -334,6 +366,22 @@ mod tests {
         // Bronze, silver or gold: the wrong letter is the one that tells.
         let key = read(&tooltip(600.0, &["성배 시련", "룸 열쇠 등장"])).rooms;
         assert!(!key[0].sure);
+    }
+
+    #[test]
+    fn a_line_read_badly_is_not_taken_for_nothing() {
+        let entry = "입장 시 가려진 눈 고난 획득";
+        // As Windows read "상인 등장" from a drawn screen.
+        for garbled in ["사이 드가", "사이 드X卜", "사이 트자"] {
+            let got = read(&tooltip(600.0, &["탈출 시련", garbled, entry])).rooms;
+            assert_eq!(got, [room("escape", "", "veiled_sight", false)]);
+        }
+        let got = read(&tooltip(
+            600.0,
+            &["탈출 시련", "상인 등장", "임즈 서 가러지"],
+        ))
+        .rooms;
+        assert_eq!(got, [room("escape", "merchant", "", false)]);
     }
 
     #[test]
