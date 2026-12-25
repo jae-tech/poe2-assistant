@@ -427,3 +427,36 @@ fn lost_movement_speed_leads_the_changes() {
     );
     assert_eq!(r.deltas[0].stat, "movement_speed");
 }
+
+/// Helmets of equal armour, the new one with fire instead of cold resistance.
+fn swap_resistance(fire: i32, cold: i32, new: &str) -> SlotComparison {
+    let mut p = Profile::named("시험");
+    p.stats.fire_resistance = Some(fire);
+    p.stats.cold_resistance = Some(cold);
+    let old = item("Helmets", "Old", "+28% to Cold Resistance");
+    let new = item("Helmets", "New", &format!("+90 to maximum Life\n{new}"));
+    fit(&new, &p, &worn([(EquipSlot::Helmet, old)]))
+        .slots
+        .remove(0)
+}
+
+#[test]
+fn another_short_resistance_makes_up_for_a_lost_one() {
+    let r = swap_resistance(40, 40, "+29% to Fire Resistance");
+    assert_eq!(r.outlook, Outlook::Better);
+    assert_eq!(r.warnings, ["냉기 저항 40% → 12%, 목표 75% 미달"]);
+    let below = &r.below_target[0];
+    assert_eq!((below.before, below.after), (40.0, 12.0));
+}
+
+#[test]
+fn a_resistance_above_its_target_makes_up_for_nothing() {
+    let r = swap_resistance(75, 40, "+29% to Fire Resistance");
+    assert_eq!(r.outlook, Outlook::Mixed);
+    // Only 5 of the 29 points are of use.
+    let r = swap_resistance(70, 40, "+29% to Fire Resistance");
+    assert_eq!(r.outlook, Outlook::Mixed);
+    let r = swap_resistance(40, 103, "+29% to Fire Resistance");
+    assert_eq!(r.outlook, Outlook::Better);
+    assert!(r.below_target.is_empty());
+}

@@ -19,7 +19,7 @@ use ts_rs::TS;
 #[ts(export)]
 pub enum Outlook {
     Better,
-    /// Better overall, but a target would be missed.
+    /// Better overall, but further from the targets.
     Mixed,
     Similar,
     Worse,
@@ -132,6 +132,9 @@ pub struct SlotComparison {
     pub wants: Vec<String>,
     /// The build file's note names this item.
     pub recommended: bool,
+    /// Resistances the swap lowers to below their target, as the character's
+    /// totals.
+    pub below_target: Vec<StatDelta>,
     /// What speaks for or against it beside the numbers.
     pub reasons: Vec<String>,
     pub warnings: Vec<String>,
@@ -504,9 +507,9 @@ fn compare(
     }
     let change =
         |id: &str| after.get(id).copied().unwrap_or(0.0) - before.get(id).copied().unwrap_or(0.0);
-    let mut target_missed = false;
+    let mut targeted = Targeted::default();
     if let Some(p) = profile {
-        target_missed = check_targets(p, &change, &mut warnings, &mut missing);
+        targeted = check_targets(p, &change, &mut warnings, &mut missing);
         check_other_gear(p, &off, equipment, &change, &mut warnings);
         if build.is_none() {
             missing.push("빌드 유형".to_owned());
@@ -534,7 +537,7 @@ fn compare(
         || (!calculated && (unique || different_weapon))
     {
         Outlook::Unknown
-    } else if score >= NOTICEABLE && target_missed {
+    } else if score >= NOTICEABLE && targeted.missed {
         Outlook::Mixed
     } else if score >= NOTICEABLE {
         Outlook::Better
@@ -557,22 +560,35 @@ fn compare(
             .into_iter()
             .flatten()
             .any(|name| guided.note.contains(name)),
+        below_target: targeted.below,
         reasons: Vec::new(),
         warnings,
         missing,
     }
 }
 
-/// Resistance targets and reserved spirit. Returns whether one is missed
-/// because of this swap.
+/// What a swap does to the player's targets.
+#[derive(Default)]
+struct Targeted {
+    /// Speaks against the swap.
+    missed: bool,
+    /// Resistances the swap lowers to below their target, as totals.
+    below: Vec<StatDelta>,
+}
+
+/// Resistance targets and reserved spirit. The elemental resistances count
+/// together: one may fall as long as the others make up for it. Points above a
+/// target make up for nothing.
 fn check_targets(
     p: &Profile,
     change: &impl Fn(&str) -> f64,
     warnings: &mut Vec<String>,
     missing: &mut Vec<String>,
-) -> bool {
+) -> Targeted {
     let (s, t) = (&p.stats, &p.targets);
-    let mut missed = false;
+    let mut out = Targeted::default();
+    // By how much the elemental resistances fall further short of their targets.
+    let mut elemental = 0.0;
     for (id, label, now, target) in [
         (
             "fire_resistance",
@@ -600,26 +616,44 @@ fn check_targets(
         ),
     ] {
         let delta = change(id);
-        let (Some(target), true) = (target, delta < 0.0) else {
+        let (Some(target), true) = (target, delta != 0.0) else {
             continue;
         };
         let Some(now) = now else {
-            missing.push(format!("현재 {label}"));
+            if delta < 0.0 {
+                missing.push(format!("현재 {label}"));
+            }
             continue;
         };
-        let after = f64::from(now) + delta;
-        if after < f64::from(target) {
-            missed = true;
+        let (before, target) = (f64::from(now), f64::from(target));
+        let after = before + delta;
+        let short = |value: f64| (target - value).max(0.0);
+        let shorter = short(after) - short(before);
+        if id == "chaos_resistance" {
+            out.missed |= shorter > 0.0;
+        } else {
+            elemental += shorter;
+        }
+        if shorter > 0.0 {
             warnings.push(format!("{label} {now}% → {after:.0}%, 목표 {target}% 미달"));
+            out.below.push(StatDelta {
+                stat: id.to_owned(),
+                label: label.to_owned(),
+                percent: true,
+                before,
+                after,
+                matters: true,
+            });
         }
     }
+    out.missed |= elemental > 0.0;
     let spirit = change("spirit");
     if spirit < 0.0 {
         match (s.spirit, s.spirit_reserved) {
             (Some(total), Some(reserved)) => {
                 let after = f64::from(total) + spirit;
                 if after < f64::from(reserved) {
-                    missed = true;
+                    out.missed = true;
                     warnings.push(format!(
                         "정신력 {total} → {after:.0}, 점유량 {reserved}보다 적어 일부 스킬이 비활성화됩니다"
                     ));
@@ -628,7 +662,7 @@ fn check_targets(
             _ => missing.push("정신력과 정신력 점유량".to_owned()),
         }
     }
-    missed
+    out
 }
 
 /// Losing an attribute can make another worn item unusable.

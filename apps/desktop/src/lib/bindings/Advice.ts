@@ -14,4 +14,9 @@ losses: Array<string>,
  * Movement speed the recommended swap costs. Told beside the label and not
  * again in `losses`.
  */
-speedLoss: string | null, };
+speedLoss: string | null, 
+/**
+ * Resistances the recommended swap lowers to below their target. Told
+ * beside the label too.
+ */
+resistanceLoss: string | null, };

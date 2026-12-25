@@ -245,37 +245,42 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
     assert!(judge(80.0).reasons[0].contains("나쁩니다"));
 }
 
-/// What the note of a mace build asks of boots, in its order.
-fn boots_guide() -> build_fit::Guide {
-    let wants = [
-        ("이동 속도", vec!["movement_speed"]),
-        ("생명력", vec!["life"]),
-        (
-            "원소 저항",
-            vec!["fire_resistance", "cold_resistance", "lightning_resistance"],
-        ),
-        ("방어도", vec!["armour", "armour_pct"]),
-    ];
+const SPEED: (&str, &[&str]) = ("이동 속도", &["movement_speed"]);
+/// What the notes of a mace build ask of armour, in their order.
+const SURVIVAL: [(&str, &[&str]); 3] = [
+    ("생명력", &["life"]),
+    (
+        "원소 저항",
+        &["fire_resistance", "cold_resistance", "lightning_resistance"],
+    ),
+    ("방어도", &["armour", "armour_pct"]),
+];
+
+fn guide(slot: EquipSlot, wants: &[(&str, &[&str])]) -> build_fit::Guide {
     let guidance = build_fit::SlotGuidance {
         wants: wants
-            .into_iter()
-            .map(|(l, s)| (l.to_owned(), s.into_iter().map(str::to_owned).collect()))
+            .iter()
+            .map(|(l, s)| {
+                let stats = s.iter().map(|s| (*s).to_owned()).collect();
+                ((*l).to_owned(), stats)
+            })
             .collect(),
         ..Default::default()
     };
     build_fit::Guide {
         build_name: "시험".into(),
-        slots: [(EquipSlot::Boots, guidance)].into(),
+        slots: [(slot, guidance)].into(),
         ..Default::default()
     }
 }
 
 fn swap_boots(old: &str, new: &str) -> Analysis {
     let equipment = [(EquipSlot::Boots, item_parser::parse(old).unwrap())].into();
+    let wants = [&[SPEED], &SURVIVAL[..]].concat();
     let context = Context {
         profile: Some(&me()),
         equipment: &equipment,
-        guide: Some(&boots_guide()),
+        guide: Some(&guide(EquipSlot::Boots, &wants)),
         gems: None,
         global: None,
         filter: None,
@@ -389,4 +394,42 @@ fn the_players_filter_counts_towards_the_sale_value() {
     let demand = |text| judged(&two, text).resale.unwrap().demand;
     assert_eq!(demand("Show"), Demand::Some);
     assert_eq!(demand(base), Demand::High);
+}
+
+/// Two helmets a player compared: much more armour, and fire instead of cold
+/// resistance.
+fn swap_helmets(fire: i32, cold: i32) -> Advice {
+    let old = item_parser::parse(ko!("helmet_rare_cold.txt")).unwrap();
+    let mut profile = Profile::named("나");
+    profile.stats.fire_resistance = Some(fire);
+    profile.stats.cold_resistance = Some(cold);
+    let context = Context {
+        profile: Some(&profile),
+        equipment: &[(EquipSlot::Helmet, old)].into(),
+        guide: Some(&guide(EquipSlot::Helmet, &SURVIVAL)),
+        gems: None,
+        global: None,
+        filter: None,
+    };
+    analyze(ko!("helmet_rare_fire.txt"), &context, |_| Vec::new())
+        .unwrap()
+        .advice
+}
+
+#[test]
+fn a_resistance_that_another_makes_up_for_is_told_beside_the_advice() {
+    let a = swap_helmets(40, 40);
+    assert_eq!(a.action, Action::Wear);
+    assert_eq!(a.resistance_loss.as_deref(), Some("냉기 저항 40% → 12%"));
+    // It is told once.
+    assert!(a.losses.iter().all(|l| !l.contains("냉기 저항")));
+}
+
+#[test]
+fn a_swap_away_from_the_targets_is_not_recommended() {
+    let a = swap_helmets(75, 40);
+    assert_eq!(a.action, Action::Undecided);
+    assert_eq!(a.reasons[0], "냉기 저항 40% → 12%, 목표 75% 미달");
+    assert_eq!(a.resistance_loss, None);
+    assert_eq!(swap_helmets(40, 103).resistance_loss, None);
 }
