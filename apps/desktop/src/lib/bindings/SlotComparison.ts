@@ -23,6 +23,11 @@ wants: Array<string>,
  */
 recommended: boolean, 
 /**
+ * Resistances the swap lowers to below their target, as the character's
+ * totals.
+ */
+belowTarget: Array<StatDelta>, 
+/**
  * What speaks for or against it beside the numbers.
  */
 reasons: Array<string>, warnings: Array<string>, missing: Array<string>, };

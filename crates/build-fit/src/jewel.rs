@@ -192,6 +192,7 @@ impl<'a> Judge<'a> {
             skill_damage: guided.damage.clone(),
             wants: Vec::new(),
             recommended: false,
+            below_target: Vec::new(),
             reasons: Vec::new(),
             warnings: Vec::new(),
             missing: Vec::new(),
@@ -232,9 +233,9 @@ impl<'a> Judge<'a> {
             found.map_or(0.0, StatDelta::change)
         };
         let (mut warnings, mut missing) = (Vec::new(), Vec::new());
-        let mut target_missed = false;
+        let mut targeted = Targeted::default();
         if let Some(p) = profile {
-            target_missed = check_targets(p, &change, &mut warnings, &mut missing);
+            targeted = check_targets(p, &change, &mut warnings, &mut missing);
             check_other_gear(p, &[worn], equipment, &change, &mut warnings);
         }
         if let Some(problem) = &guided.problem {
@@ -253,9 +254,10 @@ impl<'a> Judge<'a> {
         }
         out.warnings.append(&mut warnings);
         out.missing.append(&mut missing);
+        out.below_target = targeted.below;
         out.outlook = if unique || radius || !new.identified || self.build.is_none() {
             Outlook::Unknown
-        } else if out.score >= NOTICEABLE && target_missed {
+        } else if out.score >= NOTICEABLE && targeted.missed {
             Outlook::Mixed
         } else if out.score >= NOTICEABLE {
             Outlook::Better

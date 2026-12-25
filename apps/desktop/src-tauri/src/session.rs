@@ -759,6 +759,7 @@ impl Session {
                 reasons: verdict.reasons,
                 losses: Vec::new(),
                 speed_loss: None,
+                resistance_loss: None,
             };
         }
         Ok(analysis)
