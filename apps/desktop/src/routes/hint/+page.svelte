@@ -47,6 +47,7 @@
     <p class="flex flex-wrap items-baseline gap-x-2.5">
       <strong class="title text-[20px] leading-tight {actionTone[a.advice.action]}">{a.advice.label}</strong>
       {#if a.advice.speedLoss}<strong class="text-[15px] leading-tight text-negative">{a.advice.speedLoss}</strong>{/if}
+      {#if a.advice.resistanceLoss}<strong class="text-[15px] leading-tight text-negative">{a.advice.resistanceLoss}</strong>{/if}
     </p>
     {#if a.advice.reasons.length}<p class="mt-0.5 text-[13px]">{a.advice.reasons[0]}</p>{/if}
     {#if a.advice.losses.length}<p class="text-[13px] text-negative">나빠지는 점: {a.advice.losses.slice(0, 2).join(', ')}</p>{/if}

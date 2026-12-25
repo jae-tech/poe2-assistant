@@ -38,6 +38,7 @@ fn slot(outlook: Outlook) -> SlotComparison {
         skill_damage: Vec::new(),
         wants: Vec::new(),
         recommended: false,
+        below_target: Vec::new(),
         reasons: Vec::new(),
         warnings: Vec::new(),
         missing: Vec::new(),

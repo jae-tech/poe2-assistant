@@ -42,6 +42,9 @@ pub struct Advice {
     /// Movement speed the recommended swap costs. Told beside the label and not
     /// again in `losses`.
     pub speed_loss: Option<String>,
+    /// Resistances the recommended swap lowers to below their target. Told
+    /// beside the label too.
+    pub resistance_loss: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -241,6 +244,7 @@ fn advise(
         return Advice {
             losses,
             speed_loss: slot.deltas.iter().find(|d| is_slower(d)).map(stat_line),
+            resistance_loss: resistance_loss(slot),
             ..advice(action, reasons)
         };
     }
@@ -369,11 +373,21 @@ fn advice(action: Action, mut reasons: Vec<String>) -> Advice {
         reasons,
         losses: Vec::new(),
         speed_loss: None,
+        resistance_loss: None,
     }
 }
 
 fn is_slower(d: &StatDelta) -> bool {
     d.stat == "movement_speed" && d.change() < 0.0
+}
+
+/// `None` where missing the target is the first reason already.
+fn resistance_loss(slot: &SlotComparison) -> Option<String> {
+    let lines = slot.below_target.iter();
+    let lines: Vec<_> = lines
+        .map(|d| format!("{} {:.0}% → {:.0}%", d.label, d.before, d.after))
+        .collect();
+    (slot.outlook == Outlook::Better && !lines.is_empty()).then(|| lines.join(", "))
 }
 
 fn stat_line(d: &StatDelta) -> String {
@@ -407,10 +421,13 @@ fn changes(slot: &SlotComparison) -> (Vec<String>, Vec<String>) {
         let text = format!("무기 DPS {:.0} → {:.0}", d.before, d.after);
         (d.after - d.before, text)
     });
+    let told = |d: &StatDelta| {
+        slot.outlook == Outlook::Better && slot.below_target.iter().any(|b| b.stat == d.stat)
+    };
     let stats = slot
         .deltas
         .iter()
-        .filter(|d| d.matters && !is_slower(d))
+        .filter(|d| d.matters && !is_slower(d) && !told(d))
         .map(|d| (d.change(), stat_line(d)));
     let (up, down): (Vec<_>, Vec<_>) = skills
         .chain(dps)
