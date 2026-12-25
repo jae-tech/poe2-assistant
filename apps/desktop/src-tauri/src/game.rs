@@ -15,14 +15,11 @@ use sysinfo::{ProcessRefreshKind, ProcessesToUpdate, System};
 use tauri::{AppHandle, Emitter, Manager, Url};
 use ts_rs::TS;
 
-/// The first is the Kakao client as seen on a real PC; the rest are guesses.
-const PROCESSES: &[&str] = &[
-    "PathOfExile_KG.exe",
-    "PathOfExile2_KG.exe",
-    "PathOfExile2.exe",
-    "PathOfExile.exe",
-    "PathOfExileSteam.exe",
-];
+/// Every client's program starts with this: `PathOfExile_KG.exe`,
+/// `PathOfExile_x64_KG.exe`, `PathOfExileSteam.exe` and so on.
+const PROGRAM: &str = "pathofexile";
+/// Programs of the same name that are not the game itself.
+const NOT_THE_GAME: &[&str] = &["setup", "launcher", "crash"];
 const LOG_FILE: &str = "logs/KakaoClient.txt";
 const IDLE_PAUSE: Duration = Duration::from_secs(5);
 const START_PAUSE: Duration = Duration::from_secs(2);
@@ -213,8 +210,14 @@ fn game_runs() -> bool {
 }
 
 fn is_game(process: &sysinfo::Process) -> bool {
-    let name = process.name().to_string_lossy();
-    PROCESSES.iter().any(|w| name.eq_ignore_ascii_case(w))
+    is_game_name(&process.name().to_string_lossy())
+}
+
+fn is_game_name(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with(PROGRAM)
+        && name.ends_with(".exe")
+        && !NOT_THE_GAME.iter().any(|other| name.contains(other))
 }
 
 /// The window that gets the keys right now, and its program.
@@ -325,4 +328,36 @@ pub fn watch(app: AppHandle) {
             std::thread::sleep(if starting { START_PAUSE } else { IDLE_PAUSE });
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_client_is_the_game() {
+        for name in [
+            "PathOfExile_KG.exe",
+            "PathOfExile_x64_KG.exe",
+            "PathOfExile2_KG.exe",
+            "PathOfExileSteam.exe",
+            "PathOfExile_x64Steam.exe",
+            "pathofexile.exe",
+        ] {
+            assert!(is_game_name(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn other_programs_are_not_the_game() {
+        for name in [
+            "PathOfExile2_Setup.exe",
+            "PathOfExileLauncher.exe",
+            "poe2-companion.exe",
+            "chrome.exe",
+            "",
+        ] {
+            assert!(!is_game_name(name), "{name}");
+        }
+    }
 }
