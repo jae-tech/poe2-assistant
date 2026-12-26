@@ -93,6 +93,11 @@ export const demandTone: Record<Demand, string> = {
   unknown: 'text-muted'
 };
 
+export const itemLinks = [
+  { href: '/items', label: '아이템 분석' },
+  { href: '/items/stash', label: '창고 정리' }
+];
+
 export const shownTone: Record<Shown, string> = {
   emphasized: 'text-accent',
   plain: 'text-text',

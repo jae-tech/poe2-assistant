@@ -45,15 +45,15 @@ enum Use {
 }
 
 #[derive(Debug, Deserialize)]
-struct Want {
-    label: String,
+pub(crate) struct Want {
+    pub(crate) label: String,
     percent: bool,
     /// How often each stat counts towards the number.
-    stats: BTreeMap<String, f64>,
+    pub(crate) stats: BTreeMap<String, f64>,
     /// The highest of the stats counts, where buyers have no use for the sum.
     #[serde(default)]
     best: bool,
-    good: f64,
+    pub(crate) good: f64,
     great: Option<f64>,
     /// Who looks for it. Everyone when missing.
     #[serde(rename = "use")]
@@ -61,12 +61,12 @@ struct Want {
 }
 
 #[derive(Debug, Deserialize)]
-struct Group {
-    classes: Vec<ItemClass>,
+pub(crate) struct Group {
+    pub(crate) classes: Vec<ItemClass>,
     /// Without at least one of these the item seldom sells.
     #[serde(default)]
-    needs: Vec<String>,
-    wants: Vec<Want>,
+    pub(crate) needs: Vec<String>,
+    pub(crate) wants: Vec<Want>,
 }
 
 #[derive(Deserialize)]
@@ -77,7 +77,7 @@ struct File {
 /// A good number counts once, a great one twice.
 const HIGH_POINTS: u32 = 3;
 
-fn groups() -> &'static [Group] {
+pub(crate) fn groups() -> &'static [Group] {
     static GROUPS: OnceLock<Vec<Group>> = OnceLock::new();
     GROUPS.get_or_init(|| {
         let file: File = serde_json::from_str(include_str!("../data/resale.json"))

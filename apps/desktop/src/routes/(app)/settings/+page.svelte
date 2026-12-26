@@ -79,6 +79,15 @@
         </span>
       </span>
     </label>
+    <label class="flex items-start gap-3">
+      <input class="mt-1 accent-accent" type="checkbox" bind:checked={view.settings.copyPrice} />
+      <span>
+        복사한 아이템 정보에 시세 추가
+        <span class="block text-[13px] text-muted">
+          게임에서 Ctrl+C로 복사한 글의 맨 아래에 poe.ninja 시세를 한 줄 덧붙입니다. 고유 아이템과 화폐류만 해당하며, 희귀 장비는 시세가 없어 그대로 둡니다.
+        </span>
+      </span>
+    </label>
     <label class="flex items-center gap-4">
       <span class="flex-1">오버레이 배경 불투명도</span>
       <input class="w-56 accent-accent" type="range" min="70" max="100" bind:value={view.settings.overlayOpacity} />

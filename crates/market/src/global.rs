@@ -30,6 +30,17 @@ impl GlobalPrice {
         };
         format!("{amount} {}", self.currency)
     }
+
+    /// For a text that is read outside the app. `each` is for things that
+    /// come in stacks, and `clock` is when the price was asked for.
+    pub fn told_elsewhere(&self, each: bool, clock: &str) -> String {
+        let each = if each { "1개당 " } else { "" };
+        let listings = self
+            .listings
+            .map_or(String::new(), |n| format!(", 매물 {n}개"));
+        let (price, league) = (self.text(), &self.league);
+        format!("{each}약 {price} (poe.ninja 글로벌 시세, {league}{listings}, {clock} 기준)")
+    }
 }
 
 /// An item by its English names, which is what poe.ninja uses.
@@ -230,6 +241,26 @@ mod tests {
         assert_eq!(
             price(UNIQUES, "Quecholli", "Runeforged Crumbling Maul"),
             Some((2.5, "신성한 오브".into(), Some(26)))
+        );
+    }
+
+    #[test]
+    fn a_price_says_where_it_is_from() {
+        let mut price = GlobalPrice {
+            amount: 2.5,
+            currency: "신성한 오브".into(),
+            league: "Standard".into(),
+            listings: Some(26),
+            at: 7,
+        };
+        assert_eq!(
+            price.told_elsewhere(false, "14:05"),
+            "약 2.5 신성한 오브 (poe.ninja 글로벌 시세, Standard, 매물 26개, 14:05 기준)"
+        );
+        price.listings = None;
+        assert_eq!(
+            price.told_elsewhere(true, "14:05"),
+            "1개당 약 2.5 신성한 오브 (poe.ninja 글로벌 시세, Standard, 14:05 기준)"
         );
     }
 

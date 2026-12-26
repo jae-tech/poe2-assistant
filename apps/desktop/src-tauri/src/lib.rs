@@ -60,6 +60,7 @@ impl ReadClipboard for SystemClipboard<'_> {
             .read_text()
             .ok()
             .filter(|t| !t.trim().is_empty())
+            .map(|t| item_parser::without_price(&t).to_owned())
     }
 }
 
@@ -102,13 +103,28 @@ async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
     app.emit("data-changed", ())
 }
 
-/// The open overlay follows what the player copies.
-async fn follow_copy(app: &AppHandle) -> tauri::Result<()> {
+/// Adds the item's price to the text the player copied, unless something else
+/// was copied by the time the price is here.
+async fn add_price(app: AppHandle, copy: copied::Copy, raw: String) {
+    let session = app.state::<Session>();
+    if let Some(price) = session.price_elsewhere(&raw, copied::clock).await {
+        copied::replace(copy, &item_parser::with_price(&raw, &price));
+    }
+}
+
+/// The open overlay follows what the player copies. `copy` is there if that
+/// was in the game.
+async fn follow_copy(app: &AppHandle, copy: Option<copied::Copy>) -> tauri::Result<()> {
     let session = app.state::<Session>();
     let Some(raw) = session.take_copied(&SystemClipboard(app)) else {
         return Ok(());
     };
     app.state::<Updates>().used();
+    if let Some(copy) = copy
+        && commands::load_settings(&session).await.copy_price
+    {
+        tauri::async_runtime::spawn(add_price(app.clone(), copy, raw.clone()));
+    }
     app.emit_to(overlay::LABEL, "overlay-changed", ())?;
     if let Err(e) = session.analyze_and_remember(&raw).await {
         eprintln!("copied: {e}");
@@ -117,16 +133,20 @@ async fn follow_copy(app: &AppHandle) -> tauri::Result<()> {
 }
 
 /// Without the overlay, a copy in the game shows a short verdict at the mouse.
-async fn hint_at_copy(app: &AppHandle) -> tauri::Result<()> {
+async fn hint_at_copy(app: &AppHandle, copy: copied::Copy) -> tauri::Result<()> {
     let session = app.state::<Session>();
-    if !commands::load_settings(&session).await.copy_hint {
+    let settings = commands::load_settings(&session).await;
+    if !settings.copy_hint && !settings.copy_price {
         return Ok(());
     }
     let Some(raw) = session.take_copied(&SystemClipboard(app)) else {
         return Ok(());
     };
     app.state::<Updates>().used();
-    let hinted = hint::begin(app).is_some();
+    if settings.copy_price {
+        tauri::async_runtime::spawn(add_price(app.clone(), copy, raw.clone()));
+    }
+    let hinted = settings.copy_hint && hint::begin(app).is_some();
     if let Err(e) = session.analyze_and_remember(&raw).await {
         eprintln!("copied: {e}");
     }
@@ -319,6 +339,10 @@ pub fn run() {
             commands::step_trade_page,
             commands::trade_page_host,
             commands::recent_items,
+            commands::stash_searches,
+            commands::copy_search,
+            commands::copied_items,
+            commands::clear_copied_items,
             commands::saved_items,
             commands::save_item,
             commands::delete_saved_item,

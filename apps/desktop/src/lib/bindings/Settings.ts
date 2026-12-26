@@ -15,6 +15,10 @@ overlayOpacity: number,
  */
 copyHint: boolean, 
 /**
+ * Copying an item in the game adds its price to the copied text.
+ */
+copyPrice: boolean, 
+/**
  * Also confirm Kakao's notice about reading PC data when starting.
  */
 confirmPc: boolean, 

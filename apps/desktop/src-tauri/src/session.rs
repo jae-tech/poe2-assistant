@@ -9,7 +9,7 @@ use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
 use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity, Resistances};
 use game_log::{Happening, Seen};
-use market::EnglishName;
+use market::{EnglishName, GlobalPrice};
 use persistence::{Store, StoreError, now};
 use pob::Character;
 use roadmap::{Confirmed, Taken};
@@ -177,9 +177,13 @@ fn sekhema_key(profile: Option<i64>) -> String {
 const RELICS: &str = "relics";
 
 const MAX_RECENT: usize = 20;
+/// About as much as two stash tabs hold.
+const MAX_COPIED: usize = 300;
 /// How long a result waits for Path of Building. What is not ready by then
 /// arrives later through a refresh.
 const PATIENCE: Duration = Duration::from_millis(1500);
+/// The first item of a kind can need several lists of prices.
+const PRICE_PATIENCE: Duration = Duration::from_secs(30);
 
 /// Starting Path of Building can take this long.
 const PREPARING: Duration = Duration::from_secs(90);
@@ -202,6 +206,9 @@ pub struct Session {
     pub filters: Filters,
     prices: Prices,
     recent: Mutex<Vec<Recent>>,
+    /// What was copied since the list was last cleared, the last first, as it
+    /// was judged then. Judging hundreds again on every change takes too long.
+    copied: Mutex<Vec<ListedItem>>,
     shown: Mutex<Option<Shown>>,
     /// The area the game's log named last.
     area: Mutex<Option<String>>,
@@ -303,6 +310,7 @@ impl Session {
             filters: Filters::default(),
             prices,
             recent: Mutex::default(),
+            copied: Mutex::default(),
             shown: Mutex::default(),
             area: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
@@ -836,6 +844,36 @@ impl Session {
         self.analyze_until(raw, Instant::now() + PATIENCE).await
     }
 
+    async fn global_price(
+        &self,
+        item: &Item,
+        league: &str,
+        deadline: Instant,
+    ) -> Option<GlobalPrice> {
+        if !crate::prices::has_one(item) {
+            return None;
+        }
+        let (name, base) = self.judge.english(item).await?;
+        let asked = EnglishName { name, base };
+        self.prices.of(item, asked, league, deadline).await
+    }
+
+    /// What `raw` costs, in words for a text that is read outside the app.
+    /// Waits longer than a verdict does, since nobody is looking at it.
+    pub async fn price_elsewhere(
+        &self,
+        raw: &str,
+        clock: impl Fn(i64) -> String,
+    ) -> Option<String> {
+        let item = item_parser::parse(raw).ok()?;
+        let active = self.store.active_profile().await.ok().flatten();
+        let league = active.map(|p| p.league).unwrap_or_default();
+        let deadline = Instant::now() + PRICE_PATIENCE;
+        let price = self.global_price(&item, &league, deadline).await?;
+        let each = item.rarity != Rarity::Unique;
+        Some(price.told_elsewhere(each, &clock(price.at)))
+    }
+
     async fn analyze_until(&self, raw: &str, deadline: Instant) -> Result<Analysis, String> {
         let item = item_parser::parse(raw).map_err(|e| e.to_string())?;
         let prices = self
@@ -867,16 +905,7 @@ impl Session {
             _ => None,
         };
         let league = profile.as_ref().map_or("", |p| p.league.as_str());
-        let global = match crate::prices::has_one(&item) {
-            true => match self.judge.english(&item).await {
-                Some((name, base)) => {
-                    let asked = EnglishName { name, base };
-                    self.prices.of(&item, asked, league, deadline).await
-                }
-                None => None,
-            },
-            false => None,
-        };
+        let global = self.global_price(&item, league, deadline).await;
         let filter = match item.goods {
             None => {
                 let base = self.judge.base_name(&item).await;
@@ -934,7 +963,27 @@ impl Session {
             },
         );
         recent.truncate(MAX_RECENT);
+        drop(recent);
+        let mut copied = self.copied.lock().unwrap();
+        copied.retain(|c| c.analysis.item_key != analysis.item_key);
+        copied.insert(
+            0,
+            ListedItem {
+                id: None,
+                at: now(),
+                analysis: analysis.clone(),
+            },
+        );
+        copied.truncate(MAX_COPIED);
         Ok(analysis)
+    }
+
+    pub fn copied(&self) -> Vec<ListedItem> {
+        self.copied.lock().unwrap().clone()
+    }
+
+    pub fn clear_copied(&self) {
+        self.copied.lock().unwrap().clear();
     }
 
     /// One hotkey press: exactly one clipboard read, whatever it holds.
@@ -1057,6 +1106,7 @@ impl Session {
 
     pub fn forget(&self) {
         self.recent.lock().unwrap().clear();
+        self.clear_copied();
         *self.shown.lock().unwrap() = None;
     }
 }
@@ -1530,6 +1580,39 @@ mod tests {
         block_on(s.analyze_and_remember(RING)).unwrap();
         block_on(s.analyze_and_remember(RING)).unwrap();
         assert_eq!(block_on(s.recent()).len(), 1);
+    }
+
+    #[test]
+    fn copied_items_stay_listed_until_cleared() {
+        const STAFF: &str =
+            include_str!("../../../../crates/item-parser/tests/fixtures/ko/staff_rare.txt");
+        let s = session();
+        for raw in [RING, STAFF, RING] {
+            block_on(s.analyze_and_remember(raw)).unwrap();
+        }
+        let classes: Vec<_> = s.copied().iter().map(|c| c.analysis.item.class).collect();
+        assert_eq!(classes, [domain::ItemClass::Ring, domain::ItemClass::Staff]);
+        s.clear_copied();
+        assert!(s.copied().is_empty());
+        assert_eq!(block_on(s.recent()).len(), 2);
+    }
+
+    #[test]
+    fn an_added_price_does_not_list_an_item_twice() {
+        const ORB: &str = "아이템 종류: 중첩 가능 화폐\r\n아이템 희귀도: 화폐\r\n신성한 오브\r\n--------\r\n중첩 개수: 3/20\r\n--------\r\n무작위 수치 재설정\r\n";
+        let s = session();
+        for raw in [ORB, RING] {
+            let priced = item_parser::with_price(raw, "약 3 엑잘티드 오브 (poe.ninja)");
+            s.clear_copied();
+            // The copy, then the hotkey on the text with the price, then a
+            // paste into the app.
+            block_on(s.analyze_and_remember(raw)).unwrap();
+            block_on(s.analyze_and_remember(item_parser::without_price(&priced))).unwrap();
+            block_on(s.analyze_and_remember(&priced)).unwrap();
+            let copied = s.copied();
+            assert_eq!(copied.len(), 1);
+            assert!(!copied[0].analysis.item.raw.contains("시세:"));
+        }
     }
 
     #[test]

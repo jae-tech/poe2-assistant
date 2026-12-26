@@ -33,6 +33,7 @@ import type { Altar } from './bindings/Altar';
 import type { RelicsView } from './bindings/RelicsView';
 import type { SekhemaRun } from './bindings/SekhemaRun';
 import type { SekhemaView } from './bindings/SekhemaView';
+import type { StashSearch } from './bindings/StashSearch';
 import type { UpdateView } from './bindings/UpdateView';
 
 export const api = {
@@ -50,6 +51,10 @@ export const api = {
   stepTradePage: (step: PageStep) => invoke<void>('step_trade_page', { step }),
   tradePageHost: () => invoke<string | null>('trade_page_host'),
   recentItems: () => invoke<ListedItem[]>('recent_items'),
+  stashSearches: () => invoke<StashSearch[]>('stash_searches'),
+  copySearch: (text: string) => invoke<void>('copy_search', { text }),
+  copiedItems: () => invoke<ListedItem[]>('copied_items'),
+  clearCopiedItems: () => invoke<void>('clear_copied_items'),
   savedItems: () => invoke<ListedItem[]>('saved_items'),
   saveItem: (raw: string) => invoke<void>('save_item', { raw }),
   deleteSavedItem: (id: number) => invoke<void>('delete_saved_item', { id }),
