@@ -28,6 +28,7 @@ pub enum StepKind {
     Passives,
     Rewards,
     Trial,
+    Endgame,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, TS)]

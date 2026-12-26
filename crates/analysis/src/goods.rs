@@ -4,7 +4,7 @@
 //! it is. The app adds only what the item cannot know: the build and the
 //! registered equipment.
 
-use crate::{Action, Advice, Context, advice, enhance_advice};
+use crate::{Action, Advice, Context, advice, enhance_advice, waystone};
 use data_catalog::Catalog;
 use domain::*;
 use enhance::EnhanceKind;
@@ -65,7 +65,7 @@ pub fn advise(
         GoodsKind::SkillGem | GoodsKind::SupportGem => gem(item, context),
         GoodsKind::UncutSkillGem | GoodsKind::UncutSpiritGem => uncut(context, false),
         GoodsKind::UncutSupportGem => uncut(context, true),
-        GoodsKind::Waystone => waystone(item),
+        GoodsKind::Waystone => waystone::advise(item, context.orbs.as_ref()),
         GoodsKind::Tablet => (Action::Keep, "지도에 효과를 더할 때 사용", does(item)),
         GoodsKind::MapFragment | GoodsKind::PinnacleKey | GoodsKind::Breachstone => {
             (Action::Keep, "특별한 전투에 입장", does(item))
@@ -95,8 +95,8 @@ pub fn advise(
             vec!["앱이 아직 모르는 종류라 아이템 설명만 보여 드립니다".to_owned()],
         ),
     };
-    // A quest item cannot be traded.
-    if kind != GoodsKind::Quest {
+    // A quest item cannot be traded, and what to use on a waystone needs the room.
+    if kind != GoodsKind::Quest && (kind != GoodsKind::Waystone || context.global.is_some()) {
         reasons.truncate(2);
         reasons.push(match &usage.total {
             Some(total) => format!("글로벌 시세는 {total}입니다"),
@@ -109,7 +109,7 @@ pub fn advise(
     }
 }
 
-type Told = (Action, &'static str, Vec<String>);
+pub(crate) type Told = (Action, &'static str, Vec<String>);
 
 /// The first sentence is the effect; how to use it comes after.
 fn does(item: &Item) -> Vec<String> {
@@ -276,66 +276,4 @@ fn uncut(context: &Context, support: bool) -> Told {
         label,
         vec![format!("빌드에서 쓰는 젬: {list}")],
     )
-}
-
-/// Words of modifiers that kill characters, whatever they are built for.
-const DANGERS: [(&[&str], &str); 7] = [
-    (
-        &["플레이어 저항 최대치", "maximum Player Resistances"],
-        "저항 최대치 감소",
-    ),
-    (&["원소 저항 관통", "Penetrates"], "저항 관통"),
-    (
-        &["몬스터의 치명타", "increased Critical Hit Chance"],
-        "몬스터 치명타",
-    ),
-    (
-        &[
-            "생명력 및 에너지 보호막 회복 속도",
-            "less Recovery Rate of Life",
-        ],
-        "회복 속도 감소",
-    ),
-    (
-        &["공격, 시전 및 이동 속도", "Attack, Cast and Movement Speed"],
-        "몬스터 속도 증가",
-    ),
-    (
-        &[
-            "피해로 줌",
-            "몬스터 피해 ",
-            "of Damage as Extra",
-            "increased Monster Damage",
-        ],
-        "몬스터 피해 증가",
-    ),
-    (
-        &["플라스크 충전량", "reduced Flask Charges"],
-        "플라스크 충전 감소",
-    ),
-];
-
-fn waystone(item: &Item) -> Told {
-    let lines = item.mods.iter().flat_map(|m| &m.lines);
-    let lines: Vec<&str> = lines.map(|l| l.text.as_str()).collect();
-    let found: Vec<&str> = DANGERS
-        .iter()
-        .filter(|(words, _)| lines.iter().any(|l| words.iter().any(|w| l.contains(w))))
-        .map(|(_, name)| *name)
-        .collect();
-    if !item.identified {
-        let why = "감정하지 않아 위험한 옵션이 있는지 알 수 없습니다".to_owned();
-        return (Action::Undecided, "지도 입장", vec![why]);
-    }
-    if found.is_empty() {
-        let why = "특히 위험한 옵션은 없습니다".to_owned();
-        return (Action::Keep, "지도 입장", vec![why]);
-    }
-    let why = format!("위험한 옵션: {}", found.join(", "));
-    let label = if found.len() > 1 {
-        "주의해서 입장"
-    } else {
-        "지도 입장"
-    };
-    (Action::Undecided, label, vec![why])
 }

@@ -64,7 +64,7 @@ fn the_next_trial_waits_for_its_level() {
     assert_eq!(at_60[0].text, "전직 포인트 6점까지 올리기");
     let late = steps(50, &having(Some(2), &done));
     assert_eq!(late[0].text, "전직 포인트 4점까지 올리기");
-    assert!(steps(90, &having(Some(8), &done)).is_empty());
+    assert!(steps(64, &having(Some(8), &done)).is_empty());
 }
 
 #[test]
@@ -262,4 +262,36 @@ fn resistances_from_quests_count_once_the_character_has_them() {
     // The player takes it back.
     p.rewards.remove("a4-tawhoa");
     assert_eq!(resistances(48, &p).rewards.lightning, 0);
+}
+
+#[test]
+fn the_endgame_goes_on_after_the_last_step_done() {
+    let steps_after = |id: Option<&str>| {
+        let progress = Progress {
+            endgame: id.map(str::to_owned),
+            ..having(Some(8), &all_up_to(100))
+        };
+        steps(72, &progress)
+    };
+    let guide = Endgame::embedded();
+    assert!(guide.steps.is_sorted_by_key(|s| s.tier));
+    let ids: BTreeSet<_> = guide.steps.iter().map(|s| &s.id).collect();
+    assert_eq!(ids.len(), guide.steps.len());
+
+    let asked = steps_after(None);
+    assert_eq!(asked[0].kind, StepKind::Endgame);
+    assert_eq!(asked[0].text, "엔드게임을 어디까지 했는지 표시하기");
+    let first = &guide.steps[0].id;
+    assert_eq!(steps_after(Some(first))[0].text, guide.steps[1].goal);
+    let last = &guide.steps.last().unwrap().id;
+    assert!(steps_after(Some(last)).is_empty());
+}
+
+#[test]
+fn an_endgame_step_of_another_version_is_dropped() {
+    let progress = Progress {
+        endgame: Some("gone".into()),
+        ..Default::default()
+    };
+    assert_eq!(progress.checked().endgame, None);
 }

@@ -22,6 +22,7 @@ import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
 import type { Room } from './bindings/Room';
 import type { Confirmed } from './bindings/Confirmed';
+import type { EndgameView } from './bindings/EndgameView';
 import type { Progress } from './bindings/Progress';
 import type { Roadmap } from './bindings/Roadmap';
 import type { FilterView } from './bindings/FilterView';
@@ -84,6 +85,7 @@ export const api = {
   passivesView: () => invoke<PassivesView | null>('passives_view'),
   bestMods: (slot: EquipSlot) => invoke<BestModsView | null>('best_mods', { slot }),
   campaignView: () => invoke<CampaignView>('campaign_view'),
+  endgameView: () => invoke<EndgameView>('endgame_view'),
   saveProgress: (progress: Progress) => invoke<void>('save_progress', { progress }),
   trialView: () => invoke<TrialView>('trial_view'),
   saveTrial: (run: Run) => invoke<void>('save_trial', { run }),

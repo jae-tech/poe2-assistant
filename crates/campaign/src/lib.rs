@@ -14,8 +14,10 @@ use std::sync::LazyLock;
 use ts_rs::TS;
 
 mod bosses;
+mod endgame;
 
 pub use bosses::{Attack, Boss, BossGuide, Phase};
+pub use endgame::{Combo, Endgame, EndgameStep, StoneRule};
 
 #[derive(Debug, Clone, Deserialize, Serialize, TS)]
 #[serde(rename_all = "camelCase")]
@@ -98,6 +100,8 @@ pub struct Progress {
     pub rewards: BTreeSet<String>,
     /// Ascendancy points earned, if the player said so.
     pub points: Option<u32>,
+    /// The last step of the endgame that is done, with all before it.
+    pub endgame: Option<String>,
     /// What the game's log has told so far. It is taken over only once, so
     /// the player can correct it.
     pub from_log: Found,
@@ -214,6 +218,9 @@ impl Progress {
         self.points = self
             .points
             .filter(|p| *p == 0 || data.ascents.iter().any(|a| a.points == *p));
+        self.endgame = self
+            .endgame
+            .filter(|id| Endgame::embedded().steps.iter().any(|s| s.id == *id));
         self
     }
 }
@@ -367,6 +374,23 @@ pub fn steps(level: u32, progress: &Progress) -> Vec<Step> {
                 .map(|r| format!("{}: {} (시련 수 {})", r.trial, r.ticket, r.count))
                 .collect(),
             urgency: 0.95,
+        });
+    }
+    if level >= ACTS[ENDGAME as usize - 1]
+        && let Some(next) = Endgame::embedded().next(progress.endgame.as_deref())
+    {
+        let (text, details) = match progress.endgame {
+            Some(_) => (next.goal.clone(), next.how.clone()),
+            None => (
+                "엔드게임을 어디까지 했는지 표시하기".to_owned(),
+                vec!["표시해 두면 다음에 할 일을 알려 드립니다.".to_owned()],
+            ),
+        };
+        steps.push(Step {
+            kind: StepKind::Endgame,
+            text,
+            details,
+            urgency: 0.9,
         });
     }
     steps

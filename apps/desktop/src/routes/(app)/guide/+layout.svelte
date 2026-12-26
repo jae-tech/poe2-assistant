@@ -4,6 +4,7 @@
   let { children } = $props();
   const links = [
     { href: '/guide', label: '퀘스트와 전직 시련' },
+    { href: '/guide/endgame', label: '엔드게임' },
     { href: '/guide/bosses', label: '보스 공략' },
     { href: '/guide/chaos', label: '혼돈의 시련 선택지' },
     { href: '/guide/sekhema', label: '세케마의 시련 방' },

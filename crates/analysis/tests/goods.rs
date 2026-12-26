@@ -2,7 +2,7 @@
 
 use analysis::*;
 use domain::*;
-use market::GlobalPrice;
+use market::{GlobalPrice, OrbCosts};
 
 struct Player {
     profile: Profile,
@@ -43,6 +43,7 @@ impl Player {
             gems: Some(&self.gems),
             global,
             filter: None,
+            orbs: None,
         };
         analyze(&raw, &context, |_| Vec::new()).unwrap()
     }
@@ -126,6 +127,7 @@ fn a_waystone_warns_of_what_kills() {
         gems: None,
         global: None,
         filter: None,
+        orbs: None,
     };
     let a = analyze(&raw, &context, |_| Vec::new()).unwrap();
     assert_eq!(a.advice.label, "주의해서 입장");
@@ -140,4 +142,67 @@ fn a_quest_item_is_never_thrown_away() {
     let a = Player::new().look("퀘스트 아이템", "시험용 열쇠", None);
     assert_eq!(a.advice.label, "버리지 마세요");
     assert!(!a.advice.reasons.iter().any(|r| r.contains("시세")));
+}
+
+fn waystone(rarity: &str, tier: u32, mods: &[&str], orbs: Option<OrbCosts>) -> Advice {
+    let me = Player::new();
+    let mods: String = mods
+        .iter()
+        .map(|m| format!("{{ 접두어 속성 부여 \"가\" (등급: 1) }}\n{m}\n무리 규모 8% 증폭\n"))
+        .collect();
+    let raw = format!(
+        "아이템 종류: 경로석\n아이템 희귀도: {rarity}\n경로석 ({tier}등급)\n--------\n경로석 등급: {tier}\n--------\n아이템 레벨: 70\n--------\n{mods}"
+    );
+    let context = Context {
+        profile: Some(&me.profile),
+        equipment: &me.equipment,
+        guide: None,
+        gems: None,
+        global: None,
+        filter: None,
+        orbs,
+    };
+    analyze(&raw, &context, |_| Vec::new()).unwrap().advice
+}
+
+const ORBS: OrbCosts = OrbCosts {
+    two_mods: 0.5,
+    augmentation: 0.24,
+    alchemy: 1.23,
+};
+const HARMLESS: &str = "지역에 얼음 지대 존재";
+
+#[test]
+fn a_white_waystone_gets_the_cheapest_useful_orbs() {
+    let a = waystone("일반", 8, &[], Some(ORBS));
+    assert_eq!(a.label, "진화 + 확장의 오브 추천");
+    assert_eq!(a.reasons[0], "옵션 2개가 붙습니다 (약 0.5엑잘)");
+    assert!(a.reasons[1].ends_with("연금술의 오브 (약 1.2엑잘)"));
+    let cheap = OrbCosts {
+        alchemy: 0.4,
+        ..ORBS
+    };
+    assert_eq!(
+        waystone("일반", 8, &[], Some(cheap)).label,
+        "연금술의 오브 추천"
+    );
+    // Without prices the advice stays, without numbers.
+    let a = waystone("일반", 8, &[], None);
+    assert_eq!(a.reasons[0], "옵션 2개가 붙습니다");
+}
+
+#[test]
+fn a_blue_waystone_is_filled_or_used() {
+    let label = |mods: &[&str]| waystone("마법", 8, mods, Some(ORBS)).label;
+    assert_eq!(label(&[HARMLESS]), "확장의 오브 추천");
+    assert_eq!(label(&[HARMLESS, HARMLESS]), "그대로 사용");
+}
+
+#[test]
+fn exalted_orbs_are_only_for_the_highest_tier() {
+    let why = |tier| waystone("희귀", tier, &[HARMLESS; 4], Some(ORBS)).reasons;
+    assert!(why(10)[0].contains("아끼세요"));
+    assert!(why(15)[0].contains("옵션 6개를 채우면"));
+    let full = waystone("희귀", 15, &[HARMLESS; 6], Some(ORBS));
+    assert!(full.reasons[0].contains("부활할 수 없습니다"));
 }

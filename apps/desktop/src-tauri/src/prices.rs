@@ -5,7 +5,7 @@
 //! list at most once an hour, which is how often they change.
 
 use domain::{Item, ItemClass, Rarity};
-use market::{EnglishName, GlobalPrice, PriceTable};
+use market::{EnglishName, GlobalPrice, OrbCosts, PriceTable};
 use persistence::now;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -21,6 +21,7 @@ const FRESH: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(5 * 60);
 const TIMEOUT: Duration = Duration::from_secs(15);
 
+const EXCHANGE_PATH: &str = "exchange/current/overview";
 const EXCHANGE: &[&str] = &[
     "Currency",
     "Runes",
@@ -51,7 +52,7 @@ pub fn has_one(item: &Item) -> bool {
 /// The lists that can hold the item, the likeliest first.
 fn lists(item: &Item) -> (&'static str, &'static [&'static str]) {
     if item.rarity != Rarity::Unique {
-        return ("exchange/current/overview", EXCHANGE);
+        return (EXCHANGE_PATH, EXCHANGE);
     }
     let lists: &[&str] = match item.class {
         ItemClass::Ring | ItemClass::Amulet | ItemClass::Belt => &["UniqueAccessories"],
@@ -148,25 +149,41 @@ impl Site {
     ) -> Option<T> {
         let (path, names) = lists(item);
         for &name in names {
-            let mut lists = self.lists.lock().await;
-            let key = (league.to_owned(), name);
-            if !lists.prices.get(&key).is_some_and(Kept::is_current) {
-                let query = [("league", league), ("type", name)];
-                let text = self.get(path, &query).await;
-                let kept = Kept {
-                    value: text.and_then(|t| PriceTable::read(&t).ok()),
-                    asked: Instant::now(),
-                    at: now(),
-                };
-                lists.prices.insert(key.clone(), kept);
-            }
-            let kept = &lists.prices[&key];
-            let table = kept.value.as_ref();
-            if let Some(found) = table.and_then(|t| find(t, kept.at)) {
+            if let Some(found) = self.look(path, name, league, &find).await {
                 return Some(found);
             }
         }
         None
+    }
+
+    /// Looks into one list, which is asked for if it is not here.
+    async fn look<T>(
+        &self,
+        path: &str,
+        name: &'static str,
+        league: &str,
+        find: impl Fn(&PriceTable, i64) -> Option<T>,
+    ) -> Option<T> {
+        let mut lists = self.lists.lock().await;
+        let key = (league.to_owned(), name);
+        if !lists.prices.get(&key).is_some_and(Kept::is_current) {
+            let query = [("league", league), ("type", name)];
+            let text = self.get(path, &query).await;
+            let kept = Kept {
+                value: text.and_then(|t| PriceTable::read(&t).ok()),
+                asked: Instant::now(),
+                at: now(),
+            };
+            lists.prices.insert(key.clone(), kept);
+        }
+        let kept = &lists.prices[&key];
+        find(kept.value.as_ref()?, kept.at)
+    }
+
+    async fn orbs(&self, own: &str) -> Option<OrbCosts> {
+        let league = self.league(own).await?;
+        let read = |table: &PriceTable, _| OrbCosts::read(table);
+        self.look(EXCHANGE_PATH, "Currency", &league, read).await
     }
 }
 
@@ -235,7 +252,26 @@ impl Prices {
         deadline: Instant,
     ) -> Option<GlobalPrice> {
         let (site, item, league) = (self.site.clone(), item.clone(), league.to_owned());
-        let mut search = spawn(async move { site.find(&item, &asked, &league).await });
+        self.within(
+            deadline,
+            async move { site.find(&item, &asked, &league).await },
+        )
+        .await
+    }
+
+    /// What the orbs for maps cost. Late answers arrive like those of `of`.
+    pub async fn orbs(&self, league: &str, deadline: Instant) -> Option<OrbCosts> {
+        let (site, league) = (self.site.clone(), league.to_owned());
+        self.within(deadline, async move { site.orbs(&league).await })
+            .await
+    }
+
+    async fn within<T: Send + 'static>(
+        &self,
+        deadline: Instant,
+        search: impl Future<Output = Option<T>> + Send + 'static,
+    ) -> Option<T> {
+        let mut search = spawn(search);
         if let Ok(found) = tokio::time::timeout_at(deadline.into(), &mut search).await {
             return found.ok().flatten();
         }

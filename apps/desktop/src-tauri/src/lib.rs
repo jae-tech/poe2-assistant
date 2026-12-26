@@ -372,6 +372,7 @@ pub fn run() {
             commands::passives_view,
             commands::best_mods,
             commands::campaign_view,
+            commands::endgame_view,
             commands::save_progress,
             commands::trial_view,
             commands::save_trial,

@@ -43,6 +43,29 @@ impl GlobalPrice {
     }
 }
 
+/// What the orbs that prepare a map cost, in exalted orbs.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Serialize, Deserialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct OrbCosts {
+    /// An orb of transmutation and one of augmentation together.
+    pub two_mods: f64,
+    pub augmentation: f64,
+    pub alchemy: f64,
+}
+
+impl OrbCosts {
+    /// `None` when any of them has no price.
+    pub fn read(table: &PriceTable) -> Option<Self> {
+        let augmentation = table.in_exalted("Orb of Augmentation")?;
+        Some(Self {
+            two_mods: table.in_exalted("Orb of Transmutation")? + augmentation,
+            augmentation,
+            alchemy: table.in_exalted("Orb of Alchemy")?,
+        })
+    }
+}
+
 /// An item by its English names, which is what poe.ninja uses.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EnglishName {
@@ -180,6 +203,12 @@ impl PriceTable {
         }
     }
 
+    /// What one of something without versions costs in exalted orbs.
+    pub fn in_exalted(&self, name: &str) -> Option<f64> {
+        let quote = self.quotes.get(name)?.first()?;
+        Some(quote.value * self.rate(EXALTED)?)
+    }
+
     /// The address of a unique's picture. Its versions look the same.
     pub fn picture(&self, name: &str) -> Option<&str> {
         self.pictures.get(name).map(String::as_str)
@@ -277,6 +306,23 @@ mod tests {
         assert_eq!(price(EXCHANGE, "Orb of Alchemy", "Orb of Alchemy"), ex(1.2));
         assert_eq!(price(EXCHANGE, "Exalted Orb", "Exalted Orb"), ex(1.0));
         assert_eq!(price(EXCHANGE, "Divine Orb", "Divine Orb"), ex(300.0));
+    }
+
+    #[test]
+    fn orbs_for_maps_are_told_only_together() {
+        let table = |lines: &str| {
+            let text = format!(
+                r#"{{"core":{{"primary":"divine","rates":{{"exalted":300.0}}}},
+                "items":[{{"id":"t","name":"Orb of Transmutation"}},{{"id":"a","name":"Orb of Augmentation"}},
+                {{"id":"alch","name":"Orb of Alchemy"}}],"lines":[{lines}]}}"#
+            );
+            OrbCosts::read(&PriceTable::read(&text).unwrap())
+        };
+        let two = r#"{"id":"t","primaryValue":0.001},{"id":"a","primaryValue":0.002}"#;
+        assert_eq!(table(two), None);
+        let all = table(&format!(r#"{two},{{"id":"alch","primaryValue":0.004}}"#)).unwrap();
+        let near = |a: f64, b: f64| (a - b).abs() < 1e-9;
+        assert!(near(all.two_mods, 0.9) && near(all.augmentation, 0.6) && near(all.alchemy, 1.2));
     }
 
     #[test]

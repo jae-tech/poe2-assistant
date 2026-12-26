@@ -3,6 +3,7 @@
 
 mod goods;
 mod jewel;
+mod waystone;
 
 pub use goods::{PlannedGem, Usage};
 
@@ -13,7 +14,7 @@ use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
 use item_value::{Demand, Grade, ItemValueResult, Pointed, Resale};
 use loot_filter::{FilterVerdict, Picked};
-use market::{GlobalPrice, MarketPriceResult, PriceObservation};
+use market::{GlobalPrice, MarketPriceResult, OrbCosts, PriceObservation};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -87,6 +88,8 @@ pub struct Context<'a> {
     pub gems: Option<&'a [PlannedGem]>,
     pub global: Option<GlobalPrice>,
     pub filter: Option<FilterVerdict>,
+    /// For waystones.
+    pub orbs: Option<OrbCosts>,
 }
 
 /// `prices` receives the item's key and returns what the player recorded.

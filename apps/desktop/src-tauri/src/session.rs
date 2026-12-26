@@ -9,7 +9,7 @@ use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
 use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity, Resistances};
 use game_log::{Happening, Seen};
-use market::{EnglishName, GlobalPrice};
+use market::{EnglishName, GlobalPrice, OrbCosts};
 use persistence::{Store, StoreError, now};
 use pob::Character;
 use roadmap::{Confirmed, Taken};
@@ -858,6 +858,11 @@ impl Session {
         self.prices.of(item, asked, league, deadline).await
     }
 
+    /// Answers with what is known at once. The rest comes with a refresh.
+    pub async fn orbs(&self, league: &str) -> Option<OrbCosts> {
+        self.prices.orbs(league, Instant::now() + PATIENCE).await
+    }
+
     /// What `raw` costs, in words for a text that is read outside the app.
     /// Waits longer than a verdict does, since nobody is looking at it.
     pub async fn price_elsewhere(
@@ -913,6 +918,10 @@ impl Session {
             }
             Some(_) => None,
         };
+        let orbs = match item.goods {
+            Some(GoodsKind::Waystone) => self.prices.orbs(league, deadline).await,
+            _ => None,
+        };
         let context = Context {
             profile: profile.as_ref(),
             equipment: &equipment,
@@ -920,6 +929,7 @@ impl Session {
             gems: gems.as_deref(),
             global,
             filter,
+            orbs,
         };
         let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;
         if item.goods == Some(GoodsKind::Relic)

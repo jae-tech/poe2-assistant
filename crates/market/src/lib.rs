@@ -5,7 +5,7 @@
 mod global;
 pub mod trade;
 
-pub use global::{EnglishName, GlobalPrice, PriceTable};
+pub use global::{EnglishName, GlobalPrice, OrbCosts, PriceTable};
 
 use domain::{Item, Rarity};
 use serde::{Deserialize, Serialize};
