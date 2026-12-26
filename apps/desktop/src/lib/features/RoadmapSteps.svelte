@@ -17,7 +17,8 @@
     gems: ['/character/build', '빌드 파일'],
     passives: roadmap.passivesKnown ? ['/character/passives', '찍은 패시브'] : ['/character/build', '빌드 파일'],
     rewards: ['/guide', '퀘스트 보상'],
-    trial: ['/guide', '전직 시련']
+    trial: ['/guide', '전직 시련'],
+    endgame: ['/guide/endgame', '엔드게임']
   });
   const unknown = $derived(unknownResistances(me));
 

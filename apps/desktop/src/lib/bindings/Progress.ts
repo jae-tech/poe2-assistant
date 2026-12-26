@@ -14,6 +14,10 @@ rewards: Array<string>,
  */
 points: number | null, 
 /**
+ * The last step of the endgame that is done, with all before it.
+ */
+endgame: string | null, 
+/**
  * What the game's log has told so far. It is taken over only once, so
  * the player can correct it.
  */

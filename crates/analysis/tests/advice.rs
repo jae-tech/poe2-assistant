@@ -18,6 +18,7 @@ fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis 
             gems: None,
             global: None,
             filter: None,
+            orbs: None,
         },
         |_| Vec::new(),
     )
@@ -234,6 +235,7 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
             gems: None,
             global: None,
             filter: None,
+            orbs: None,
         };
         analyze(&ring("+12 to maximum Mana"), &context, |_| Vec::new())
             .unwrap()
@@ -291,6 +293,7 @@ fn swap_boots_at(lightning: Option<i32>, old: &str, new: &str) -> Analysis {
         gems: None,
         global: None,
         filter: None,
+        orbs: None,
     };
     analyze(new, &context, |_| Vec::new()).unwrap()
 }
@@ -329,6 +332,7 @@ fn a_unique_is_told_with_its_global_price() {
         gems: None,
         global: Some(price.clone()),
         filter: None,
+        orbs: None,
     };
     let a = analyze(ko!("ring_unique_polcirkeln.txt"), &context, |_| Vec::new()).unwrap();
     assert_eq!(a.global, Some(price));
@@ -395,6 +399,7 @@ fn the_players_filter_counts_towards_the_sale_value() {
             gems: None,
             global: None,
             filter: filter.judge(&item, Some("Rawhide Boots")),
+            orbs: None,
         };
         analyze(raw, &context, |_| Vec::new()).unwrap()
     };
@@ -433,6 +438,7 @@ fn swap_helmets(fire: i32, cold: i32) -> Advice {
         gems: None,
         global: None,
         filter: None,
+        orbs: None,
     };
     analyze(ko!("helmet_rare_fire.txt"), &context, |_| Vec::new())
         .unwrap()

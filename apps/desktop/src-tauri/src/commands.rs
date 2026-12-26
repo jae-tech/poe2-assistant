@@ -12,12 +12,12 @@ use crate::{HotkeyStatus, hint, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
 use best_mods::{BestMods, Pool};
 use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, want};
-use campaign::{Ascent, BossGuide, Campaign, Progress, Reward};
+use campaign::{Ascent, BossGuide, Campaign, Endgame, Progress, Reward};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Equipment, Item, Locale, Profile};
 use item_value::StashSearch;
 use loot_filter::Filter;
-use market::{PriceKind, PriceObservation};
+use market::{OrbCosts, PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
@@ -817,6 +817,33 @@ pub struct CampaignView {
     level: Option<u32>,
     /// What the home page shows of this when there is no roadmap.
     steps: Vec<Step>,
+}
+
+#[derive(Serialize, TS)]
+#[serde(rename_all = "camelCase")]
+#[ts(export)]
+pub struct EndgameView {
+    guide: Endgame,
+    /// `None` without a character.
+    progress: Option<Progress>,
+    /// `None` while poe.ninja has not said.
+    orbs: Option<OrbCosts>,
+}
+
+/// What to do after the campaign, and what the orbs for maps cost now.
+#[tauri::command]
+pub async fn endgame_view(session: State<'_, Session>) -> Reply<EndgameView> {
+    let profile = session.store.active_profile().await.map_err(text)?;
+    let progress = match &profile {
+        Some(p) => Some(session.progress(p.id).await.map_err(text)?),
+        None => None,
+    };
+    let league = profile.map(|p| p.league).unwrap_or_default();
+    Ok(EndgameView {
+        guide: Endgame::embedded().clone(),
+        progress,
+        orbs: session.orbs(&league).await,
+    })
 }
 
 /// The campaign's lasting rewards and the trials, with what the character has.
