@@ -29,6 +29,7 @@ campaign.workspace = true
 capture.workspace = true
 data-catalog.workspace = true
 domain.workspace = true
+flate2 = "1"
 game-log.workspace = true
 item-parser.workspace = true
 loot-filter.workspace = true

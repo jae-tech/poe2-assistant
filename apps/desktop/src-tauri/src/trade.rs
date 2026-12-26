@@ -4,8 +4,12 @@
 
 use crate::portal;
 use crate::session::Session;
+use base64::Engine;
+use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use domain::Item;
+use flate2::{Compression, write::GzEncoder};
 use std::collections::HashMap;
+use std::io::Write;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Url};
 
@@ -28,11 +32,18 @@ pub fn on_trade_site(url: &Url) -> bool {
     url.host_str() == Some(HOST) && url.path().starts_with("/trade")
 }
 
-/// More than a league: a search in the address or one the site has stored.
+/// More than a league: the address holds a search too.
 fn has_search(url: &Url) -> bool {
     let parts = url.path_segments().into_iter().flatten();
-    url.query_pairs().any(|(k, _)| k == "q")
-        || parts.filter(|p| !p.is_empty()).count() > SEARCH.len() + 1
+    parts.filter(|p| !p.is_empty()).count() > SEARCH.len() + 1
+}
+
+/// A search the way the site writes it into its own addresses: compressed,
+/// after the league. It ignores the older `?q=`.
+fn search_id(query: &serde_json::Value) -> std::io::Result<String> {
+    let mut gzip = GzEncoder::new(Vec::new(), Compression::best());
+    gzip.write_all(query.to_string().as_bytes())?;
+    Ok(BASE64_URL_SAFE_NO_PAD.encode(gzip.finish()?))
 }
 
 impl Trade {
@@ -71,15 +82,9 @@ fn address(league: &str, item: Option<&Item>) -> Url {
     if league.is_empty() {
         return url;
     }
+    let search = item.and_then(|i| search_id(&market::trade::similar(i)).ok());
     if let Ok(mut path) = url.path_segments_mut() {
-        path.push(league);
-    }
-    if let Some(item) = item {
-        let search = market::trade::similar(item).to_string();
-        url.query_pairs_mut().append_pair("q", &search);
-        // A plus sign means a space only to some readers of an address.
-        let query = url.query().unwrap_or_default().replace('+', "%20");
-        url.set_query(Some(&query));
+        path.push(league).extend(search);
     }
     url
 }
@@ -119,12 +124,16 @@ mod tests {
     fn the_search_survives_the_way_into_the_address() {
         let item = item_parser::parse(RING).unwrap();
         let url = address("Conquerors of Wraeclast", Some(&item));
-        assert_eq!(url.path(), "/trade/search/poe2/Conquerors%20of%20Wraeclast");
-        assert!(!url.query().unwrap().contains('+'));
-        let (key, search) = url.query_pairs().next().unwrap();
-        assert_eq!(key, "q");
-        let search: serde_json::Value = serde_json::from_str(&search).unwrap();
+        assert_eq!(url.query(), None);
+        let (front, id) = url.path().rsplit_once('/').unwrap();
+        assert_eq!(front, "/trade/search/poe2/Conquerors%20of%20Wraeclast");
+        // How the site's own searches begin.
+        assert!(id.starts_with("H4sI"), "{id}");
+        let gzip = BASE64_URL_SAFE_NO_PAD.decode(id).unwrap();
+        let search: serde_json::Value =
+            serde_json::from_reader(flate2::read::GzDecoder::new(&gzip[..])).unwrap();
         assert_eq!(search, market::trade::similar(&item));
+        assert!(has_search(&url));
         assert!(crate::start::allowed(&url));
     }
 
@@ -139,7 +148,7 @@ mod tests {
     #[test]
     fn signing_in_leads_back_to_the_search_once() {
         let trade = Trade::default();
-        let search = url("https://poe2.kakaogames.com/trade/search/poe2/A?q=1");
+        let search = url("https://poe2.kakaogames.com/trade/search/poe2/A/H4sI1");
         let front = url("https://poe2.kakaogames.com/trade/search");
         let sign_in = url("https://accounts.kakao.com/login");
         trade.want("a", search.clone());
@@ -156,7 +165,7 @@ mod tests {
     #[test]
     fn each_window_goes_back_to_its_own_search() {
         let trade = Trade::default();
-        let search = |n| url(&format!("https://{HOST}/trade/search/poe2/A?q={n}"));
+        let search = |n| url(&format!("https://{HOST}/trade/search/poe2/A/H4sI{n}"));
         let front = url("https://poe2.kakaogames.com/trade/search");
         trade.want("a", search(1));
         trade.want("b", search(2));
