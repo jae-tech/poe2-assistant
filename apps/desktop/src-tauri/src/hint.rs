@@ -109,6 +109,16 @@ fn stays(app: &AppHandle, copied: Copied) -> bool {
         && crate::game::in_front()
 }
 
+/// The overlay takes over.
+pub fn dismiss(app: &AppHandle) {
+    let ended = app.state::<Hint>().0.lock().unwrap().take();
+    if ended.is_some()
+        && let Some(window) = app.get_webview_window(LABEL)
+    {
+        let _ = window.hide();
+    }
+}
+
 /// The page has the verdict ready and is this tall. False if the mouse has
 /// left the item by now.
 pub fn show(app: &AppHandle, height: f64) -> tauri::Result<bool> {
@@ -119,8 +129,15 @@ pub fn show(app: &AppHandle, height: f64) -> tauri::Result<bool> {
     let Some(copied) = hint.current() else {
         return Ok(false);
     };
+    let visible = window.is_visible()?;
+    if !visible {
+        // On its monitor first: another one can have another scale. A hint
+        // that is seen is there already, and would be seen jumping.
+        let m = copied.monitor;
+        window.set_position(PhysicalPosition::new(m.x, m.y))?;
+    }
     put(&window, copied, height)?;
-    if !window.is_visible()? {
+    if !visible {
         window.show()?;
     }
     // It may have ended while the window was being placed.
@@ -132,9 +149,6 @@ pub fn show(app: &AppHandle, height: f64) -> tauri::Result<bool> {
 }
 
 fn put(window: &WebviewWindow, copied: Copied, height: f64) -> tauri::Result<()> {
-    // On its monitor first: another one can have another scale.
-    let m = copied.monitor;
-    window.set_position(PhysicalPosition::new(m.x, m.y))?;
     let scale = window.scale_factor()?;
     let height = height.clamp(1.0, 600.0);
     let (x, y) = copied.place((WIDTH * scale) as i32, (height * scale).ceil() as i32);

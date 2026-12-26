@@ -15,11 +15,16 @@
 
   // The window opens only after the new verdict is drawn, so the last item's
   // is never seen.
+  let newest = 0;
   async function load() {
+    const mine = ++newest;
     const [state, view] = await Promise.all([api.overlayState(), api.settingsView()]);
     const raw = state.analysis?.item.raw;
     // Only one that is on this PC: the verdict does not wait for the internet.
-    picture = raw ? await api.itemPicture(raw, true).catch(() => null) : null;
+    const kept = raw ? await api.itemPicture(raw, true).catch(() => null) : null;
+    // An answer that comes after a newer question is out of date.
+    if (mine !== newest) return;
+    picture = kept;
     a = state.analysis;
     opacity = view.settings.overlayOpacity;
     await tick();
