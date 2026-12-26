@@ -4,12 +4,14 @@ use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
 use crate::overlay::{ClickThrough, OverlayLayout};
 use crate::pictures::Pictures;
+use crate::report::{self, Report};
 use crate::session::{Calculated, ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::startup;
 use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, hint, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
+use base64::Engine;
 use best_mods::{BestMods, Pool};
 use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, want};
 use campaign::{Ascent, BossGuide, Campaign, Endgame, Progress, Reward};
@@ -174,6 +176,27 @@ pub fn stash_searches() -> Vec<StashSearch> {
 #[tauri::command]
 pub fn copy_search(app: AppHandle, text: String) -> Reply<()> {
     app.clipboard().write_text(text).map_err(self::text)
+}
+
+/// Failures the screens ran into themselves.
+#[tauri::command]
+pub fn note_problem(text: String) {
+    report::note(&text);
+}
+
+#[tauri::command]
+pub async fn take_report(window: tauri::Window) -> Report {
+    report::take(&window).await
+}
+
+/// The report the screen has drawn, a PNG in base64.
+#[tauri::command]
+pub async fn copy_report(app: AppHandle, png: String) -> Reply<()> {
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(png)
+        .map_err(self::text)?;
+    let image = tauri::image::Image::from_bytes(&bytes).map_err(self::text)?;
+    app.clipboard().write_image(&image).map_err(self::text)
 }
 
 #[tauri::command]

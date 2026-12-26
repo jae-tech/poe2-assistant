@@ -1,4 +1,4 @@
-import { invoke } from '@tauri-apps/api/core';
+import { invoke as call } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import type { AccountView } from './bindings/AccountView';
 import type { Analysis } from './bindings/Analysis';
@@ -20,6 +20,7 @@ import type { PassivesView } from './bindings/PassivesView';
 import type { PriceObservation } from './bindings/PriceObservation';
 import type { Profile } from './bindings/Profile';
 import type { Settings } from './bindings/Settings';
+import type { Report } from './bindings/Report';
 import type { Room } from './bindings/Room';
 import type { Confirmed } from './bindings/Confirmed';
 import type { EndgameView } from './bindings/EndgameView';
@@ -36,6 +37,19 @@ import type { SekhemaRun } from './bindings/SekhemaRun';
 import type { SekhemaView } from './bindings/SekhemaView';
 import type { StashSearch } from './bindings/StashSearch';
 import type { UpdateView } from './bindings/UpdateView';
+
+/** Keeps what went wrong for the report the player can copy. */
+export const noteProblem = (text: string) => void call('note_problem', { text }).catch(() => undefined);
+
+/** Many screens only stay empty when a command fails, so every failure is noted. */
+async function invoke<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await call<T>(command, args);
+  } catch (e) {
+    noteProblem(`${command}: ${e}`);
+    throw e;
+  }
+}
 
 export const api = {
   analyzeText: (raw: string) => invoke<Analysis>('analyze_text', { raw }),
@@ -117,7 +131,9 @@ export const api = {
   setAutoUpdate: (enabled: boolean) => invoke<void>('set_auto_update', { enabled }),
   setUpdateNotice: (enabled: boolean) => invoke<void>('set_update_notice', { enabled }),
   startWithWindows: () => invoke<boolean>('start_with_windows'),
-  setStartWithWindows: (enabled: boolean) => invoke<void>('set_start_with_windows', { enabled })
+  setStartWithWindows: (enabled: boolean) => invoke<void>('set_start_with_windows', { enabled }),
+  takeReport: () => invoke<Report>('take_report'),
+  copyReport: (png: string) => invoke<void>('copy_report', { png })
 };
 
 /** Runs `load` now and again whenever an event arrives. Use inside `onMount`. */

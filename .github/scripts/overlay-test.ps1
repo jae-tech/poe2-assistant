@@ -65,11 +65,27 @@ function Game-Keeps-Keys([string]$when) {
   $before = Keys; Press 0x57
   Check "the game gets a key $when" { (Keys) -gt $before }
 }
+# The report button copies a picture of its window with the text below it.
+function Report([string]$name, $window) {
+  $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect($window, [ref]$r)
+  Check "the $name's report is on the clipboard" { [Windows.Forms.Clipboard]::ContainsImage() } 20
+  $image = [Drawing.Bitmap][Windows.Forms.Clipboard]::GetImage()
+  $image.Save("$screens\report-$name.png")
+  $width, $height = ($r.Right - $r.Left), ($r.Bottom - $r.Top)
+  Write-Host "the $name is $width x $height, its report $($image.Width) x $($image.Height)"
+  if ([math]::Abs($image.Width - $width) -gt 20) { throw "the report is not as wide as the $name" }
+  if ($image.Height -lt $height + 20) { throw "the report of the $name has no text below the picture" }
+  $colours = 0..199 | ForEach-Object { $image.GetPixel([int]($_ * $width / 200), [int]($height / 2)).ToArgb() } | Sort-Object -Unique
+  if (@($colours).Count -lt 2) { throw "the picture of the $name is a single colour" }
+}
 $Analyze, $Close, $Trial, $Through = 0x71, 0x73, 0x76, 0x78
 
 $app = Start-Process target\debug\poe2-companion.exe -PassThru
 Check 'the app opens' { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion')) } 60
 Start-Sleep 5
+Set-Clipboard 'nothing yet'
+[void](node .github/scripts/overlay-page.mjs "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('문제 알리기')).click(); 1" main)
+Report 'app' ([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion'))
 Set-Clipboard @'
 Item Class: Two Hand Maces
 Rarity: Rare
@@ -136,6 +152,11 @@ if ((Box).Left -ne $left) { throw 'a pinned overlay moved' }
 if ((Page "document.querySelectorAll('[data-side]').length") -ne '0') { throw 'a pinned overlay can be resized' }
 Write-Host 'ok: a pinned overlay stays'
 Shot 'pinned'
+$copied = Get-Clipboard -Raw
+Click (Place "at('문제 알리기')")
+Report 'overlay' (Overlay)
+Set-Clipboard $copied
+Start-Sleep 1
 
 # Without click-through the overlay keeps the clicks.
 $r = Box

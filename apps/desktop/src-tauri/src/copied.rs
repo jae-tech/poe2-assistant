@@ -136,7 +136,7 @@ pub fn watch(app: AppHandle) {
                 Ok(())
             };
             if let Err(e) = done {
-                eprintln!("copied: {e}");
+                crate::report::note(&format!("copied: {e}"));
             }
         }
     });
