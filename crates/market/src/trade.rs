@@ -242,7 +242,7 @@ pub fn similar(item: &Item) -> Value {
             }
         }
     }
-    json!({"query": query, "sort": {"price": "asc"}})
+    query
 }
 
 #[cfg(test)]
@@ -250,7 +250,7 @@ mod tests {
     use super::*;
 
     fn search(raw: &str) -> Value {
-        similar(&item_parser::parse(raw).unwrap())["query"].take()
+        similar(&item_parser::parse(raw).unwrap())
     }
 
     macro_rules! ko {
