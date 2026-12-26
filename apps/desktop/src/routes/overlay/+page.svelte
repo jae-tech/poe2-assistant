@@ -35,10 +35,16 @@
     // The window is transparent; only the frame below paints.
     document.documentElement.style.background = 'transparent';
     document.body.style.background = 'transparent';
+    // An answer that comes after a newer question is out of date.
+    let newest = 0;
     const load = async () => {
+      const mine = ++newest;
       const [state, view, win] = await Promise.all([api.overlayState(), api.settingsView(), api.overlayWindow()]);
-      if (state.view === 'trial') trial = await api.trialView();
-      if (state.view === 'sekhema') sekhema = await api.sekhemaView();
+      const rooms = state.view === 'sekhema' ? await api.sekhemaView() : null;
+      const choices = state.view === 'trial' ? await api.trialView() : null;
+      if (mine !== newest) return;
+      if (choices) trial = choices;
+      if (rooms) sekhema = rooms;
       shown = state;
       opacity = view.settings.overlayOpacity;
       const works = (key: string) => (view.takenHotkeys.includes(key) ? '' : key);
