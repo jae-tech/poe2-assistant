@@ -21,7 +21,8 @@
     return live(async () => {
       const [items, settings] = await Promise.all([api.copiedItems(), api.settingsView()]);
       copied = items;
-      readsCopies = settings.settings.copyHint;
+      // Either setting lets the app read what is copied in the game.
+      readsCopies = settings.settings.copyHint || settings.settings.copyPrice;
     });
   });
 
@@ -90,7 +91,7 @@
       </div>
       {#if !readsCopies}
         <p class="mb-2 text-[13px] text-accent">
-          <a class="underline underline-offset-4" href="/settings">설정</a>의 '복사하면 마우스 옆에 바로 표시'가 꺼져 있어, 오버레이를 연 동안 복사한 것만 목록에 쌓입니다.
+          <a class="underline underline-offset-4" href="/settings">설정</a>에서 '복사하면 마우스 옆에 바로 표시'와 '복사한 아이템 정보에 시세 추가'가 모두 꺼져 있어, 오버레이를 연 동안 복사한 것만 목록에 쌓입니다.
         </p>
       {/if}
       {#if items.length}

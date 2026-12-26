@@ -76,6 +76,9 @@ jobs:
           jq '{app: {windows: [.app.windows[] + {additionalBrowserArgs: "--remote-debugging-port=9222"}]}}' \
             apps/desktop/src-tauri/tauri.conf.json > "$RUNNER_TEMP/test.conf.json"
           cd apps/desktop && pnpm tauri build --debug --no-bundle --config "$RUNNER_TEMP/test.conf.json"
+      - name: Adding a price to a copied text
+        if: github.event_name != 'push'
+        run: cargo test -p poe2-companion --lib --locked real_clipboard -- --ignored
       - name: Install Korean text recognition
         if: steps.reading.outputs.needed == 'true'
         shell: powershell

@@ -64,7 +64,9 @@ pub async fn analyze_text(
     session: State<'_, Session>,
     raw: String,
 ) -> Reply<Analysis> {
-    let analysis = session.analyze_and_remember(&raw).await?;
+    let analysis = session
+        .analyze_and_remember(item_parser::without_price(&raw))
+        .await?;
     changed(&app);
     Ok(analysis)
 }
