@@ -339,7 +339,7 @@ fn raise(page: &WebviewWindow) -> tauri::Result<()> {
         let flags = co::SWP::NOMOVE | co::SWP::NOSIZE | co::SWP::NOACTIVATE;
         let top = HwndPlace::Place(co::HWND_PLACE::TOP);
         if let Err(e) = window.SetWindowPos(top, POINT::default(), SIZE::default(), flags) {
-            eprintln!("trade page: {e}");
+            crate::report::note(&format!("trade page: {e}"));
         }
         false
     });

@@ -89,7 +89,7 @@ impl Pictures {
         };
         // A picture that cannot be kept can still be shown.
         if let Err(e) = self.keep(address, &bytes.unwrap_or_default()).await {
-            eprintln!("picture: {e}");
+            crate::report::note(&format!("picture: {e}"));
         }
         Some(picture)
     }

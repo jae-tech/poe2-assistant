@@ -5,6 +5,9 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr cls, string title);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+[StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rect);
+[DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -65,18 +68,32 @@ function Game-Keeps-Keys([string]$when) {
   $before = Keys; Press 0x57
   Check "the game gets a key $when" { (Keys) -gt $before }
 }
-# The report button copies a picture of its window with the text below it.
+# The report button copies the part of the window that is on the screen, with
+# text below it. The test's screen can be smaller than the app's window.
 function Report([string]$name, $window) {
-  $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect($window, [ref]$r)
   Check "the $name's report is on the clipboard" { [Windows.Forms.Clipboard]::ContainsImage() } 20
   $image = [Drawing.Bitmap][Windows.Forms.Clipboard]::GetImage()
   $image.Save("$screens\report-$name.png")
-  $width, $height = ($r.Right - $r.Left), ($r.Bottom - $r.Top)
-  Write-Host "the $name is $width x $height, its report $($image.Width) x $($image.Height)"
-  if ([math]::Abs($image.Width - $width) -gt 20) { throw "the report is not as wide as the $name" }
-  if ($image.Height -lt $height + 20) { throw "the report of the $name has no text below the picture" }
-  $colours = 0..199 | ForEach-Object { $image.GetPixel([int]($_ * $width / 200), [int]($height / 2)).ToArgb() } | Sort-Object -Unique
-  if (@($colours).Count -lt 2) { throw "the picture of the $name is a single colour" }
+  $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetClientRect($window, [ref]$r)
+  $at = [Win.Api+Point]::new(); [void][Win.Api]::ClientToScreen($window, [ref]$at)
+  $client = [Drawing.Rectangle]::new($at.X, $at.Y, $r.Right, $r.Bottom)
+  $seen = [Drawing.Rectangle]::Intersect($client, [Windows.Forms.Screen]::PrimaryScreen.Bounds)
+  Write-Host "the $name is at $client, its report $($image.Width) x $($image.Height)"
+  if ($image.Width -ne $seen.Width) { throw "the report is not as wide as the $name on the screen: $seen" }
+  if ($image.Height -lt $seen.Height + 20) { throw "the report of the $name has no text below the picture" }
+  $screen = [Drawing.Bitmap]::new($seen.Width, $seen.Height)
+  [Drawing.Graphics]::FromImage($screen).CopyFromScreen($seen.Location, [Drawing.Point]::Empty, $seen.Size)
+  $same = 0; $all = 0; $colours = @{}; $below = @{}
+  for ($x = 2; $x -lt $seen.Width; $x += 5) {
+    for ($y = 2; $y -lt $seen.Height; $y += 11) {
+      $colour = $image.GetPixel($x, $y).ToArgb(); $colours[$colour] = 1
+      $all++; if ($colour -eq $screen.GetPixel($x, $y).ToArgb()) { $same++ }
+    }
+    for ($y = $seen.Height; $y -lt $image.Height; $y += 2) { $below[$image.GetPixel($x, $y).ToArgb()] = 1 }
+  }
+  Write-Host "$same of $all points are as on the screen, $($colours.Count) colours, $($below.Count) below"
+  if ($same -lt $all * 0.9 -or $colours.Count -lt 5) { throw "the picture is not the $name" }
+  if ($below.Count -lt 5) { throw "nothing is written below the $name" }
 }
 $Analyze, $Close, $Trial, $Through = 0x71, 0x73, 0x76, 0x78
 
