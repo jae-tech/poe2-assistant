@@ -233,11 +233,34 @@ Game-Keeps-Keys 'while the hint is open'
 [void][Win.Api]::SetCursorPos(710, 305)
 Start-Sleep 1
 if (-not (Hinted)) { throw 'the hint went while the mouse was on the item' }
+
+# Prices and damage that arrive later draw it again, without moving it.
+[void](node .github/scripts/overlay-page.mjs '(async () => { const height = document.body.firstElementChild.querySelector(".border").offsetHeight; for (let i = 0; i < 300; i++) await window.__TAURI_INTERNALS__.invoke("show_hint", { height }); })(); 1' hint)
+$end = (Get-Date).AddSeconds(2)
+while ((Get-Date) -lt $end) {
+  $now = [Win.Api+Rect]::new(); [void][Win.Api]::GetWindowRect((Hint), [ref]$now)
+  if ($now.Left -ne $r.Left -or $now.Top -ne $r.Top) { throw "the hint jumped to $($now.Left) $($now.Top)" }
+}
+Write-Host 'ok: the hint stays in place when it is drawn again'
 [void][Win.Api]::SetCursorPos(($r.Left + $r.Right) / 2, ($r.Top + $r.Bottom) / 2)
 Check 'the hint goes when the mouse leaves the item' { -not (Hinted) } 3
 Set-Clipboard 'not an item'
 Start-Sleep 2
 if (Hinted) { throw 'a text that is no item opened the hint' }
+
+# The hotkey right after a copy opens the overlay alone.
+Click @(700, 300)
+Set-Clipboard $item
+[Win.Api]::keybd_event($Analyze, 0, 0, 0)
+$end = (Get-Date).AddSeconds(4)
+while ((Get-Date) -lt $end) {
+  if ((Shown) -and (Hinted)) { throw 'the hint and the overlay were open together' }
+}
+[Win.Api]::keybd_event($Analyze, 0, 2, 0)
+if (-not (Shown)) { throw 'the overlay did not open after the copy' }
+Write-Host 'ok: the overlay takes the place of the hint'
+Press $Close
+Check 'the overlay closes after the copy' { -not (Shown) }
 
 # A copy in another program is not even read.
 $other = Start-Process notepad -PassThru

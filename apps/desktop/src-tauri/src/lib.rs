@@ -93,6 +93,8 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
 }
 
 async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
+    let _opening = overlay::opening(app);
+    hint::dismiss(app);
     app.state::<Session>()
         .analyze_clipboard(&SystemClipboard(app), view)
         .await;
@@ -242,6 +244,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(portal::Inside::default());
     app.manage(HotkeyStatus::default());
     app.manage(overlay::ClickThrough::default());
+    app.manage(overlay::Opening::default());
     app.manage(hint::Hint::default());
     if let Some(window) = app.get_webview_window(hint::LABEL) {
         window.set_ignore_cursor_events(true)?;

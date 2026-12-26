@@ -10,11 +10,13 @@ use pob::{
     Calculator, Character, Enemy, EngineError, Glossary, Loadout, PassiveLabel, Resisted, Summary,
     Swap,
 };
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 use tauri::async_runtime::{spawn, spawn_blocking};
+use tokio::sync::watch;
 
 pub struct Build {
     pub file: BuildFile,
@@ -36,16 +38,30 @@ pub struct Check {
     pub unknown: Vec<String>,
 }
 
-#[derive(Default)]
+#[derive(Clone, Default)]
 struct Swaps {
     slots: BTreeMap<EquipSlot, Result<Swap, EngineError>>,
     /// See [`Guide::line_damage`].
     lines: BTreeMap<String, f64>,
 }
 
+/// What a calculation is about.
+#[derive(PartialEq)]
+struct Question {
+    level: u32,
+    /// `BuildFile::at_level` for that level.
+    passives: Value,
+    equipment: Equipment,
+    item: Item,
+}
+
+/// Empty until the calculation is done.
+type Answer = watch::Receiver<Option<Swaps>>;
+
 #[derive(Default)]
 struct Running {
-    items: BTreeSet<String>,
+    /// Whoever asks the same meanwhile waits for the same answer.
+    questions: Vec<(Arc<Question>, Answer)>,
     /// Somebody was told that a result is not ready.
     late: bool,
 }
@@ -421,22 +437,46 @@ impl Judge {
         if slots.is_empty() && single.is_empty() {
             return Some(Swaps::default());
         }
-        let key = format!("{item:?}");
-        {
-            let mut running = self.running.lock().unwrap();
-            if !running.items.insert(key.clone()) {
-                running.late = true;
-                return None;
-            }
+        let question = Arc::new(Question {
+            level,
+            passives: build.file.at_level(level),
+            equipment: equipment.clone(),
+            item: item.clone(),
+        });
+        let mut answer = self.ask(question, slots, single);
+        let done = tokio::time::timeout_at(deadline.into(), answer.wait_for(Option::is_some));
+        if let Ok(done) = done.await {
+            return done.ok()?.clone();
         }
-        let calculator = self.calculator.clone();
-        let (passives, equipment, item) =
-            (build.file.at_level(level), equipment.clone(), item.clone());
+        // It may have been done just now, too late to refresh for this one.
+        let mut running = self.running.lock().unwrap();
+        let swaps = answer.borrow().clone();
+        running.late |= swaps.is_none();
+        swaps
+    }
+
+    /// Starts the calculation, or joins the one that is going on.
+    fn ask(
+        &self,
+        question: Arc<Question>,
+        slots: Vec<EquipSlot>,
+        single: Vec<(EquipSlot, String, Item)>,
+    ) -> Answer {
+        let mut running = self.running.lock().unwrap();
+        let mut questions = running.questions.iter();
+        if let Some((_, answer)) = questions.find(|(asked, _)| *asked == question) {
+            return answer.clone();
+        }
+        let (send, answer) = watch::channel(None);
+        running.questions.push((question.clone(), answer.clone()));
+        drop(running);
+
+        let (calculator, asked) = (self.calculator.clone(), question.clone());
         let work = spawn_blocking(move || {
             let loadout = Loadout {
-                level,
-                build: &passives,
-                equipment: &equipment,
+                level: asked.level,
+                build: &asked.passives,
+                equipment: &asked.equipment,
             };
             let mut lines = BTreeMap::new();
             for (slot, text, item) in single {
@@ -446,33 +486,28 @@ impl Judge {
                 }
             }
             let swaps = slots.into_iter();
-            let swaps = swaps.map(|slot| (slot, calculator.swap(&loadout, slot, &item)));
+            let swaps = swaps.map(|slot| (slot, calculator.swap(&loadout, slot, &asked.item)));
             Swaps {
                 slots: swaps.collect(),
                 lines,
             }
         });
         let (running, ready) = (self.running.clone(), self.ready.clone());
-        let (send, answer) = tokio::sync::oneshot::channel();
         spawn(async move {
-            let unread = match work.await {
-                Ok(swaps) => send.send(swaps).is_err(),
-                Err(_) => false,
-            };
+            let swaps = work.await.ok();
             let refresh = {
                 let mut running = running.lock().unwrap();
-                running.items.remove(&key);
-                running.late |= unread;
-                running.items.is_empty() && std::mem::take(&mut running.late)
+                running
+                    .questions
+                    .retain(|(q, _)| !Arc::ptr_eq(q, &question));
+                send.send_replace(swaps);
+                running.questions.is_empty() && std::mem::take(&mut running.late)
             };
             if refresh {
                 ready();
             }
         });
-        tokio::time::timeout_at(deadline.into(), answer)
-            .await
-            .ok()?
-            .ok()
+        answer
     }
 }
 
@@ -550,6 +585,8 @@ fn wants(ids: &[String]) -> Vec<(String, Vec<String>)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::atomic::{AtomicU32, Ordering};
+    use std::time::Duration;
     use tauri::async_runtime::block_on;
 
     #[test]
@@ -574,5 +611,35 @@ mod tests {
         block_on(judge.set_glossary(None)).unwrap();
         assert_eq!(block_on(judge.glossary()), None);
         std::fs::remove_dir_all(&own).unwrap();
+    }
+
+    const STAFF: &str =
+        include_str!("../../../../crates/item-parser/tests/fixtures/ko/staff_rare.txt");
+
+    /// The overlay and the main window ask about the same item at once, and
+    /// both ask again after every refresh. Telling one of them to wait while
+    /// the other gets the answer made them refresh each other over and over.
+    #[test]
+    fn everybody_who_asks_at_once_gets_the_answer() {
+        let refreshes = Arc::new(AtomicU32::new(0));
+        let counted = refreshes.clone();
+        let judge = Judge::new("nowhere".into(), "nowhere".as_ref(), move || {
+            counted.fetch_add(1, Ordering::Relaxed);
+        });
+        let text = include_str!("../../../../crates/build-file/tests/fixtures/small.build");
+        let build = Build::read(text, Vec::new()).unwrap();
+        let mut profile = Profile::named("Mine");
+        profile.stats.level = Some(30);
+        let staff = item_parser::parse(STAFF).unwrap();
+        let worn = Equipment::from([(EquipSlot::MainHand, staff.clone())]);
+        let deadline = Instant::now() + Duration::from_secs(20);
+        let ask = || judge.guide(&build, &profile, &worn, &staff, deadline);
+        let (one, two) = block_on(async { tokio::join!(ask(), ask()) });
+        for guide in [one, two] {
+            // The program is missing in this test, and that is the answer.
+            let problem = guide.slots[&EquipSlot::MainHand].problem.clone().unwrap();
+            assert!(problem.contains("설치되어"), "{problem}");
+        }
+        assert_eq!(refreshes.load(Ordering::Relaxed), 0);
     }
 }

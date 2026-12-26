@@ -4,7 +4,7 @@
 use crate::session::Session;
 use crate::tray;
 use serde::{Deserialize, Serialize};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use tauri::{AppHandle, Emitter, LogicalSize, Manager, PhysicalPosition, WebviewWindow};
 use ts_rs::TS;
 
@@ -56,6 +56,26 @@ impl ClickThrough {
     pub fn on(&self) -> bool {
         self.0.load(Ordering::Relaxed)
     }
+}
+
+/// How many presses are about to show the overlay. The item is judged first,
+/// which takes a moment, and no hint may come up under it meanwhile.
+#[derive(Default)]
+pub struct Opening(AtomicU32);
+
+pub struct OpeningGuard(AppHandle);
+
+impl Drop for OpeningGuard {
+    fn drop(&mut self) {
+        self.0.state::<Opening>().0.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// The overlay counts as open until the result is dropped, even before it is
+/// shown.
+pub fn opening(app: &AppHandle) -> OpeningGuard {
+    app.state::<Opening>().0.fetch_add(1, Ordering::Relaxed);
+    OpeningGuard(app.clone())
 }
 
 pub async fn layout(session: &Session) -> OverlayLayout {
@@ -203,8 +223,10 @@ fn show_without_focus(window: &WebviewWindow) -> tauri::Result<()> {
 }
 
 pub fn is_open(app: &AppHandle) -> bool {
-    app.get_webview_window(LABEL)
-        .is_some_and(|w| w.is_visible().unwrap_or(false))
+    app.state::<Opening>().0.load(Ordering::Relaxed) > 0
+        || app
+            .get_webview_window(LABEL)
+            .is_some_and(|w| w.is_visible().unwrap_or(false))
 }
 
 pub async fn show(app: &AppHandle) -> tauri::Result<()> {
