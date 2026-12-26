@@ -82,6 +82,9 @@
     "allow-set-auto-update",
     "allow-set-update-notice",
     "allow-start-with-windows",
-    "allow-set-start-with-windows"
+    "allow-set-start-with-windows",
+    "allow-note-problem",
+    "allow-take-report",
+    "allow-copy-report"
   ]
 }

@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-note-problem"
+description = "Enables the note_problem command without any pre-configured scope."
+commands.allow = ["note_problem"]
+
+[[permission]]
+identifier = "deny-note-problem"
+description = "Denies the note_problem command without any pre-configured scope."
+commands.deny = ["note_problem"]

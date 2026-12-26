@@ -81,6 +81,9 @@ const COMMANDS: &[&str] = &[
     "set_update_notice",
     "start_with_windows",
     "set_start_with_windows",
+    "note_problem",
+    "take_report",
+    "copy_report",
 ];
 
 fn main() {

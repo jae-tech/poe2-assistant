@@ -230,7 +230,7 @@ pub async fn check(app: &AppHandle) {
                 };
             }
             (Err(e), None) => {
-                eprintln!("update: {e}");
+                crate::report::note(&format!("update: {e}"));
                 state.view.status = UpdateStatus::Failed;
                 state.view.error = Some(e.to_string());
             }
@@ -319,7 +319,7 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
         Ok(Err(e)) => e.to_string(),
         Err(e) => e.to_string(),
     };
-    eprintln!("update: {error}");
+    crate::report::note(&format!("update: {error}"));
     // Tried again after a later check, from a fresh download.
     set(app, |state| {
         state.ready = None;

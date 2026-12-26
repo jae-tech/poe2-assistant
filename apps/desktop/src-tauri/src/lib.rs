@@ -21,6 +21,7 @@ mod overlay;
 mod pictures;
 mod portal;
 mod prices;
+mod report;
 mod session;
 mod settings;
 mod start;
@@ -88,7 +89,7 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
             HotkeyAction::Compare => analyze(&app, OverlayView::Compare).await,
         };
         if let Err(e) = done {
-            eprintln!("hotkey {action:?}: {e}");
+            report::note(&format!("hotkey {action:?}: {e}"));
         }
     });
 }
@@ -127,7 +128,7 @@ async fn follow_copy(app: &AppHandle, copy: Option<copied::Copy>) -> tauri::Resu
     }
     app.emit_to(overlay::LABEL, "overlay-changed", ())?;
     if let Err(e) = session.analyze_and_remember(&raw).await {
-        eprintln!("copied: {e}");
+        report::note(&format!("copied: {e}"));
     }
     app.emit("data-changed", ())
 }
@@ -148,7 +149,7 @@ async fn hint_at_copy(app: &AppHandle, copy: copied::Copy) -> tauri::Result<()> 
     }
     let hinted = settings.copy_hint && hint::begin(app).is_some();
     if let Err(e) = session.analyze_and_remember(&raw).await {
-        eprintln!("copied: {e}");
+        report::note(&format!("copied: {e}"));
     }
     app.emit("data-changed", ())?;
     if hinted {
@@ -210,7 +211,7 @@ async fn hotkeys_follow_front(app: &AppHandle, in_game: bool) {
     let before = status.taken.lock().unwrap().clone();
     let settings = commands::load_settings(&app.state::<Session>()).await;
     if let Err(e) = register_hotkeys(app, &settings.hotkeys) {
-        eprintln!("hotkeys: {e}");
+        report::note(&format!("hotkeys: {e}"));
     }
     // The settings show which keys another program holds.
     if *status.taken.lock().unwrap() != before {
@@ -305,6 +306,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
 }
 
 pub fn run() {
+    report::note_panics();
     let builder = tauri::Builder::default();
     // A second copy could not register the hotkeys.
     #[cfg(windows)]
@@ -405,6 +407,9 @@ pub fn run() {
             commands::set_update_notice,
             commands::start_with_windows,
             commands::set_start_with_windows,
+            commands::note_problem,
+            commands::take_report,
+            commands::copy_report,
         ])
         .run(tauri::generate_context!())
         .expect("error while running the app");

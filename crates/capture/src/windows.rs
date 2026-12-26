@@ -1,7 +1,9 @@
 use crate::{Area, CaptureError};
 use domain::ScreenLine;
 use image::imageops::{self, FilterType};
-use image::{Rgba, RgbaImage};
+use image::{ImageFormat, Rgba, RgbaImage};
+use std::io::Cursor;
+use std::ops::Range;
 use windows::Globalization::Language;
 use windows::Graphics::Imaging::{BitmapPixelFormat, SoftwareBitmap};
 use windows::Media::Ocr::OcrEngine;
@@ -24,17 +26,50 @@ pub fn read_screen(
     read(&engine, picture).map_err(|e| CaptureError::Text(e.message()))
 }
 
+pub fn picture(area: Area) -> Result<Vec<u8>, CaptureError> {
+    let screen = |e: xcap::XCapError| CaptureError::Screen(e.to_string());
+    let middle = (
+        area.x + area.width as i32 / 2,
+        area.y + area.height as i32 / 2,
+    );
+    let monitor = Monitor::from_point(middle.0, middle.1).map_err(screen)?;
+    let whole = monitor.capture_image().map_err(screen)?;
+    let (left, top) = (monitor.x().map_err(screen)?, monitor.y().map_err(screen)?);
+    let (columns, rows) = within(area, left, top, whole.dimensions());
+    let part = imageops::crop_imm(
+        &whole,
+        columns.start,
+        rows.start,
+        columns.end - columns.start,
+        rows.end - rows.start,
+    )
+    .to_image();
+    let mut png = Cursor::new(Vec::new());
+    part.write_to(&mut png, ImageFormat::Png)
+        .map_err(|e| CaptureError::Screen(e.to_string()))?;
+    Ok(png.into_inner())
+}
+
+/// The columns and rows of a monitor's picture that `area` covers.
+fn within(area: Area, left: i32, top: i32, size: (u32, u32)) -> (Range<u32>, Range<u32>) {
+    let part = |from: i32, length: u32, limit: u32| {
+        let clamp = |v: i64| v.clamp(0, i64::from(limit)) as u32;
+        clamp(i64::from(from))..clamp(i64::from(from) + i64::from(length))
+    };
+    (
+        part(area.x - left, area.width, size.0),
+        part(area.y - top, area.height, size.1),
+    )
+}
+
 fn engine() -> Result<OcrEngine, CaptureError> {
     let korean = Language::CreateLanguage(h!("ko")).map_err(|_| CaptureError::NoKorean)?;
     OcrEngine::TryCreateFromLanguage(&korean).map_err(|_| CaptureError::NoKorean)
 }
 
 fn cover(picture: &mut RgbaImage, area: Area, left: i32, top: i32) {
-    let within = |v: i64, limit: u32| v.clamp(0, i64::from(limit)) as u32;
-    let (x, y) = (i64::from(area.x - left), i64::from(area.y - top));
-    let (width, height) = picture.dimensions();
-    let columns = within(x, width)..within(x + i64::from(area.width), width);
-    for row in within(y, height)..within(y + i64::from(area.height), height) {
+    let (columns, rows) = within(area, left, top, picture.dimensions());
+    for row in rows {
         for column in columns.clone() {
             picture.put_pixel(column, row, Rgba([0, 0, 0, 255]));
         }
@@ -94,6 +129,20 @@ fn read(engine: &OcrEngine, picture: RgbaImage) -> windows::core::Result<Vec<Scr
 mod tests {
     use super::*;
     use std::time::Instant;
+
+    #[test]
+    fn a_window_past_the_edge_is_cut_there() {
+        let area = |x, y| Area {
+            x,
+            y,
+            width: 100,
+            height: 50,
+        };
+        let size = (1920, 1080);
+        // On a second monitor to the left of the first.
+        assert_eq!(within(area(-1900, 10), -1920, 0, size), (20..120, 10..60));
+        assert_eq!(within(area(1870, -20), 0, 0, size), (1870..1920, 0..30));
+    }
 
     /// The pictures are drawn, not taken from the game; docs/adr/0011 says
     /// how. Each file's name lists the choices on it, such as

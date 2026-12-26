@@ -5,6 +5,9 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [DllImport("user32.dll", CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(IntPtr cls, string title);
 [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
 [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr window, out Rect rect);
+[StructLayout(LayoutKind.Sequential)] public struct Point { public int X, Y; }
+[DllImport("user32.dll")] public static extern bool GetClientRect(IntPtr window, out Rect rect);
+[DllImport("user32.dll")] public static extern bool ClientToScreen(IntPtr window, ref Point point);
 [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
 [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
@@ -65,11 +68,41 @@ function Game-Keeps-Keys([string]$when) {
   $before = Keys; Press 0x57
   Check "the game gets a key $when" { (Keys) -gt $before }
 }
+# The report button copies the part of the window that is on the screen, with
+# text below it. The test's screen can be smaller than the app's window.
+function Report([string]$name, $window) {
+  Check "the $name's report is on the clipboard" { [Windows.Forms.Clipboard]::ContainsImage() } 20
+  $image = [Drawing.Bitmap][Windows.Forms.Clipboard]::GetImage()
+  $image.Save("$screens\report-$name.png")
+  $r = [Win.Api+Rect]::new(); [void][Win.Api]::GetClientRect($window, [ref]$r)
+  $at = [Win.Api+Point]::new(); [void][Win.Api]::ClientToScreen($window, [ref]$at)
+  $client = [Drawing.Rectangle]::new($at.X, $at.Y, $r.Right, $r.Bottom)
+  $seen = [Drawing.Rectangle]::Intersect($client, [Windows.Forms.Screen]::PrimaryScreen.Bounds)
+  Write-Host "the $name is at $client, its report $($image.Width) x $($image.Height)"
+  if ($image.Width -ne $seen.Width) { throw "the report is not as wide as the $name on the screen: $seen" }
+  if ($image.Height -lt $seen.Height + 20) { throw "the report of the $name has no text below the picture" }
+  $screen = [Drawing.Bitmap]::new($seen.Width, $seen.Height)
+  [Drawing.Graphics]::FromImage($screen).CopyFromScreen($seen.Location, [Drawing.Point]::Empty, $seen.Size)
+  $same = 0; $all = 0; $colours = @{}; $below = @{}
+  for ($x = 2; $x -lt $seen.Width; $x += 5) {
+    for ($y = 2; $y -lt $seen.Height; $y += 11) {
+      $colour = $image.GetPixel($x, $y).ToArgb(); $colours[$colour] = 1
+      $all++; if ($colour -eq $screen.GetPixel($x, $y).ToArgb()) { $same++ }
+    }
+    for ($y = $seen.Height; $y -lt $image.Height; $y += 2) { $below[$image.GetPixel($x, $y).ToArgb()] = 1 }
+  }
+  Write-Host "$same of $all points are as on the screen, $($colours.Count) colours, $($below.Count) below"
+  if ($same -lt $all * 0.9 -or $colours.Count -lt 5) { throw "the picture is not the $name" }
+  if ($below.Count -lt 5) { throw "nothing is written below the $name" }
+}
 $Analyze, $Close, $Trial, $Through = 0x71, 0x73, 0x76, 0x78
 
 $app = Start-Process target\debug\poe2-companion.exe -PassThru
 Check 'the app opens' { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion')) } 60
 Start-Sleep 5
+Set-Clipboard 'nothing yet'
+[void](node .github/scripts/overlay-page.mjs "[...document.querySelectorAll('button')].find((b) => b.textContent.includes('문제 알리기')).click(); 1" main)
+Report 'app' ([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion'))
 Set-Clipboard @'
 Item Class: Two Hand Maces
 Rarity: Rare
@@ -136,6 +169,11 @@ if ((Box).Left -ne $left) { throw 'a pinned overlay moved' }
 if ((Page "document.querySelectorAll('[data-side]').length") -ne '0') { throw 'a pinned overlay can be resized' }
 Write-Host 'ok: a pinned overlay stays'
 Shot 'pinned'
+$copied = Get-Clipboard -Raw
+Click (Place "at('문제 알리기')")
+Report 'overlay' (Overlay)
+Set-Clipboard $copied
+Start-Sleep 1
 
 # Without click-through the overlay keeps the clicks.
 $r = Box

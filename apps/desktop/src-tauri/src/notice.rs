@@ -28,7 +28,7 @@ mod windows_only {
     pub fn prepare(app: &AppHandle) {
         let id = &app.config().identifier;
         if let Err(e) = register(app, id) {
-            eprintln!("notice: {e}");
+            crate::report::note(&format!("notice: {e}"));
         }
         let _ = ToastNotificationManager::History()
             .and_then(|history| history.ClearWithId(&HSTRING::from(id)));
@@ -66,7 +66,7 @@ mod windows_only {
             })
             .show();
         if let Err(e) = shown {
-            eprintln!("notice: {e}");
+            crate::report::note(&format!("notice: {e}"));
         }
     }
 }

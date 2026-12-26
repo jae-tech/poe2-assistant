@@ -7,6 +7,7 @@
   import type { OverlayState } from '#lib/bindings/OverlayState.ts';
   import type { SekhemaView } from '#lib/bindings/SekhemaView.ts';
   import type { TrialView } from '#lib/bindings/TrialView.ts';
+  import ReportButton from '#lib/components/ReportButton.svelte';
   import Advice from '#lib/features/Advice.svelte';
   import CompareTable from '#lib/features/CompareTable.svelte';
   import EnhancePanel from '#lib/features/EnhancePanel.svelte';
@@ -116,13 +117,14 @@
       <span class="text-accent" role="status">클릭 통과 중</span>
       <span class="ml-auto px-3">{throughKey ? `${throughKey}로 해제` : '트레이 메뉴에서 해제'}{closeKey && `, ${closeKey}로 닫기`}</span>
     {:else}
-      <span class="pointer-events-none">{layout.pinned ? '위치 고정됨' : '끌어서 옮기기'}</span>
+      <span class="pointer-events-none min-w-0 truncate">{layout.pinned ? '위치 고정됨' : '끌어서 옮기기'}</span>
       <button class="ml-auto h-full px-2 hover:bg-active hover:text-text {layout.pinned ? 'text-accent' : ''}" aria-pressed={layout.pinned} onclick={pin}>고정</button>
       <button
         class="h-full px-2 hover:bg-active hover:text-text"
         title="클릭이 게임에 전달됩니다. {throughKey ? `${throughKey} 또는 트레이 메뉴` : '트레이 메뉴'}에서 해제하세요."
         onclick={() => api.startClickThrough()}>클릭 통과</button
       >
+      <ReportButton class="px-2" />
       <button class="h-full pr-3 pl-2 hover:bg-active hover:text-text" onclick={() => api.hideOverlay()}>
         닫기{closeKey && ` (${closeKey})`}
       </button>

@@ -1,7 +1,8 @@
-//! Reads the text on the screen once, when the player presses the key for it.
+//! Reads the text on the screen once, when the player presses the key for it,
+//! or takes a picture of the app's own window when the player asks for one.
 //!
-//! The picture stays in memory and is gone when the text has been read. The
-//! recognition is the one built into Windows, so nothing leaves the PC.
+//! The pictures stay in memory. The recognition is the one built into Windows,
+//! so nothing leaves the PC.
 
 #[cfg(windows)]
 mod windows;
@@ -19,7 +20,7 @@ pub struct Area {
 
 #[derive(Debug, thiserror::Error)]
 pub enum CaptureError {
-    #[error("화면 읽기는 Windows에서만 사용할 수 있습니다.")]
+    #[error("화면 캡처는 Windows에서만 사용할 수 있습니다.")]
     NotWindows,
     #[error(
         "Windows에 한국어 글자 인식이 설치되어 있지 않습니다. Windows 설정 > 시간 및 언어 > 언어 및 지역에서 한국어를 추가해 주세요."
@@ -46,5 +47,17 @@ pub fn read_screen(
     _point: (i32, i32),
     _hidden: Option<Area>,
 ) -> Result<Vec<ScreenLine>, CaptureError> {
+    Err(CaptureError::NotWindows)
+}
+
+/// One picture of `area`, as a PNG. What lies on another monitor than its
+/// middle is cut off.
+#[cfg(windows)]
+pub fn picture(area: Area) -> Result<Vec<u8>, CaptureError> {
+    windows::picture(area)
+}
+
+#[cfg(not(windows))]
+pub fn picture(_area: Area) -> Result<Vec<u8>, CaptureError> {
     Err(CaptureError::NotWindows)
 }

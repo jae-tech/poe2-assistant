@@ -7,6 +7,7 @@
   import { version } from '#lib/changelog.ts';
   import { updates } from '#lib/updates.svelte.ts';
   import Icon from './Icon.svelte';
+  import ReportButton from './ReportButton.svelte';
 
   let view = $state<CharacterView | null>(null);
   onMount(() => live(async () => (view = await api.characterView())));
@@ -54,7 +55,8 @@
       </button>
     </div>
   {/if}
-  <div class="flex h-full {updates.view?.status === 'ready' ? '' : 'ml-auto'}">
+  <div class="flex h-full shrink-0 {updates.view?.status === 'ready' ? '' : 'ml-auto'}">
+    <ReportButton class="px-3 text-[12px] text-muted" />
     <button class="h-full w-11 text-muted hover:bg-active hover:text-text" aria-label="최소화" onclick={() => win.minimize()}>
       <Icon name="minimize" size={16} />
     </button>

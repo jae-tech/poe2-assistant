@@ -8,6 +8,7 @@
     "allow-overlay-state",
     "allow-item-picture",
     "allow-settings-view",
-    "allow-show-hint"
+    "allow-show-hint",
+    "allow-note-problem"
   ]
 }
