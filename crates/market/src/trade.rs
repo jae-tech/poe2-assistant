@@ -2,6 +2,7 @@
 //! takes in its address. Nothing is sent from here: the player's own window
 //! opens the page.
 
+use crate::tablets;
 use data_catalog::{Catalog, flasks};
 use domain::{Item, ItemClass, Locale, Rarity};
 use serde_json::{Value, json};
@@ -202,10 +203,35 @@ fn printed(item: &Item) -> serde_json::Map<String, Value> {
     .collect()
 }
 
+fn wanted_stats(filters: Vec<Value>) -> Value {
+    let n = filters.len();
+    if n < 3 {
+        json!([{"type": "and", "filters": filters}])
+    } else {
+        // Asking for every line would seldom find anything.
+        json!([{"type": "count", "value": {"min": n - n / 3}, "filters": filters}])
+    }
+}
+
 /// Uniques and materials are searched by name, equipment by its class and
 /// what it rolled. The base and the exact rolls hardly change a price.
 pub fn similar(item: &Item) -> Value {
     let mut query = json!({"status": {"option": "available"}});
+    if let Some(base) = tablets::base(item) {
+        query["type"] = json!(base);
+        query["stats"] = wanted_stats(
+            tablets::mods(item)
+                .into_iter()
+                .map(|(id, number)| match number {
+                    Some(n) if n > 0.0 => json!({"id": id, "value": {"min": at_least(n)}}),
+                    _ => json!({"id": id}),
+                })
+                .collect(),
+        );
+        query["filters"] =
+            json!({"type_filters": {"filters": {"rarity": {"option": "nonunique"}}}});
+        return query;
+    }
     match category(item.class).filter(|_| item.rarity != Rarity::Unique) {
         None => {
             query["type"] = json!(item.base);
@@ -215,14 +241,7 @@ pub fn similar(item: &Item) -> Value {
             query["stats"] = json!([{"type": "and", "filters": []}]);
         }
         Some(category) => {
-            let filters = stats(item);
-            let n = filters.len();
-            query["stats"] = if n < 3 {
-                json!([{"type": "and", "filters": filters}])
-            } else {
-                // Asking for every line would seldom find anything.
-                json!([{"type": "count", "value": {"min": n - n / 3}, "filters": filters}])
-            };
+            query["stats"] = wanted_stats(stats(item));
             query["filters"] = json!({
                 "type_filters": {"filters": {
                     "category": {"option": category},
@@ -345,6 +364,21 @@ mod tests {
                 {"id": "explicit.stat_1181419800", "value": {"min": 8.8}},
                 {"id": "explicit.stat_681332047", "value": {"min": 3.0}},
             ])
+        );
+    }
+
+    #[test]
+    fn a_tablet_is_searched_by_its_kind_and_modifiers() {
+        let q = search(
+            "아이템 종류: 서판\n아이템 희귀도: 마법\n시험용 의식 서판\n--------\n아이템 레벨: 80\n--------\n지도에서 발견하는 골드 20% 증가\n지도 내 의식 제단이 헌정품 무작위 변경 추가 1회 허용",
+        );
+        assert_eq!(q["type"], "의식 서판");
+        assert_eq!(
+            q["stats"],
+            json!([{"type": "and", "filters": [
+                {"id": "explicit.stat_1133965702", "value": {"min": 16.0}},
+                {"id": "explicit.stat_120737942", "value": {"min": 1.0}},
+            ]}])
         );
     }
 

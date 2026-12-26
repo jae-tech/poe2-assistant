@@ -71,6 +71,8 @@ impl OrbCosts {
 pub struct EnglishName {
     pub name: String,
     pub base: String,
+    /// Which of several prices is meant, for tablets their rarity.
+    pub variant: Option<&'static str>,
 }
 
 #[derive(Deserialize)]
@@ -104,6 +106,7 @@ struct Line {
     id: serde_json::Value,
     name: Option<String>,
     base_type: Option<String>,
+    variant: Option<String>,
     icon: Option<String>,
     primary_value: Option<f64>,
     listing_count: Option<u32>,
@@ -112,6 +115,7 @@ struct Line {
 #[derive(Debug, Clone)]
 struct Quote {
     base: Option<String>,
+    variant: Option<String>,
     /// In the primary currency.
     value: f64,
     listings: Option<u32>,
@@ -161,6 +165,7 @@ impl PriceTable {
             };
             quotes.entry(name.to_owned()).or_default().push(Quote {
                 base: line.base_type,
+                variant: line.variant,
                 value,
                 listings: line.listing_count,
             });
@@ -170,6 +175,7 @@ impl PriceTable {
             quotes.entry((*name).to_owned()).or_insert_with(|| {
                 vec![Quote {
                     base: None,
+                    variant: None,
                     value: 1.0,
                     listings: None,
                 }]
@@ -216,7 +222,10 @@ impl PriceTable {
 
     /// `None` also when several versions exist and none has this base.
     pub fn find(&self, item: &EnglishName, league: &str, at: i64) -> Option<GlobalPrice> {
-        let quotes = self.quotes.get(&item.name)?;
+        let quotes = self.quotes.get(&item.name)?.iter();
+        let quotes: Vec<&Quote> = quotes
+            .filter(|q| item.variant.is_none() || q.variant.as_deref() == item.variant)
+            .collect();
         let quote = match quotes.as_slice() {
             // The exchange knows no bases.
             [only] if only.base.as_ref().is_none_or(|b| *b == item.base) => only,
@@ -254,6 +263,7 @@ mod tests {
         let item = EnglishName {
             name: name.into(),
             base: base.into(),
+            variant: None,
         };
         let found = PriceTable::read(table).unwrap().find(&item, "리그", 7)?;
         assert_eq!((found.league.as_str(), found.at), ("리그", 7));
@@ -298,6 +308,26 @@ mod tests {
         assert_eq!(price(UNIQUES, "Quecholli", "Temple Maul"), None);
         assert_eq!(price(UNIQUES, "Temporalis", "Runeforged Silk Robe"), None);
         assert_eq!(price(UNIQUES, "Unsold", "Silk Robe"), None);
+    }
+
+    #[test]
+    fn a_tablet_has_the_price_of_its_rarity() {
+        let table = r#"{"core":{"primary":"divine","rates":{"exalted":300.0}},"lines":[
+            {"id":1,"name":"Ritual Tablet","baseType":"Ritual Tablet","variant":"Rare","primaryValue":0.2},
+            {"id":2,"name":"Ritual Tablet","baseType":"Ritual Tablet","variant":"Magic","primaryValue":0.1}]}"#;
+        let table = PriceTable::read(table).unwrap();
+        let amount = |variant| {
+            let (name, base) = ("Ritual Tablet".to_owned(), "Ritual Tablet".to_owned());
+            let asked = EnglishName {
+                name,
+                base,
+                variant: Some(variant),
+            };
+            Some(table.find(&asked, "리그", 7)?.amount.round())
+        };
+        assert_eq!(amount("Rare"), Some(60.0));
+        assert_eq!(amount("Magic"), Some(30.0));
+        assert_eq!(amount("Normal"), None);
     }
 
     #[test]

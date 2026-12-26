@@ -586,10 +586,9 @@ impl Session {
         if !ask || !is_unique {
             return None;
         }
-        let (name, base) = self.judge.english(item).await?;
+        let asked = self.english(item).await?;
         let league = self.store.active_profile().await.ok().flatten();
         let league = league.map(|p| p.league).unwrap_or_default();
-        let asked = EnglishName { name, base };
         let address = self.prices.picture(item, &asked, &league).await?;
         let found = Addresses::from([(item.title().to_owned(), address.clone())]);
         let _ = self.keep_pictures(found).await;
@@ -844,6 +843,15 @@ impl Session {
         self.analyze_until(raw, Instant::now() + PATIENCE).await
     }
 
+    async fn english(&self, item: &Item) -> Option<EnglishName> {
+        let (name, base) = self.judge.english(item).await?;
+        Some(EnglishName {
+            name,
+            base,
+            variant: None,
+        })
+    }
+
     async fn global_price(
         &self,
         item: &Item,
@@ -853,8 +861,10 @@ impl Session {
         if !crate::prices::has_one(item) {
             return None;
         }
-        let (name, base) = self.judge.english(item).await?;
-        let asked = EnglishName { name, base };
+        let asked = match market::tablets::english(item) {
+            Some(tablet) => tablet,
+            None => self.english(item).await?,
+        };
         self.prices.of(item, asked, league, deadline).await
     }
 
@@ -876,7 +886,14 @@ impl Session {
         let deadline = Instant::now() + PRICE_PATIENCE;
         let price = self.global_price(&item, &league, deadline).await?;
         let each = item.rarity != Rarity::Unique;
-        Some(price.told_elsewhere(each, &clock(price.at)))
+        let told = price.told_elsewhere(each, &clock(price.at));
+        // Whoever reads this elsewhere does not see that modifiers were left out.
+        let rolled = item.goods == Some(GoodsKind::Tablet)
+            && matches!(item.rarity, Rarity::Magic | Rarity::Rare);
+        Some(match rolled {
+            true => format!("{told}, 옵션을 반영하지 않은 같은 종류의 시세"),
+            false => told,
+        })
     }
 
     async fn analyze_until(&self, raw: &str, deadline: Instant) -> Result<Analysis, String> {
