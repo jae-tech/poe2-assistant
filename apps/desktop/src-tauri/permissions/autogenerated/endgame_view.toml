@@ -1,0 +1,11 @@
+# Automatically generated - DO NOT EDIT!
+
+[[permission]]
+identifier = "allow-endgame-view"
+description = "Enables the endgame_view command without any pre-configured scope."
+commands.allow = ["endgame_view"]
+
+[[permission]]
+identifier = "deny-endgame-view"
+description = "Denies the endgame_view command without any pre-configured scope."
+commands.deny = ["endgame_view"]

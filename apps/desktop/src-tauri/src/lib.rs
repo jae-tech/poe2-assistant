@@ -409,3 +409,37 @@ pub fn run() {
         .run(tauri::generate_context!())
         .expect("error while running the app");
 }
+
+#[cfg(test)]
+mod tests {
+    /// Tauri refuses a command that is not in the manifest and in a window's
+    /// capability file, and then the page stays empty.
+    #[test]
+    fn every_command_may_be_called() {
+        let manifest = include_str!("../build.rs");
+        let capabilities = [
+            include_str!("../capabilities/main.json"),
+            include_str!("../capabilities/overlay.json"),
+            include_str!("../capabilities/hint.json"),
+        ];
+        let handlers = include_str!("lib.rs")
+            .split_once("generate_handler![")
+            .and_then(|(_, rest)| rest.split_once(']'))
+            .unwrap()
+            .0;
+        let commands: Vec<&str> = handlers
+            .split(',')
+            .filter_map(|line| line.trim().strip_prefix("commands::"))
+            .collect();
+        assert!(commands.len() > 50);
+        let refused: Vec<&str> = commands
+            .into_iter()
+            .filter(|name| {
+                let permission = format!("\"allow-{}\"", name.replace('_', "-"));
+                !manifest.contains(&format!("\"{name}\""))
+                    || !capabilities.iter().any(|c| c.contains(&permission))
+            })
+            .collect();
+        assert_eq!(refused, Vec::<&str>::new());
+    }
+}
