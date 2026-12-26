@@ -66,7 +66,11 @@ pub fn advise(
         GoodsKind::UncutSkillGem | GoodsKind::UncutSpiritGem => uncut(context, false),
         GoodsKind::UncutSupportGem => uncut(context, true),
         GoodsKind::Waystone => waystone::advise(item, context.orbs.as_ref()),
-        GoodsKind::Tablet => (Action::Keep, "지도에 효과를 더할 때 사용", does(item)),
+        GoodsKind::Tablet => (
+            Action::Keep,
+            "지도에 효과를 더할 때 사용",
+            tablet(item, context),
+        ),
         GoodsKind::MapFragment | GoodsKind::PinnacleKey | GoodsKind::Breachstone => {
             (Action::Keep, "특별한 전투에 입장", does(item))
         }
@@ -114,6 +118,17 @@ pub(crate) type Told = (Action, &'static str, Vec<String>);
 /// The first sentence is the effect; how to use it comes after.
 fn does(item: &Item) -> Vec<String> {
     item.about.iter().take(1).cloned().collect()
+}
+
+/// The published price is that of the kind, whatever is on this one.
+fn tablet(item: &Item, context: &Context) -> Vec<String> {
+    let rolled = matches!(item.rarity, Rarity::Magic | Rarity::Rare);
+    if rolled && context.global.is_some() {
+        return vec![
+            "옵션이 좋으면 시세보다 비싸니 거래소에서 비슷한 매물을 확인하세요".to_owned(),
+        ];
+    }
+    does(item)
 }
 
 /// Asks the enhancement of every registered item whether it wants this one.

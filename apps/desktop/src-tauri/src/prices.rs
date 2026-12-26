@@ -4,7 +4,7 @@
 //! Nothing is asked for until the player looks at such an item, and then each
 //! list at most once an hour, which is how often they change.
 
-use domain::{Item, ItemClass, Rarity};
+use domain::{GoodsKind, Item, ItemClass, Rarity};
 use market::{EnglishName, GlobalPrice, OrbCosts, PriceTable};
 use persistence::now;
 use serde::Deserialize;
@@ -21,6 +21,7 @@ const FRESH: Duration = Duration::from_secs(60 * 60);
 const RETRY: Duration = Duration::from_secs(5 * 60);
 const TIMEOUT: Duration = Duration::from_secs(15);
 
+const STASH_PATH: &str = "stash/current/item/overview";
 const EXCHANGE_PATH: &str = "exchange/current/overview";
 const EXCHANGE: &[&str] = &[
     "Currency",
@@ -44,6 +45,8 @@ const EXCHANGE: &[&str] = &[
 pub fn has_one(item: &Item) -> bool {
     match item.rarity {
         Rarity::Unique => item.identified,
+        // These have one for each kind and rarity.
+        _ if item.goods == Some(GoodsKind::Tablet) => item.identified,
         Rarity::Other | Rarity::Normal => item.class == ItemClass::Other,
         _ => false,
     }
@@ -52,7 +55,10 @@ pub fn has_one(item: &Item) -> bool {
 /// The lists that can hold the item, the likeliest first.
 fn lists(item: &Item) -> (&'static str, &'static [&'static str]) {
     if item.rarity != Rarity::Unique {
-        return (EXCHANGE_PATH, EXCHANGE);
+        return match item.goods {
+            Some(GoodsKind::Tablet) => (STASH_PATH, &["PrecursorTablets"]),
+            _ => (EXCHANGE_PATH, EXCHANGE),
+        };
     }
     let lists: &[&str] = match item.class {
         ItemClass::Ring | ItemClass::Amulet | ItemClass::Belt => &["UniqueAccessories"],
@@ -64,7 +70,7 @@ fn lists(item: &Item) -> (&'static str, &'static [&'static str]) {
         class if class.is_weapon() => &["UniqueWeapons"],
         _ => &["UniqueArmours"],
     };
-    ("stash/current/item/overview", lists)
+    (STASH_PATH, lists)
 }
 
 #[derive(Deserialize)]
@@ -322,6 +328,21 @@ mod tests {
         assert_eq!(lists(&unique).1, ["UniqueAccessories"]);
     }
 
+    #[test]
+    fn tablets_of_every_rarity_are_asked_about() {
+        for (rarity, names) in [
+            ("일반", "의식 서판"),
+            ("마법", "시험용 의식 서판"),
+            ("희귀", "시험용 길\n의식 서판"),
+        ] {
+            let tablet = item(&format!(
+                "아이템 종류: 서판\n아이템 희귀도: {rarity}\n{names}\n--------\n아이템 레벨: 80"
+            ));
+            assert!(has_one(&tablet), "{rarity}");
+            assert_eq!(lists(&tablet).1, ["PrecursorTablets"]);
+        }
+    }
+
     /// `cargo test -p poe2-companion real_prices -- --ignored --nocapture`
     #[test]
     #[ignore = "asks poe.ninja"]
@@ -333,6 +354,7 @@ mod tests {
         let asked = EnglishName {
             name: "Polcirkeln".into(),
             base: "Sapphire Ring".into(),
+            variant: None,
         };
         let deadline = Instant::now() + Duration::from_secs(30);
         let found = tauri::async_runtime::block_on(prices.of(&ring, asked, "", deadline));
