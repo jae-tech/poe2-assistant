@@ -5,11 +5,13 @@
 
 mod flask;
 mod lines;
+mod price_note;
 pub mod site;
 mod words;
 
 use data_catalog::Catalog;
 use domain::*;
+pub use price_note::{with_price, without_price};
 use words::{Key, Words};
 
 /// Raise when the same text would now give a different [`Item`].
@@ -30,6 +32,7 @@ pub fn parse(raw: &str) -> Result<Item, ParseError> {
     if raw.chars().nth(MAX_CHARS).is_some() {
         return Err(ParseError::TooLong);
     }
+    let raw = without_price(raw);
     let mut sections = split_sections(raw);
     let words = sections
         .first()
