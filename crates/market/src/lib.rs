@@ -3,6 +3,7 @@
 //! `global` reads published prices and `trade` words a search for the player.
 
 mod global;
+pub mod tablets;
 pub mod trade;
 
 pub use global::{EnglishName, GlobalPrice, OrbCosts, PriceTable};

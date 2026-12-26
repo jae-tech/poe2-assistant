@@ -206,3 +206,36 @@ fn exalted_orbs_are_only_for_the_highest_tier() {
     let full = waystone("희귀", 15, &[HARMLESS; 6], Some(ORBS));
     assert!(full.reasons[0].contains("부활할 수 없습니다"));
 }
+
+#[test]
+fn a_tablet_says_that_its_price_leaves_the_modifiers_out() {
+    let me = Player::new();
+    let look = |rarity: &str, global: Option<GlobalPrice>| {
+        let raw = format!(
+            "아이템 종류: 서판\n아이템 희귀도: {rarity}\n시험용 의식 서판\n--------\n아이템 레벨: 80\n--------\n지도에서 발견하는 골드 20% 증가"
+        );
+        let context = Context {
+            profile: Some(&me.profile),
+            equipment: &me.equipment,
+            guide: None,
+            gems: None,
+            global,
+            filter: None,
+            orbs: None,
+        };
+        let analysis = analyze(&raw, &context, |_| Vec::new()).unwrap();
+        analysis.advice.reasons
+    };
+    let price = GlobalPrice {
+        amount: 80.0,
+        currency: "엑잘티드 오브".into(),
+        league: "x".into(),
+        listings: None,
+        at: 0,
+    };
+    let magic = look("마법", Some(price.clone()));
+    assert!(magic[0].starts_with("옵션이 좋으면"), "{magic:?}");
+    assert_eq!(magic[1], "글로벌 시세는 80 엑잘티드 오브입니다");
+    assert!(!look("일반", Some(price))[0].starts_with("옵션이"));
+    assert!(!look("마법", None)[0].starts_with("옵션이"));
+}
