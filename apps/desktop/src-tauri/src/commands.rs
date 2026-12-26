@@ -15,12 +15,14 @@ use build_file::{BuildFile, BuildPassive, BuildSkill, SlotGuide, WANTS, Want, wa
 use campaign::{Ascent, BossGuide, Campaign, Progress, Reward};
 use data_catalog::Catalog;
 use domain::{EquipSlot, Equipment, Item, Locale, Profile};
+use item_value::StashSearch;
 use loot_filter::Filter;
 use market::{PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
 use std::time::{Duration, Instant};
 use tauri::{AppHandle, Emitter, Manager, State};
+use tauri_plugin_clipboard_manager::ClipboardExt;
 use trial::relics::{Altar, RelicPlan};
 use trial::sekhema::{Sekhema, SekhemaKnown, SekhemaRun, SekhemaVerdict};
 use trial::{Build as TrialBuild, Known, Run, Trial, Verdict};
@@ -159,6 +161,28 @@ pub async fn trade_page_host(app: AppHandle) -> Reply<Option<String>> {
 #[tauri::command]
 pub async fn recent_items(session: State<'_, Session>) -> Reply<Vec<ListedItem>> {
     Ok(session.recent().await)
+}
+
+#[tauri::command]
+pub fn stash_searches() -> Vec<StashSearch> {
+    item_value::stash_searches()
+}
+
+/// Only for texts the app made itself, on a click in its window.
+#[tauri::command]
+pub fn copy_search(app: AppHandle, text: String) -> Reply<()> {
+    app.clipboard().write_text(text).map_err(self::text)
+}
+
+#[tauri::command]
+pub fn copied_items(session: State<'_, Session>) -> Vec<ListedItem> {
+    session.copied()
+}
+
+#[tauri::command]
+pub fn clear_copied_items(app: AppHandle, session: State<'_, Session>) {
+    session.clear_copied();
+    changed(&app);
 }
 
 #[tauri::command]

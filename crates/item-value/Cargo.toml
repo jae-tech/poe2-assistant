@@ -16,3 +16,4 @@ ts-rs.workspace = true
 
 [dev-dependencies]
 item-parser.workspace = true
+regex.workspace = true

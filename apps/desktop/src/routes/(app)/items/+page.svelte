@@ -7,7 +7,7 @@
   import SectionNav from '#lib/components/SectionNav.svelte';
   import ItemReport from '#lib/features/ItemReport.svelte';
   import PasteItem from '#lib/features/PasteItem.svelte';
-  import { actionTone } from '#lib/labels.ts';
+  import { actionTone, itemLinks } from '#lib/labels.ts';
 
   let recent = $state<ListedItem[]>([]);
   let saved = $state<ListedItem[]>([]);
@@ -48,7 +48,7 @@
   {/each}
 {/snippet}
 
-<SectionNav label="아이템" links={[]}>
+<SectionNav label="아이템" links={itemLinks}>
   <a class="btn mx-4 text-center" href="/items?paste">아이템 붙여넣기</a>
   {@render list('최근 분석 (앱을 종료하면 사라짐)', recent, '분석한 아이템이 없습니다.')}
   {@render list('저장한 아이템', saved, '저장한 아이템이 없습니다.')}

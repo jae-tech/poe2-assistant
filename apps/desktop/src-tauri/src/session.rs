@@ -177,6 +177,8 @@ fn sekhema_key(profile: Option<i64>) -> String {
 const RELICS: &str = "relics";
 
 const MAX_RECENT: usize = 20;
+/// About as much as two stash tabs hold.
+const MAX_COPIED: usize = 300;
 /// How long a result waits for Path of Building. What is not ready by then
 /// arrives later through a refresh.
 const PATIENCE: Duration = Duration::from_millis(1500);
@@ -202,6 +204,9 @@ pub struct Session {
     pub filters: Filters,
     prices: Prices,
     recent: Mutex<Vec<Recent>>,
+    /// What was copied since the list was last cleared, the last first, as it
+    /// was judged then. Judging hundreds again on every change takes too long.
+    copied: Mutex<Vec<ListedItem>>,
     shown: Mutex<Option<Shown>>,
     /// The area the game's log named last.
     area: Mutex<Option<String>>,
@@ -303,6 +308,7 @@ impl Session {
             filters: Filters::default(),
             prices,
             recent: Mutex::default(),
+            copied: Mutex::default(),
             shown: Mutex::default(),
             area: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
@@ -934,7 +940,27 @@ impl Session {
             },
         );
         recent.truncate(MAX_RECENT);
+        drop(recent);
+        let mut copied = self.copied.lock().unwrap();
+        copied.retain(|c| c.analysis.item_key != analysis.item_key);
+        copied.insert(
+            0,
+            ListedItem {
+                id: None,
+                at: now(),
+                analysis: analysis.clone(),
+            },
+        );
+        copied.truncate(MAX_COPIED);
         Ok(analysis)
+    }
+
+    pub fn copied(&self) -> Vec<ListedItem> {
+        self.copied.lock().unwrap().clone()
+    }
+
+    pub fn clear_copied(&self) {
+        self.copied.lock().unwrap().clear();
     }
 
     /// One hotkey press: exactly one clipboard read, whatever it holds.
@@ -1057,6 +1083,7 @@ impl Session {
 
     pub fn forget(&self) {
         self.recent.lock().unwrap().clear();
+        self.clear_copied();
         *self.shown.lock().unwrap() = None;
     }
 }
@@ -1530,6 +1557,21 @@ mod tests {
         block_on(s.analyze_and_remember(RING)).unwrap();
         block_on(s.analyze_and_remember(RING)).unwrap();
         assert_eq!(block_on(s.recent()).len(), 1);
+    }
+
+    #[test]
+    fn copied_items_stay_listed_until_cleared() {
+        const STAFF: &str =
+            include_str!("../../../../crates/item-parser/tests/fixtures/ko/staff_rare.txt");
+        let s = session();
+        for raw in [RING, STAFF, RING] {
+            block_on(s.analyze_and_remember(raw)).unwrap();
+        }
+        let classes: Vec<_> = s.copied().iter().map(|c| c.analysis.item.class).collect();
+        assert_eq!(classes, [domain::ItemClass::Ring, domain::ItemClass::Staff]);
+        s.clear_copied();
+        assert!(s.copied().is_empty());
+        assert_eq!(block_on(s.recent()).len(), 2);
     }
 
     #[test]
