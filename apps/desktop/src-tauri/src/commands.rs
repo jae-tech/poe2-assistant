@@ -665,7 +665,8 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
     let progress = session.progress(profile.id).await.map_err(text)?;
     let taken = session.taken(profile.id).await.map_err(text)?;
     let (from_quests, _) = campaign::passive_points(level, &progress);
-    let unspent = taken.unspent(from_levels(level) + from_quests);
+    let points = from_levels(level) + from_quests;
+    let unspent = taken.unspent(points);
     let passives = build.file.passives();
     let ids = passives.iter().map(|p| p.id.clone()).collect();
     let labels = session.judge.passives(ids).await?;
@@ -679,6 +680,7 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
         passives: &passives,
         confirmed,
         taken: unspent.map(|unspent| TakenPassives {
+            surplus: taken.surplus(points),
             ids: &taken.ids,
             unspent,
             name: &name,
@@ -767,12 +769,13 @@ pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<Passives
             note: planned.map(|p| p.note.clone()).unwrap_or_default(),
         }
     };
-    let compared = compare(&plan, &taken.ids, level);
+    let points = from_levels(level) + from_quests;
+    let compared = compare(&plan, &taken.ids, level, taken.surplus(points));
     let rows = |list: &[&BuildPassive]| list.iter().map(|p| row(&p.id)).collect();
     Ok(Some(PassivesView {
         level,
         since: taken.since,
-        whole: taken.unspent(from_levels(level) + from_quests).is_some(),
+        whole: taken.unspent(points).is_some(),
         used: taken.ordinary(),
         from_levels: from_levels(level),
         from_quests,

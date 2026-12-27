@@ -22,8 +22,12 @@ fn set(ids: &[&str]) -> BTreeSet<String> {
 
 /// Missing, next, extra.
 fn compared(taken: &[&str]) -> [String; 3] {
+    compared_with(taken, 0)
+}
+
+fn compared_with(taken: &[&str], surplus: u32) -> [String; 3] {
     let (build, taken) = (build(), set(taken));
-    let out = compare(&build, &taken, 30);
+    let out = compare(&build, &taken, 30, surplus);
     let ids = |list: &[&BuildPassive]| {
         let ids: Vec<_> = list.iter().map(|p| p.id.as_str()).collect();
         ids.join(" ")
@@ -53,6 +57,14 @@ fn a_skipped_passive_is_missing_and_a_strange_one_is_extra() {
     );
     // What the build has dropped by this level counts as strange, too.
     assert_eq!(compared(&["old"])[2], "old");
+}
+
+#[test]
+fn passives_beyond_the_points_make_none_missing() {
+    let taken = ["a", "x", "y"];
+    assert_eq!(compared_with(&taken, 0)[0], "b c");
+    assert_eq!(compared_with(&taken, 1)[0], "b");
+    assert_eq!(compared_with(&taken, 2)[0], "");
 }
 
 #[test]
@@ -109,5 +121,6 @@ fn a_log_with_gaps_is_not_taken_for_all_passives() {
     assert_eq!(whole.unspent(3), Some(2));
     // Weapon sets can use more than was counted.
     assert_eq!(whole.unspent(0), Some(0));
+    assert_eq!((whole.surplus(0), whole.surplus(3)), (1, 0));
     assert_eq!(whole.unspent(50), None);
 }

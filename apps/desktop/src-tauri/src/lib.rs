@@ -284,13 +284,17 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(overlay::Opening::default());
     app.manage(hint::Hint::default());
     app.manage(copied::Asked::default());
-    if let Some(window) = app.get_webview_window(hint::LABEL) {
-        window.set_ignore_cursor_events(true)?;
-    }
     app.manage(game::Game::default());
     app.manage(account::Account::default());
     app.manage(stash::Stash::default());
     app.manage(Updates::default());
+    // Their pages ask for the state above as soon as they load.
+    for window in &app.config().app.windows {
+        tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+    }
+    if let Some(window) = app.get_webview_window(hint::LABEL) {
+        window.set_ignore_cursor_events(true)?;
+    }
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
     tauri::async_runtime::block_on(update::load_choices(

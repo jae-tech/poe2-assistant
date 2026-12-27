@@ -229,6 +229,7 @@ fn with_taken(ids: &[&str], unspent: u32) -> Vec<Step> {
         taken: Some(TakenPassives {
             ids: &ids,
             unspent,
+            surplus: 0,
             name: &|id| format!("[{id}]"),
         }),
     };

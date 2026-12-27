@@ -306,7 +306,7 @@ fn follow(app: &AppHandle, log: &mut Option<GameLog>) -> LogState {
         crate::commands::character_changed(app);
     }
     // After `follow`, so that a character new to the app is known by now.
-    if let Ok(true) = tauri::async_runtime::block_on(session.learn(log.histories())) {
+    if let Ok(true) = tauri::async_runtime::block_on(session.learn(&log.histories())) {
         crate::commands::character_changed(app);
     }
     LogState::Found

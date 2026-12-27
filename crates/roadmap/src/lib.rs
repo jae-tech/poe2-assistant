@@ -69,6 +69,8 @@ pub struct TakenPassives<'a> {
     pub ids: &'a BTreeSet<String>,
     /// Points that are known to be left, at least.
     pub unspent: u32,
+    /// Passives beyond the points there were.
+    pub surplus: u32,
     /// What to call a passive.
     pub name: &'a dyn Fn(&str) -> String,
 }
@@ -441,7 +443,7 @@ fn named(passives: &[&BuildPassive], name: &dyn Fn(&str) -> String) -> String {
 }
 
 fn known_passives(s: &Situation, taken: &TakenPassives) -> Option<Step> {
-    let compared = compare(s.passives, taken.ids, s.level);
+    let compared = compare(s.passives, taken.ids, s.level, taken.surplus);
     let unspent = taken.unspent as usize;
     let missing = &compared.missing;
     let mut details = Vec::new();
@@ -454,9 +456,9 @@ fn known_passives(s: &Situation, taken: &TakenPassives) -> Option<Step> {
         details.push(format!("{}{more}", named(shown, taken.name)));
         if unspent > 0 {
             details.push(format!("쓰지 않은 포인트가 {unspent}점 있는 것 같습니다."));
-        } else if !compared.extra.is_empty() {
-            let extra = compared.extra.len();
-            details.push(format!("대신 빌드에 없는 패시브를 {extra}개 찍었습니다."));
+        } else {
+            let astray = missing.len();
+            details.push(format!("대신 빌드에 없는 패시브를 {astray}개 찍었습니다."));
         }
         let text = format!("빠뜨린 패시브 {}개 확인", missing.len());
         (text, missing.len())
