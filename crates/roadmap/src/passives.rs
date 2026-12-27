@@ -52,6 +52,12 @@ impl Taken {
         self.ids.iter().filter(|id| !is_ascendancy(id)).count() as u32
     }
 
+    /// How many more there are than `points` can have bought. They were given
+    /// back unnoticed, or belong to one weapon set only.
+    pub fn surplus(&self, points: u32) -> u32 {
+        self.ordinary().saturating_sub(points)
+    }
+
     /// The points left, out of `points` that the character has had at least.
     /// `None` when passives seem to be missing in the log.
     pub fn unspent(&self, points: u32) -> Option<u32> {
@@ -74,11 +80,13 @@ pub struct Compared<'a> {
 
 /// Goes by the build's order, as the levels in a build file can be ahead of the
 /// points a character really gets. The order itself is up to the player: as long
-/// as every passive taken is part of the build, none is missing.
+/// as every passive taken is part of the build, none is missing. Neither is one
+/// for each of the `surplus` passives, which cost no point.
 pub fn compare<'a>(
     build: &'a [BuildPassive],
     taken: &'a BTreeSet<String>,
     level: u32,
+    surplus: u32,
 ) -> Compared<'a> {
     let mut plan: Vec<&BuildPassive> = Vec::new();
     for p in build.iter().filter(|p| p.max_level >= level) {
@@ -96,7 +104,8 @@ pub fn compare<'a>(
     let (mut missing, mut next) = (Vec::new(), Vec::new());
     for ascendancy in [false, true] {
         let astray = extra.iter().filter(|id| is_ascendancy(id) == ascendancy);
-        let astray = astray.count();
+        let free = if ascendancy { 0 } else { surplus as usize };
+        let astray = astray.count().saturating_sub(free);
         let plan = plan.iter().filter(|p| p.ascendancy == ascendancy);
         let left = plan.filter(|p| !taken.contains(&p.id));
         for (at, p) in left.enumerate() {

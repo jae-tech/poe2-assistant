@@ -4,6 +4,7 @@
 //! Only the game's own lines listed in [`Event`] are understood. Every other
 //! line, chat included, is dropped as soon as it is read.
 
+use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Seek, SeekFrom};
@@ -166,6 +167,28 @@ fn character_name(text: &str) -> Option<&str> {
     (!text.is_empty() && !text.contains([' ', ':', '('])).then_some(text)
 }
 
+/// Whether what `next` gives back was there after `history`, and what it takes
+/// was not.
+fn fits(history: &[Happening], next: &[Happening]) -> bool {
+    let mut held = HashSet::new();
+    for happening in history {
+        match happening {
+            Happening::Passive { id, taken: true } => {
+                held.insert(id);
+            }
+            Happening::Passive { id, taken: false } => {
+                held.remove(id);
+            }
+            _ => {}
+        }
+    }
+    next.iter().all(|happening| match happening {
+        Happening::Passive { id, taken: true } => held.insert(id),
+        Happening::Passive { id, taken: false } => held.remove(id),
+        _ => true,
+    })
+}
+
 pub struct GameLog {
     path: PathBuf,
     /// Everything before this byte has been read.
@@ -202,9 +225,36 @@ impl GameLog {
         self.area.as_deref()
     }
 
-    /// What happened to each character, the oldest first.
-    pub fn histories(&self) -> &HashMap<String, Vec<Happening>> {
-        &self.histories
+    /// What happened to each character, the oldest first. Passives nobody was
+    /// named for yet are with whom they fit.
+    pub fn histories(&self) -> Cow<'_, HashMap<String, Vec<Happening>>> {
+        let Some((name, passives)) = self.guess() else {
+            return Cow::Borrowed(&self.histories);
+        };
+        let mut all = self.histories.clone();
+        all.entry(name).or_default().extend(passives);
+        Cow::Owned(all)
+    }
+
+    /// The unclaimed passives and whose they seem to be. Changing passives in a
+    /// town and leaving names nobody. Of several characters it is the one played
+    /// last that had what was given back and lacked what was taken.
+    fn guess(&self) -> Option<(String, Vec<Happening>)> {
+        let is_passive = |h: &&Happening| matches!(h, Happening::Passive { .. });
+        let passives: Vec<_> = self.unclaimed.iter().filter(is_passive).cloned().collect();
+        if passives.is_empty() {
+            return None;
+        }
+        let own = self.histories.iter();
+        let own: Vec<_> = own
+            .filter(|(name, _)| !self.neighbours.contains(*name))
+            .collect();
+        let fits = own
+            .iter()
+            .filter(|(_, history)| own.len() == 1 || fits(history, &passives));
+        let (name, _) =
+            fits.max_by_key(|(name, _)| self.seen.get(*name).map_or(0, |(_, last)| *last))?;
+        Some(((*name).clone(), passives))
     }
 
     /// A line named the character being played.
@@ -271,6 +321,9 @@ impl GameLog {
         self.events += 1;
         match event {
             Event::Login => {
+                if let Some((name, passives)) = self.guess() {
+                    self.histories.entry(name).or_default().extend(passives);
+                }
                 self.playing = None;
                 self.unclaimed.clear();
             }
@@ -431,7 +484,8 @@ mod tests {
     }
 
     fn rewards(log: &GameLog, name: &str) -> Vec<String> {
-        let history = log.histories().get(name).into_iter().flatten();
+        let histories = log.histories();
+        let history = histories.get(name).into_iter().flatten();
         let reward = |h: &Happening| match h {
             Happening::Reward(r) => Some(r.clone()),
             _ => None,
@@ -509,6 +563,60 @@ mod tests {
         };
         let expected = [passive(true), Happening::Level(3), passive(false)];
         assert_eq!(log.histories()["Mine"], expected);
+    }
+
+    #[test]
+    fn passives_changed_between_two_logins_are_not_lost() {
+        let passive = |id: &str, taken: bool| Happening::Passive {
+            id: id.into(),
+            taken,
+        };
+        let change = |file: &mut Written, id: &str, taken: bool| {
+            let what = if taken { "allocated" } else { "unallocated" };
+            client(
+                file,
+                &format!("Successfully {what} passive skill id: {id}, name: X"),
+            );
+        };
+        let login = |file: &mut Written| {
+            client(file, "Async connecting to kr.login.pathofexile2.com:20481");
+        };
+        let (mut file, mut log) = Written::new();
+        change(&mut file, "a", true);
+        file.level("Mine", 3);
+        login(&mut file);
+        change(&mut file, "a", false);
+        change(&mut file, "b", true);
+        log.catch_up().unwrap();
+        let mine = [
+            passive("a", true),
+            Happening::Level(3),
+            passive("a", false),
+            passive("b", true),
+        ];
+        assert_eq!(log.histories()["Mine"], mine);
+        login(&mut file);
+
+        // Played last, but never had "b".
+        change(&mut file, "c", true);
+        file.level("Other", 9);
+        login(&mut file);
+        change(&mut file, "b", false);
+        login(&mut file);
+        log.catch_up().unwrap();
+        assert_eq!(log.histories()["Mine"][..4], mine);
+        assert_eq!(log.histories()["Mine"][4..], [passive("b", false)]);
+        assert_eq!(log.histories()["Other"].len(), 2);
+
+        // Whoever is named in the end has it, once.
+        change(&mut file, "d", true);
+        file.level("Mine", 4);
+        log.catch_up().unwrap();
+        assert_eq!(
+            log.histories()["Mine"][5..],
+            [passive("d", true), Happening::Level(4)]
+        );
+        assert_eq!(log.histories()["Other"].len(), 2);
     }
 
     #[test]

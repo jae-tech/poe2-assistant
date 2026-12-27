@@ -2,7 +2,8 @@
 //! per press, or per copy in the game or while the overlay is open.
 //!
 //! What it deliberately does not do is listed in `docs/adr/0001`: no input is
-//! sent to the game, the screen is not watched, nor the clipboard while the
+//! sent to the game, the screen is not watched except for its brightness if the
+//! player switches that on, nor the clipboard while the
 //! player is in another program and the overlay is closed, and the game's memory and network traffic are not touched. Of the game's files only the log is read.
 
 mod account;
@@ -16,6 +17,7 @@ mod front;
 mod game;
 mod hint;
 mod hotkey;
+mod light;
 mod notice;
 mod overlay;
 mod pictures;
@@ -39,7 +41,7 @@ use prices::Prices;
 use session::{OverlayView, ReadClipboard, Session};
 use std::path::PathBuf;
 use std::sync::Mutex;
-use tauri::{AppHandle, Emitter, Manager, WindowEvent};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WindowEvent};
 use tauri_plugin_clipboard_manager::ClipboardExt;
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, ShortcutState};
 use update::Updates;
@@ -284,15 +286,23 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(overlay::Opening::default());
     app.manage(hint::Hint::default());
     app.manage(copied::Asked::default());
-    if let Some(window) = app.get_webview_window(hint::LABEL) {
-        window.set_ignore_cursor_events(true)?;
-    }
+    app.manage(light::Light::new(&folder));
     app.manage(game::Game::default());
     app.manage(account::Account::default());
     app.manage(stash::Stash::default());
     app.manage(Updates::default());
+    // Their pages ask for the state above as soon as they load.
+    for window in &app.config().app.windows {
+        tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
+    }
+    // Elsewhere this fails for a window that was never shown.
+    #[cfg(windows)]
+    if let Some(window) = app.get_webview_window(hint::LABEL) {
+        window.set_ignore_cursor_events(true)?;
+    }
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
+    app.state::<light::Light>().set(&settings);
     tauri::async_runtime::block_on(update::load_choices(
         &app.state::<Session>(),
         &app.state::<Updates>(),
@@ -319,6 +329,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     game::watch(app.handle().clone());
     copied::watch(app.handle().clone());
     front::watch(app.handle().clone());
+    light::watch(app.handle().clone());
     account::refresh(app.handle());
     Ok(())
 }
@@ -433,8 +444,14 @@ pub fn run() {
             commands::take_report,
             commands::copy_report,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running the app");
+        .build(tauri::generate_context!())
+        .expect("error while starting the app")
+        .run(|app, event| {
+            // Windows would keep the screen as it is after the app has gone.
+            if let RunEvent::Exit = event {
+                app.state::<light::Light>().pause();
+            }
+        });
 }
 
 #[cfg(test)]

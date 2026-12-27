@@ -2,6 +2,7 @@
 
 use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
+use crate::light::Light;
 use crate::overlay::{ClickThrough, OverlayLayout};
 use crate::pictures::Pictures;
 use crate::report::{self, Report};
@@ -665,7 +666,8 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
     let progress = session.progress(profile.id).await.map_err(text)?;
     let taken = session.taken(profile.id).await.map_err(text)?;
     let (from_quests, _) = campaign::passive_points(level, &progress);
-    let unspent = taken.unspent(from_levels(level) + from_quests);
+    let points = from_levels(level) + from_quests;
+    let unspent = taken.unspent(points);
     let passives = build.file.passives();
     let ids = passives.iter().map(|p| p.id.clone()).collect();
     let labels = session.judge.passives(ids).await?;
@@ -679,6 +681,7 @@ pub async fn roadmap(session: State<'_, Session>) -> Reply<Option<Roadmap>> {
         passives: &passives,
         confirmed,
         taken: unspent.map(|unspent| TakenPassives {
+            surplus: taken.surplus(points),
             ids: &taken.ids,
             unspent,
             name: &name,
@@ -767,12 +770,13 @@ pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<Passives
             note: planned.map(|p| p.note.clone()).unwrap_or_default(),
         }
     };
-    let compared = compare(&plan, &taken.ids, level);
+    let points = from_levels(level) + from_quests;
+    let compared = compare(&plan, &taken.ids, level, taken.surplus(points));
     let rows = |list: &[&BuildPassive]| list.iter().map(|p| row(&p.id)).collect();
     Ok(Some(PassivesView {
         level,
         since: taken.since,
-        whole: taken.unspent(from_levels(level) + from_quests).is_some(),
+        whole: taken.unspent(points).is_some(),
         used: taken.ordinary(),
         from_levels: from_levels(level),
         from_quests,
@@ -1236,11 +1240,13 @@ pub async fn load_settings(session: &Session) -> Settings {
 pub async fn settings_view(
     session: State<'_, Session>,
     hotkeys: State<'_, HotkeyStatus>,
+    light: State<'_, Light>,
 ) -> Reply<SettingsView> {
     let catalog = Catalog::embedded();
     Ok(SettingsView {
         settings: load_settings(&session).await,
         taken_hotkeys: hotkeys.taken.lock().unwrap().clone(),
+        light: light.outcome(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         catalog_version: catalog.version.clone(),
         rules_version: catalog.rules.version.clone(),
@@ -1341,6 +1347,7 @@ pub async fn save_settings(
         .set_setting(crate::settings::KEY, &settings)
         .await
         .map_err(text)?;
+    app.state::<Light>().set(&settings);
     register_hotkeys(&app, &settings.hotkeys)?;
     changed(&app);
     Ok(())

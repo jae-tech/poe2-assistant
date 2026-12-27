@@ -1,4 +1,5 @@
 use crate::hotkey::Hotkeys;
+use crate::light::Outcome;
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -16,6 +17,10 @@ pub struct Settings {
     pub copy_hint: bool,
     /// Copying an item in the game adds its price to the copied text.
     pub copy_price: bool,
+    /// Bend the brightness of the game's monitor to the scene.
+    pub auto_light: bool,
+    /// How much of the difference between scenes that evens out, in percent.
+    pub light_strength: u32,
     /// Also confirm Kakao's notice about reading PC data when starting.
     pub confirm_pc: bool,
     /// Show the character that the game's log names.
@@ -43,6 +48,8 @@ impl Default for Settings {
             overlay_opacity: 94,
             copy_hint: true,
             copy_price: true,
+            auto_light: false,
+            light_strength: 50,
             confirm_pc: false,
             follow_log: true,
             game_folder: String::new(),
@@ -66,6 +73,7 @@ impl Settings {
     pub fn checked(mut self) -> Result<Self, String> {
         self.hotkeys.parse()?;
         self.overlay_opacity = self.overlay_opacity.clamp(MIN_OPACITY, 100);
+        self.light_strength = self.light_strength.clamp(10, 100);
         // Windows puts quotes around a path copied from the explorer.
         self.game_folder = self.game_folder.trim().trim_matches('"').to_owned();
         // A network path would be asked for every few seconds.
@@ -83,6 +91,8 @@ pub struct SettingsView {
     pub settings: Settings,
     /// Hotkeys another program already uses.
     pub taken_hotkeys: Vec<String>,
+    /// How bending the brightness went. `None` until it was tried.
+    pub light: Option<Outcome>,
     pub app_version: String,
     pub catalog_version: String,
     pub rules_version: String,
@@ -104,7 +114,7 @@ mod tests {
     #[test]
     fn settings_from_an_older_version_never_confirm_the_pc_notice() {
         let old: Settings = serde_json::from_str(r#"{"overlayOpacity":80}"#).unwrap();
-        assert!(!old.confirm_pc);
+        assert!(!old.confirm_pc && !old.auto_light);
         assert!(old.follow_log && old.copy_hint && old.copy_price);
     }
 

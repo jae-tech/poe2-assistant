@@ -24,6 +24,8 @@ on:
       - apps/desktop/src-tauri/src/hint.rs
       - apps/desktop/src-tauri/src/front.rs
       - apps/desktop/src-tauri/src/hotkey.rs
+      - apps/desktop/src-tauri/src/light.rs
+      - crates/screen-light/**
       - apps/desktop/src-tauri/src/copied.rs
       - apps/desktop/src-tauri/src/trial_screen.rs
       - apps/desktop/src-tauri/tauri.conf.json
