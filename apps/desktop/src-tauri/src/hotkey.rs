@@ -1,5 +1,5 @@
-//! Global hotkeys. One press leads to exactly one action, and the app never
-//! sends a key to any window.
+//! Global hotkeys. One press leads to exactly one action. The only keys the
+//! app ever sends are one Ctrl+C to the game (`copied.rs`).
 
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
