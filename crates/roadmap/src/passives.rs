@@ -64,7 +64,7 @@ impl Taken {
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct Compared<'a> {
-    /// What the points spent so far would have bought when following the build.
+    /// What the points spent outside the build should have bought.
     pub missing: Vec<&'a BuildPassive>,
     /// What comes after that.
     pub next: Vec<&'a BuildPassive>,
@@ -72,8 +72,9 @@ pub struct Compared<'a> {
     pub extra: Vec<&'a str>,
 }
 
-/// Goes by the build's order and the number of passives taken. The levels in a
-/// build file can be ahead of the points a character really gets.
+/// Goes by the build's order, as the levels in a build file can be ahead of the
+/// points a character really gets. The order itself is up to the player: as long
+/// as every passive taken is part of the build, none is missing.
 pub fn compare<'a>(
     build: &'a [BuildPassive],
     taken: &'a BTreeSet<String>,
@@ -88,22 +89,23 @@ pub fn compare<'a>(
     // Stable, so the author's order stays within a level.
     plan.sort_by_key(|p| p.min_level);
 
+    let extra = taken.iter().map(String::as_str);
+    let extra: Vec<_> = extra
+        .filter(|id| !plan.iter().any(|p| p.id == *id))
+        .collect();
     let (mut missing, mut next) = (Vec::new(), Vec::new());
     for ascendancy in [false, true] {
-        let spent = taken.iter().filter(|id| is_ascendancy(id) == ascendancy);
-        let spent = spent.count();
+        let astray = extra.iter().filter(|id| is_ascendancy(id) == ascendancy);
+        let astray = astray.count();
         let plan = plan.iter().filter(|p| p.ascendancy == ascendancy);
-        for (at, p) in plan.enumerate() {
-            if !taken.contains(&p.id) {
-                let list = if at < spent { &mut missing } else { &mut next };
-                list.push(*p);
-            }
+        let left = plan.filter(|p| !taken.contains(&p.id));
+        for (at, p) in left.enumerate() {
+            let list = if at < astray { &mut missing } else { &mut next };
+            list.push(*p);
         }
     }
-    let extra = taken.iter().map(String::as_str);
-    let extra = extra.filter(|id| !plan.iter().any(|p| p.id == *id));
     Compared {
-        extra: extra.collect(),
+        extra,
         missing,
         next,
     }

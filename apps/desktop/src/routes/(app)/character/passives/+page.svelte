@@ -71,6 +71,9 @@
       <p class="text-[13px] text-muted">
         받은 포인트: 레벨업 {view.fromLevels}점, 가이드에 표시된 퀘스트 보상 {view.fromQuests}점
       </p>
+      {#if view.build !== null}
+        <p class="text-[13px] text-muted">비교한 빌드 파일: {view.build}</p>
+      {/if}
       {#if !view.whole}
         <p class="mt-2 text-negative" role="status">
           {#if view.since !== null && view.since > 2}
@@ -90,7 +93,7 @@
       {/if}
     </section>
 
-    {#if !view.hasBuild}
+    {#if view.build === null}
       <p>
         <a class="text-accent underline underline-offset-4" href="/character/build">빌드 파일을 등록</a>하면 빠뜨린 패시브와 다음에 찍을 패시브를 보여줍니다.
       </p>
@@ -99,16 +102,19 @@
         <section>
           <h2 class="title text-[17px]">빠뜨린 패시브 {view.missing.length}개</h2>
           {#if view.missing.length}
-            <p class="mb-2 text-[13px] text-muted">지금까지 쓴 포인트로 빌드의 순서를 따랐다면 찍었을 패시브입니다.</p>
+            <p class="mb-2 text-[13px] text-muted">빌드에 없는 패시브 대신 찍었어야 할 패시브입니다.</p>
             {@render rows(view.missing)}
           {:else}
-            <p>지금까지 쓴 포인트는 빌드의 순서와 같습니다.</p>
+            <p>빠뜨린 패시브가 없습니다.</p>
           {/if}
         </section>
       {/if}
       {#if view.extra.length}
         <section>
-          <h2 class="title mb-2 text-[17px]">빌드에 없는 패시브 {view.extra.length}개</h2>
+          <h2 class="title text-[17px]">빌드에 없는 패시브 {view.extra.length}개</h2>
+          <p class="mb-2 text-[13px] text-muted">
+            다른 빌드 파일을 보고 찍었다면 <a class="text-accent underline underline-offset-4" href="/character/build">그 파일을 등록</a>해 주세요.
+          </p>
           {@render rows(view.extra)}
         </section>
       {/if}

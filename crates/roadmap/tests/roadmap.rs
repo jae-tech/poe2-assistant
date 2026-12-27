@@ -239,11 +239,12 @@ fn with_taken(ids: &[&str], unspent: u32) -> Vec<Step> {
 fn passives_from_the_log_are_named_without_asking_the_player() {
     assert_eq!(with_taken(&["a", "b"], 0), []);
 
-    let skipped = &with_taken(&["a", "c"], 0)[0];
-    assert_eq!(skipped.text, "빠뜨린 패시브 1개 확인");
-    assert_eq!(skipped.details, ["[b]"]);
+    // Another order than the build's is fine.
+    assert_eq!(with_taken(&["a", "c"], 0), []);
 
     let swapped = &with_taken(&["a", "x"], 0)[0];
+    assert_eq!(swapped.text, "빠뜨린 패시브 1개 확인");
+    assert_eq!(swapped.details[0], "[b]");
     assert_eq!(
         swapped.details[1],
         "대신 빌드에 없는 패시브를 1개 찍었습니다."

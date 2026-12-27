@@ -720,7 +720,8 @@ pub struct PassiveRow {
 #[ts(export)]
 pub struct PassivesView {
     level: u32,
-    has_build: bool,
+    /// The name of the build file.
+    build: Option<String>,
     /// The lowest level-up in the game's log. `None` if it has none.
     since: Option<u32>,
     /// Whether the log seems to have every passive. Without that, nothing can
@@ -749,7 +750,6 @@ pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<Passives
     };
     let build = session.build().await.map_err(text)?;
     let plan = build.as_ref().map(|b| b.file.passives());
-    let has_build = plan.is_some();
     let plan = plan.unwrap_or_default();
     let taken = session.taken(id).await.map_err(text)?;
     let progress = session.progress(id).await.map_err(text)?;
@@ -772,7 +772,6 @@ pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<Passives
     let rows = |list: &[&BuildPassive]| list.iter().map(|p| row(&p.id)).collect();
     Ok(Some(PassivesView {
         level,
-        has_build,
         since: taken.since,
         whole: taken.unspent(from_levels(level) + from_quests).is_some(),
         used: taken.ordinary(),
@@ -782,10 +781,11 @@ pub async fn passives_view(session: State<'_, Session>) -> Reply<Option<Passives
         taken: taken.ids.iter().map(|id| row(id)).collect(),
         missing: rows(&compared.missing),
         next: rows(&compared.next),
-        extra: match has_build {
-            true => compared.extra.iter().map(|id| row(id)).collect(),
-            false => Vec::new(),
+        extra: match build {
+            Some(_) => compared.extra.iter().map(|id| row(id)).collect(),
+            None => Vec::new(),
         },
+        build: build.map(|b| b.file.name),
     }))
 }
 
