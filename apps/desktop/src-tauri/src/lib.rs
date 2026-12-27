@@ -26,6 +26,7 @@ mod session;
 mod settings;
 mod start;
 mod startup;
+mod stash;
 mod trade;
 mod tray;
 mod trial_screen;
@@ -84,6 +85,7 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
             }
             HotkeyAction::ClickThrough => overlay::toggle_click_through(&app),
             HotkeyAction::Trial => read_trial(&app).await,
+            HotkeyAction::Stash => read_stash(&app).await,
             HotkeyAction::Trade => search_trade(&app).await,
             HotkeyAction::Analyze => analyze(&app, OverlayView::Summary).await,
             HotkeyAction::Compare => analyze(&app, OverlayView::Compare).await,
@@ -165,6 +167,17 @@ async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
     let session = app.state::<Session>();
     let item = session.item_to_trade(&SystemClipboard(app));
     trade::open(app, &session, item.as_ref()).await
+}
+
+/// Starts reading the stash and shows where the result will be.
+async fn read_stash(app: &AppHandle) -> tauri::Result<()> {
+    let started = app.state::<stash::Stash>().read(app, None).await;
+    show_main(app);
+    app.emit_to("main", "open-page", "/items/stash")?;
+    if let Err(e) = started {
+        report::note(&format!("stash: {e}"));
+    }
+    Ok(())
 }
 
 async fn read_trial(app: &AppHandle) -> tauri::Result<()> {
@@ -276,6 +289,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     app.manage(game::Game::default());
     app.manage(account::Account::default());
+    app.manage(stash::Stash::default());
     app.manage(Updates::default());
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
@@ -347,6 +361,10 @@ pub fn run() {
             commands::recent_items,
             commands::stash_searches,
             commands::copy_search,
+            commands::stash_view,
+            commands::read_stash,
+            commands::show_stash,
+            commands::cancel_stash,
             commands::copied_items,
             commands::clear_copied_items,
             commands::saved_items,

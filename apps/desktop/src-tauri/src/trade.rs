@@ -13,7 +13,7 @@ use std::io::Write;
 use std::sync::Mutex;
 use tauri::{AppHandle, Manager, Url};
 
-const HOST: &str = "poe2.kakaogames.com";
+pub const HOST: &str = "poe2.kakaogames.com";
 const SEARCH: [&str; 3] = ["trade", "search", "poe2"];
 
 /// Signing in forgets which search the player came for, so the window goes
@@ -70,6 +70,11 @@ impl Trade {
         }
         None
     }
+}
+
+/// The front page of a league, from which the player's stash is read.
+pub fn front(league: &str) -> Url {
+    address(league, None)
 }
 
 /// Without a league the site picks its own and forgets the search, so it is

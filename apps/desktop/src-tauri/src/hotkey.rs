@@ -15,6 +15,7 @@ pub enum HotkeyAction {
     Compare,
     Trade,
     Trial,
+    Stash,
     Close,
     ClickThrough,
 }
@@ -27,6 +28,7 @@ pub struct Hotkeys {
     pub compare: String,
     pub trade: String,
     pub trial: String,
+    pub stash: String,
     pub close: String,
     pub click_through: String,
 }
@@ -40,6 +42,7 @@ impl Default for Hotkeys {
             compare: "F3".into(),
             trade: "F6".into(),
             trial: "F7".into(),
+            stash: "F10".into(),
             close: "F4".into(),
             click_through: "F9".into(),
         }
@@ -47,15 +50,16 @@ impl Default for Hotkeys {
 }
 
 /// Every default, and one more than there are actions, so one is always free.
-const SPARE: [&str; 7] = ["F2", "F3", "F4", "F6", "F7", "F9", "F10"];
+const SPARE: [&str; 8] = ["F2", "F3", "F4", "F6", "F7", "F9", "F10", "F11"];
 
 impl Hotkeys {
-    pub fn entries(&self) -> [(HotkeyAction, &str); 6] {
+    pub fn entries(&self) -> [(HotkeyAction, &str); 7] {
         [
             (HotkeyAction::Analyze, &self.analyze),
             (HotkeyAction::Compare, &self.compare),
             (HotkeyAction::Trade, &self.trade),
             (HotkeyAction::Trial, &self.trial),
+            (HotkeyAction::Stash, &self.stash),
             (HotkeyAction::Close, &self.close),
             (HotkeyAction::ClickThrough, &self.click_through),
         ]
@@ -88,6 +92,18 @@ impl Hotkeys {
                 .unwrap_or_default()
                 .to_owned();
             used.push(key.clone());
+        }
+    }
+
+    /// For settings saved before the stash had a key: the player's own keys
+    /// stay where they are.
+    pub fn make_room_for_stash(&mut self) {
+        let others = self.entries();
+        let others = others.iter().filter(|(a, _)| *a != HotkeyAction::Stash);
+        let used: Vec<_> = others.map(|(_, key)| (*key).to_owned()).collect();
+        if is_used(&used, &self.stash) {
+            let free = SPARE.into_iter().find(|k| !is_used(&used, k));
+            self.stash = free.unwrap_or_default().to_owned();
         }
     }
 
@@ -184,7 +200,7 @@ mod tests {
 
     #[test]
     fn the_defaults_are_valid() {
-        assert_eq!(Hotkeys::default().parse().unwrap().len(), 6);
+        assert_eq!(Hotkeys::default().parse().unwrap().len(), 7);
     }
 
     #[test]
@@ -195,20 +211,36 @@ mod tests {
     #[test]
     fn a_plain_letter_would_be_taken_from_the_game() {
         assert!(keys("A").parse().is_err());
-        assert!(keys("F10").parse().is_ok());
+        assert!(keys("F11").parse().is_ok());
+    }
+
+    fn before_stash(keys: &Hotkeys) -> [String; 6] {
+        let all = keys.entries().into_iter();
+        let old = all.filter(|(a, _)| *a != HotkeyAction::Stash);
+        let old: Vec<_> = old.map(|(_, key)| key.to_owned()).collect();
+        old.try_into().unwrap()
+    }
+
+    #[test]
+    fn the_stash_key_makes_way_for_a_chosen_one() {
+        let mut keys = keys("F10");
+        keys.make_room_for_stash();
+        assert_eq!((keys.analyze.as_str(), keys.stash.as_str()), ("F10", "F2"));
+        assert!(keys.parse().is_ok());
     }
 
     fn moved(saved: &str) -> [String; 6] {
         let mut keys: Hotkeys = serde_json::from_str(saved).unwrap();
         keys.leave_alt();
+        keys.make_room_for_stash();
         assert!(keys.parse().is_ok(), "{keys:?}");
-        keys.entries().map(|(_, key)| key.to_owned())
+        before_stash(&keys)
     }
 
     #[test]
     fn the_old_defaults_become_the_new_ones() {
         let old = r#"{"analyze":"Alt+A","compare":"Alt+C","trade":"Alt+D","trial":"Alt+S","close":"Alt+X","clickThrough":"Alt+V"}"#;
-        let new = Hotkeys::default().entries().map(|(_, key)| key.to_owned());
+        let new = before_stash(&Hotkeys::default());
         assert_eq!(moved(old), new);
         assert_eq!(moved("{}"), new);
     }

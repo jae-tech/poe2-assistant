@@ -327,6 +327,9 @@ impl Words {
             "Staff" => "Staves".to_owned(),
             "Quarterstaff" => "Quarterstaves".to_owned(),
             "Focus" => "Foci".to_owned(),
+            // How the site's folders of pictures spell them.
+            "Scepters" => "Sceptres".to_owned(),
+            "Warstaves" => "Quarterstaves".to_owned(),
             other => other.to_owned(),
         };
         let find = |words: &Words| {
@@ -363,10 +366,19 @@ impl Words {
         found.map(|(label, _)| *label)
     }
 
-    /// The site counts rarities from 0. What comes after unique is a unique
-    /// in another colour.
+    /// The site counts rarities from 0. Gems, currency, cards and quest items
+    /// follow, and after them uniques in another colour.
     pub fn rarity_label(&self, frame: u64) -> &'static str {
-        self.rarities[frame.min(3) as usize]
+        match frame {
+            4..=8 => self.goods_label(GoodsKind::Currency),
+            _ => self.rarities[frame.min(3) as usize],
+        }
+    }
+
+    /// The first label of the kind is the one the game copies.
+    pub fn goods_label(&self, kind: GoodsKind) -> &'static str {
+        let found = self.goods.iter().find(|(_, k)| *k == kind);
+        found.map_or("-", |(label, _)| label)
     }
 
     pub fn corrupted_label(&self) -> &'static str {

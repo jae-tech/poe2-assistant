@@ -24,7 +24,7 @@ pub struct Settings {
     pub game_folder: String,
 }
 
-const HOTKEYS_VERSION: u32 = 2;
+const HOTKEYS_VERSION: u32 = 3;
 
 fn first_hotkeys() -> u32 {
     1
@@ -53,8 +53,11 @@ impl Default for Settings {
 impl Settings {
     /// Settings as saved, brought up to this version.
     pub fn updated(mut self) -> Self {
-        if self.hotkeys_version < HOTKEYS_VERSION {
+        if self.hotkeys_version < 2 {
             self.hotkeys.leave_alt();
+        }
+        if self.hotkeys_version < HOTKEYS_VERSION {
+            self.hotkeys.make_room_for_stash();
             self.hotkeys_version = HOTKEYS_VERSION;
         }
         self
