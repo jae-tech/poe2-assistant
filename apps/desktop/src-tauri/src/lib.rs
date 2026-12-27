@@ -295,6 +295,8 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     for window in &app.config().app.windows {
         tauri::WebviewWindowBuilder::from_config(app.handle(), window)?.build()?;
     }
+    // Elsewhere this fails for a window that was never shown.
+    #[cfg(windows)]
     if let Some(window) = app.get_webview_window(hint::LABEL) {
         window.set_ignore_cursor_events(true)?;
     }
