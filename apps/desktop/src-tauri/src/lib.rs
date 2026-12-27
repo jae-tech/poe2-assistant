@@ -97,6 +97,7 @@ fn on_hotkey(app: &AppHandle, action: HotkeyAction, state: ShortcutState) {
 async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
     let _opening = overlay::opening(app);
     hint::dismiss(app);
+    copied::ask_game(app).await;
     app.state::<Session>()
         .analyze_clipboard(&SystemClipboard(app), view)
         .await;
@@ -159,6 +160,8 @@ async fn hint_at_copy(app: &AppHandle, copy: copied::Copy) -> tauri::Result<()> 
 }
 
 async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
+    hint::dismiss(app);
+    copied::ask_game(app).await;
     let session = app.state::<Session>();
     let item = session.item_to_trade(&SystemClipboard(app));
     trade::open(app, &session, item.as_ref()).await
@@ -267,6 +270,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(overlay::ClickThrough::default());
     app.manage(overlay::Opening::default());
     app.manage(hint::Hint::default());
+    app.manage(copied::Asked::default());
     if let Some(window) = app.get_webview_window(hint::LABEL) {
         window.set_ignore_cursor_events(true)?;
     }

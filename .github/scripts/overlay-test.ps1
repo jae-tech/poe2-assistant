@@ -40,6 +40,7 @@ function Width { $r = Box; $r.Right - $r.Left }
 function Title { $game.Refresh(); $game.MainWindowTitle }
 function Clicks { [int](Title).Split(' ')[1] }
 function Keys { [int](Title).Split(' ')[2] }
+function Copies { [int](Title).Split(' ')[3] }
 function Game-In-Front { [Win.Api]::GetForegroundWindow() -eq $game.MainWindowHandle }
 function Press([byte]$key) {
   [Win.Api]::keybd_event($key, 0, 0, 0); Start-Sleep -Milliseconds 60; [Win.Api]::keybd_event($key, 0, 2, 0)
@@ -299,6 +300,22 @@ if (-not (Shown)) { throw 'the overlay did not open after the copy' }
 Write-Host 'ok: the overlay takes the place of the hint'
 Press $Close
 Check 'the overlay closes after the copy' { -not (Shown) }
+
+# The hotkey alone copies the item under the mouse, with one Ctrl+C.
+Set-Clipboard 'not an item'
+[void][Win.Api]::SetCursorPos(20, 700)
+$before = Copies
+[Win.Api]::keybd_event($Analyze, 0, 0, 0)
+$end = (Get-Date).AddSeconds(4)
+while ((Get-Date) -lt $end) { if (Hinted) { throw 'the copy made by the hotkey opened the hint' } }
+[Win.Api]::keybd_event($Analyze, 0, 2, 0)
+if (-not ((Shown) -and (Says 'Bone Crusher'))) { throw 'the hotkey did not show the item under the mouse' }
+if ((Copies) -ne $before + 1) { throw "one press copied $((Copies) - $before) times" }
+Write-Host 'ok: the hotkey copies the item under the mouse once'
+Game-Keeps-Keys 'after the hotkey copied'
+Shot 'copied-by-hotkey'
+Press $Close
+Check 'the overlay closes after the hotkey copied' { -not (Shown) }
 
 # A copy in another program is not even read.
 $other = Start-Process notepad -PassThru

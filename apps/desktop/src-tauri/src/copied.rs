@@ -2,10 +2,14 @@
 //!
 //! Windows counts the changes of its clipboard. Only that number is looked at
 //! until it changes in one of the two situations; then the text is read once.
+//!
+//! A hotkey about an item also makes the copy: it presses Ctrl+C in the game
+//! once, the only keys this app ever sends.
 
 use std::num::NonZeroU32;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
-use tauri::AppHandle;
+use tauri::{AppHandle, Manager};
 
 const PAUSE: Duration = Duration::from_millis(150);
 
@@ -19,6 +23,110 @@ const OURS: &str = "POE2 Companion";
 
 /// Which copy a text came from.
 pub type Copy = Option<NonZeroU32>;
+
+/// How long the game gets to answer Ctrl+C. It does nothing when the mouse is
+/// not on an item.
+#[cfg(windows)]
+const ANSWER: Duration = Duration::from_millis(500);
+/// How long the player gets to let go of a hotkey's own Ctrl, Alt or Shift,
+/// which would turn Ctrl+C into something else.
+#[cfg(windows)]
+const LET_GO: Duration = Duration::from_secs(1);
+#[cfg(windows)]
+const LOOK: Duration = Duration::from_millis(20);
+
+/// The last copy made by a hotkey. Its item is already being shown, so the
+/// watch below leaves it alone.
+#[derive(Default)]
+pub struct Asked(AtomicU32);
+
+impl Asked {
+    #[cfg_attr(not(windows), allow(dead_code))]
+    fn made(&self, copy: Copy) {
+        self.0
+            .store(copy.map_or(0, NonZeroU32::get), Ordering::Relaxed);
+    }
+
+    fn is(&self, copy: Copy) -> bool {
+        copy.is_some_and(|c| c.get() == self.0.load(Ordering::Relaxed))
+    }
+}
+
+/// Presses Ctrl+C in the game once and waits for the copy. Does nothing while
+/// another window is in front. Without a new copy the clipboard keeps what
+/// the player copied before.
+#[cfg(windows)]
+pub async fn ask_game(app: &AppHandle) {
+    use tokio::time::{Instant, sleep};
+    let end = Instant::now() + LET_GO;
+    while modifier_held() {
+        if Instant::now() >= end {
+            return;
+        }
+        sleep(LOOK).await;
+    }
+    let before = changes();
+    if before.is_none() || !crate::game::in_front() {
+        return;
+    }
+    let pressed = press(&[(CTRL, true), (C, true)]);
+    // Long enough for a game that looks at the keys once per picture.
+    sleep(LOOK * 2).await;
+    let released = press(&[(C, false), (CTRL, false)]);
+    if let Err(e) = pressed.and(released) {
+        crate::report::note(&format!("copy: {e}"));
+        return;
+    }
+    let mut copies = Copies::new(before);
+    let end = Instant::now() + ANSWER;
+    while Instant::now() < end {
+        if copies.finished(changes()) {
+            app.state::<Asked>().made(copies.seen);
+            return;
+        }
+        sleep(LOOK).await;
+    }
+}
+
+#[cfg(not(windows))]
+pub async fn ask_game(_: &AppHandle) {}
+
+/// A key and its place on the keyboard, which some games look at instead.
+#[cfg(windows)]
+type Key = (winsafe::co::VK, u16);
+#[cfg(windows)]
+const CTRL: Key = (winsafe::co::VK::CONTROL, 0x1d);
+#[cfg(windows)]
+const C: Key = (winsafe::co::VK::CHAR_C, 0x2e);
+
+#[cfg(windows)]
+fn press(keys: &[(Key, bool)]) -> winsafe::SysResult<u32> {
+    use winsafe::{HwKbMouse, KEYBDINPUT, co::KEYEVENTF};
+    let inputs: Vec<_> = keys
+        .iter()
+        .map(|&((key, place), down)| {
+            HwKbMouse::Kb(KEYBDINPUT {
+                wVk: key,
+                wScan: place,
+                dwFlags: if down {
+                    KEYEVENTF::NoValue
+                } else {
+                    KEYEVENTF::KEYUP
+                },
+                ..Default::default()
+            })
+        })
+        .collect();
+    winsafe::SendInput(&inputs)
+}
+
+#[cfg(windows)]
+fn modifier_held() -> bool {
+    use winsafe::{GetAsyncKeyState, co::VK};
+    [VK::CONTROL, VK::MENU, VK::SHIFT, VK::LWIN, VK::RWIN]
+        .into_iter()
+        .any(GetAsyncKeyState)
+}
 
 #[cfg(windows)]
 fn changes() -> Option<NonZeroU32> {
@@ -127,6 +235,9 @@ pub fn watch(app: AppHandle) {
                 continue;
             }
             let copy = copies.seen;
+            if app.state::<Asked>().is(copy) {
+                continue;
+            }
             let in_game = crate::game::in_front();
             let done = if crate::overlay::is_open(&app) {
                 crate::follow_copy(&app, in_game.then_some(copy)).await
@@ -170,6 +281,18 @@ mod tests {
         assert!(!replace(copy, "첫 아이템"));
         assert_eq!(read(), "다음 아이템");
         assert!(!is_ours());
+    }
+
+    #[test]
+    fn only_the_hotkeys_own_copy_is_left_alone() {
+        let asked = Asked::default();
+        assert!(!asked.is(None));
+        assert!(!asked.is(NonZeroU32::new(5)));
+        asked.made(NonZeroU32::new(5));
+        assert!(asked.is(NonZeroU32::new(5)));
+        assert!(!asked.is(NonZeroU32::new(6)));
+        asked.made(None);
+        assert!(!asked.is(None));
     }
 
     #[test]
