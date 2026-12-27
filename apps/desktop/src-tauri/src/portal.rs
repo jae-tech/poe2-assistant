@@ -6,6 +6,7 @@ use crate::account::{self, Account};
 use crate::fit;
 use crate::game::Game;
 use crate::start::{self, HOME};
+use crate::stash::Stash;
 use crate::trade::{self, Trade};
 use serde::{Deserialize, Serialize};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -20,6 +21,8 @@ use ts_rs::TS;
 pub const LABEL: &str = "portal";
 /// Shows the character page of the account, apart from a game start.
 pub const ACCOUNT: &str = "portal-account";
+/// Reads the player's own listings on the trade site, out of sight.
+pub const STASH: &str = "portal-stash";
 /// Shows the trade site over the game.
 pub const TRADE: &str = "trade";
 /// Shows the trade site as a part of the app's main window.
@@ -45,6 +48,7 @@ fn is_ours(label: &str) -> bool {
 enum For {
     Start,
     Account,
+    Stash,
     Trade,
     Inside,
 }
@@ -54,6 +58,7 @@ impl For {
         match self {
             Self::Start => "게임 시작",
             Self::Account => "내 캐릭터",
+            Self::Stash => "내 창고",
             Self::Trade | Self::Inside => "거래소",
         }
     }
@@ -152,6 +157,8 @@ fn builder<'a>(
                 let app = window.app_handle();
                 let script = match purpose {
                     For::Account => app.state::<Account>().loaded(at),
+                    // `Stash` asks this page itself, again and again.
+                    For::Stash => None,
                     For::Start => app.state::<Game>().loaded(app, window.label(), at),
                     For::Trade | For::Inside => {
                         let main = if purpose == For::Trade { TRADE } else { INSIDE };
@@ -177,6 +184,7 @@ fn blocked(app: &AppHandle, purpose: For, to: &Url) {
     let place = to.host_str().unwrap_or(to.scheme());
     match purpose {
         For::Account => app.state::<Account>().blocked(app, place),
+        For::Stash => app.state::<Stash>().blocked(app, place),
         For::Start => app.state::<Game>().blocked(app, place),
         // The page stays where it is, and nothing waits for it.
         For::Trade | For::Inside => {}
@@ -199,6 +207,24 @@ pub fn open_account(app: &AppHandle) -> tauri::Result<()> {
 
 pub fn close_account(app: &AppHandle) {
     if let Some(window) = account_window(app) {
+        let _ = window.destroy();
+    }
+}
+
+pub fn stash_window(app: &AppHandle) -> Option<WebviewWindow> {
+    app.get_webview_window(STASH)
+}
+
+/// Opens the trade site out of sight to read the player's own listings.
+pub fn open_stash(app: &AppHandle, address: Url) -> tauri::Result<()> {
+    close_stash(app);
+    let window = builder(app, STASH, For::Stash, address)?.center().build()?;
+    fit::watch(window);
+    Ok(())
+}
+
+pub fn close_stash(app: &AppHandle) {
+    if let Some(window) = stash_window(app) {
         let _ = window.destroy();
     }
 }
@@ -415,7 +441,7 @@ pub fn put_away(app: &AppHandle) {
     for (label, window) in app.webview_windows() {
         if label == LABEL {
             let _ = window.hide();
-        } else if is_ours(&label) && label != ACCOUNT {
+        } else if is_ours(&label) && label != ACCOUNT && label != STASH {
             let _ = window.close();
         }
     }

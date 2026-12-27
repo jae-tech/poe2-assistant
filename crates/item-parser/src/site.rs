@@ -2,7 +2,9 @@
 //! text the game would copy, so that everything after it stays the same.
 
 use crate::words::{Key, Words};
-use domain::EquipSlot;
+use base64::Engine;
+use base64::prelude::BASE64_URL_SAFE_NO_PAD;
+use domain::{EquipSlot, GoodsKind};
 use serde_json::Value;
 use std::collections::BTreeMap;
 
@@ -40,6 +42,53 @@ pub fn pictures(items: &[Value]) -> impl Iterator<Item = (String, &str)> {
         };
         Some((name?, item["icon"].as_str()?))
     })
+}
+
+/// The text of an item listed on the trade site, which is in no slot.
+pub fn listed(item: &Value) -> Option<String> {
+    written(item, |words| {
+        by_picture(item, words)
+            .or_else(|| words.slot_label(*flask_slots(item).first()?))
+            .or_else(|| goods(item, words))
+    })
+}
+
+/// The site's `frameType` of gems and of what stacks.
+const GEM: u64 = 4;
+const CURRENCY: u64 = 5;
+
+fn goods(item: &Value, words: &Words) -> Option<&'static str> {
+    let text = |key: &str| item[key].as_str().map(plain).unwrap_or_default();
+    let name = text("baseType") + " " + &text("typeLine");
+    let named = [
+        ("경로석", "Waystone", GoodsKind::Waystone),
+        ("서판", "Tablet", GoodsKind::Tablet),
+        ("유물", "Relic", GoodsKind::Relic),
+    ];
+    let named = named.iter().find(|(ko, en, _)| {
+        name.contains(ko) || name.split(' ').any(|w| w.eq_ignore_ascii_case(en))
+    });
+    let kind = match (item["frameType"].as_u64()?, named) {
+        (GEM, _) => GoodsKind::SkillGem,
+        (CURRENCY, _) => GoodsKind::Currency,
+        (_, Some((_, _, kind))) => *kind,
+        _ => return None,
+    };
+    Some(words.goods_label(kind))
+}
+
+/// The address of a picture holds the path of its file, whose folders are
+/// named after the classes: `2DItems/Weapons/OneHandWeapons/Wands/...`.
+fn by_picture(item: &Value, words: &Words) -> Option<&'static str> {
+    let address = item["icon"].as_str()?;
+    let coded = address.split("/image/").nth(1)?.split('/').next()?;
+    let json = BASE64_URL_SAFE_NO_PAD
+        .decode(coded.trim_end_matches('='))
+        .ok()?;
+    let json: Value = serde_json::from_slice(&json).ok()?;
+    let file = list(&json).iter().find_map(|v| v["f"].as_str())?;
+    let folders = file.rsplit('/').skip(1);
+    folders.into_iter().find_map(|f| words.class_label(f))
 }
 
 /// The site keeps flasks and charms in one place, so the words tell which is
@@ -88,17 +137,21 @@ fn slot(id: &str) -> Option<EquipSlot> {
 }
 
 fn copied(item: &Value, slot: EquipSlot) -> Option<String> {
+    written(item, |words| words.slot_label(slot))
+}
+
+/// `class` answers where the item's own numbers do not name its class.
+fn written(item: &Value, class: impl Fn(&Words) -> Option<&'static str>) -> Option<String> {
     let words = Words::of(is_korean(item));
     let properties = list(&item["properties"]);
-    let class = properties
+    let own = properties
         .iter()
         .filter(|p| list(&p["values"]).is_empty())
         .find_map(|p| {
             let (tag, text) = tagged(p["name"].as_str()?);
             words.class_label(&text).or_else(|| words.class_label(tag?))
-        })
-        .or_else(|| words.slot_label(slot))
-        .unwrap_or("-");
+        });
+    let class = own.or_else(|| class(words)).unwrap_or("-");
     let mut head = vec![
         words.line(Key::Class, class),
         words.line(Key::Rarity, words.rarity_label(item["frameType"].as_u64()?)),
@@ -427,6 +480,75 @@ mod tests {
         assert!(same(&belt));
         belt["explicitMods"][2] = json!("생명력 최대치 +34");
         assert!(!same(&belt));
+    }
+
+    fn icon(file: &str) -> Value {
+        let path = json!([25, 14, {"f": file, "w": 1, "h": 1}]).to_string();
+        let coded = BASE64_URL_SAFE_NO_PAD.encode(path);
+        json!(format!(
+            "https://web.poecdn.com/gen/image/{coded}/0a1b/x.png"
+        ))
+    }
+
+    #[test]
+    fn a_listed_item_is_known_by_its_picture() {
+        for (file, class) in [
+            ("2DItems/Rings/Basetypes/RubyRing", ItemClass::Ring),
+            ("2DItems/Amulets/AzureAmulet", ItemClass::Amulet),
+            ("2DItems/Armours/BodyArmours/BodyStr", ItemClass::BodyArmour),
+            ("2DItems/Armours/Helmets/HelmetDex", ItemClass::Helmet),
+            (
+                "2DItems/Weapons/TwoHandWeapons/TwoHandMaces/M",
+                ItemClass::TwoHandMace,
+            ),
+            (
+                "2DItems/Weapons/OneHandWeapons/Scepters/S",
+                ItemClass::Sceptre,
+            ),
+            ("2DItems/Jewels/Ruby", ItemClass::Jewel),
+        ] {
+            let item = json!({"icon": icon(file), "frameType": 2, "ilvl": 80, "identified": true,
+                "name": "이름", "typeLine": "무엇", "explicitMods": ["생명력 최대치 +33"]});
+            let parsed = crate::parse(&listed(&item).unwrap()).unwrap();
+            assert_eq!(
+                (parsed.class, parsed.rarity),
+                (class, Rarity::Rare),
+                "{file}"
+            );
+        }
+    }
+
+    #[test]
+    fn listed_goods_keep_their_kind_and_stack() {
+        let orb = json!({"icon": icon("2DItems/Currency/Orb"), "frameType": 5, "typeLine": "신성한 오브",
+            "baseType": "신성한 오브", "stackSize": 12,
+            "properties": [{"name": "[StackSize|중첩 개수]", "values": [["12/20", 0]]}],
+            "explicitMods": ["무작위 수치 재설정"]});
+        let parsed = crate::parse(&listed(&orb).unwrap()).unwrap();
+        assert_eq!(parsed.goods, Some(GoodsKind::Currency));
+        assert_eq!((parsed.rarity, parsed.stack()), (Rarity::Other, 12));
+        assert_eq!(parsed.base, "신성한 오브");
+        let named = |frame: u64, name: &str| {
+            let item = json!({"frameType": frame, "typeLine": name, "ilvl": 80});
+            crate::parse(&listed(&item).unwrap()).unwrap()
+        };
+        assert_eq!(named(2, "경로석(15등급)").goods, Some(GoodsKind::Waystone));
+        assert_eq!(named(1, "Breach Tablet").goods, Some(GoodsKind::Tablet));
+        assert_eq!(named(0, "돌 호신부").class, ItemClass::Charm);
+        assert_eq!(named(9, "무엇").rarity, Rarity::Unique);
+    }
+
+    #[test]
+    fn a_picture_that_says_nothing_leaves_the_class_open() {
+        for icon in [
+            json!("https://web.poecdn.com/x.png"),
+            json!("a/image/!!/b"),
+            json!(null),
+        ] {
+            let item = json!({"icon": icon, "frameType": 2, "name": "이름", "typeLine": "무엇"});
+            let parsed = crate::parse(&listed(&item).unwrap()).unwrap();
+            assert_eq!(parsed.class, ItemClass::Other);
+        }
     }
 
     #[test]

@@ -36,6 +36,7 @@ import type { RelicsView } from './bindings/RelicsView';
 import type { SekhemaRun } from './bindings/SekhemaRun';
 import type { SekhemaView } from './bindings/SekhemaView';
 import type { StashSearch } from './bindings/StashSearch';
+import type { StashView } from './bindings/StashView';
 import type { UpdateView } from './bindings/UpdateView';
 
 /** Keeps what went wrong for the report the player can copy. */
@@ -68,6 +69,10 @@ export const api = {
   recentItems: () => invoke<ListedItem[]>('recent_items'),
   stashSearches: () => invoke<StashSearch[]>('stash_searches'),
   copySearch: (text: string) => invoke<void>('copy_search', { text }),
+  stashView: () => invoke<StashView>('stash_view'),
+  readStash: (account: string) => invoke<void>('read_stash', { account }),
+  showStash: () => invoke<void>('show_stash'),
+  cancelStash: () => invoke<void>('cancel_stash'),
   copiedItems: () => invoke<ListedItem[]>('copied_items'),
   clearCopiedItems: () => invoke<void>('clear_copied_items'),
   savedItems: () => invoke<ListedItem[]>('saved_items'),

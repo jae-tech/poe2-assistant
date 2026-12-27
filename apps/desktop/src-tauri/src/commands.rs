@@ -8,6 +8,7 @@ use crate::report::{self, Report};
 use crate::session::{Calculated, ListedItem, OverlayState, Session};
 use crate::settings::{Settings, SettingsView};
 use crate::startup;
+use crate::stash::{Stash, StashView};
 use crate::update::{self, After, UpdateView, Updates};
 use crate::{HotkeyStatus, hint, overlay, portal, register_hotkeys, trade};
 use analysis::Analysis;
@@ -170,6 +171,29 @@ pub async fn recent_items(session: State<'_, Session>) -> Reply<Vec<ListedItem>>
 #[tauri::command]
 pub fn stash_searches() -> Vec<StashSearch> {
     item_value::stash_searches()
+}
+
+#[tauri::command]
+pub async fn stash_view(session: State<'_, Session>, stash: State<'_, Stash>) -> Reply<StashView> {
+    Ok(stash.view(&session).await)
+}
+
+/// Reads and judges everything in the seller's public stash tabs.
+#[tauri::command]
+pub async fn read_stash(app: AppHandle, stash: State<'_, Stash>, account: String) -> Reply<()> {
+    stash.read(&app, Some(&account)).await
+}
+
+#[tauri::command]
+pub async fn show_stash(app: AppHandle) -> Reply<()> {
+    portal::show(&app, portal::STASH);
+    Ok(())
+}
+
+#[tauri::command]
+pub async fn cancel_stash(app: AppHandle, stash: State<'_, Stash>) -> Reply<()> {
+    stash.cancel(&app);
+    Ok(())
 }
 
 /// Only for texts the app made itself, on a click in its window.
@@ -468,6 +492,7 @@ pub async fn forget_sign_in(
 ) -> Reply<()> {
     game.cancel(&app);
     account.cancel(&app);
+    app.state::<Stash>().cancel(&app);
     // Without a sign-in there is nothing to read when the app starts.
     session.forget_account().await.map_err(text)?;
     portal::sign_out(&app).map_err(text)
@@ -1332,6 +1357,10 @@ pub async fn delete_records(app: AppHandle, session: State<'_, Session>) -> Repl
             .map_err(text)?;
     }
     session.forget_account().await.map_err(text)?;
+    app.state::<Stash>()
+        .forget(&app, &session)
+        .await
+        .map_err(text)?;
     session.forget();
     changed(&app);
     Ok(())

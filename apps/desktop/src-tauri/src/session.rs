@@ -976,6 +976,34 @@ impl Session {
         Ok(analysis)
     }
 
+    /// What an item is worth to others, without the character: hundreds are
+    /// judged at a time, and weighing each against the build takes seconds.
+    pub async fn appraise(
+        &self,
+        raw: &str,
+        league: &str,
+        deadline: Instant,
+    ) -> Result<Analysis, String> {
+        let item = item_parser::parse(raw).map_err(|e| e.to_string())?;
+        let filter = match item.goods {
+            None => {
+                let base = self.judge.base_name(&item).await;
+                self.filters.judge(&item, base.as_deref())
+            }
+            Some(_) => None,
+        };
+        let context = Context {
+            profile: None,
+            equipment: &Equipment::new(),
+            guide: None,
+            gems: None,
+            global: self.global_price(&item, league, deadline).await,
+            filter,
+            orbs: None,
+        };
+        analyze(raw, &context, |_| Vec::new()).map_err(|e| e.to_string())
+    }
+
     /// Analyzes and lists the item under "recent" until the app closes.
     pub async fn analyze_and_remember(&self, raw: &str) -> Result<Analysis, String> {
         let analysis = self.analyze(raw).await?;
