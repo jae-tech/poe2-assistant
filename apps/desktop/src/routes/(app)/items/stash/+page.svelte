@@ -5,6 +5,7 @@
   import type { Analysis } from '#lib/bindings/Analysis.ts';
   import type { ListedItem } from '#lib/bindings/ListedItem.ts';
   import type { StashSearch } from '#lib/bindings/StashSearch.ts';
+  import WholeStash from '#lib/features/WholeStash.svelte';
   import SectionNav from '#lib/components/SectionNav.svelte';
   import { price } from '#lib/format.ts';
   import { actionTone, demandTone, itemLinks } from '#lib/labels.ts';
@@ -57,10 +58,15 @@
     <div>
       <h1 class="title text-[22px]">창고 정리</h1>
       <p class="text-[13px] text-muted">
-        팔 만한 희귀 장비를 창고에서 강조하고, 강조된 것만 복사해 한 번에 비교합니다.
+        버튼 한 번으로 공개한 창고 탭의 아이템을 모두 불러와 팔 만한 것부터 보여줍니다.
       </p>
     </div>
 
+    <WholeStash {open} />
+
+    <details class="border-t border-line pt-4">
+    <summary class="title cursor-pointer text-[17px]">탭을 공개하지 않고 찾기</summary>
+    <div class="mt-4 flex flex-col gap-6">
     <section>
       <h2 class="title mb-2 text-[17px]">1. 창고에서 후보 찾기</h2>
       <p class="mb-3 text-[13px]">
@@ -121,5 +127,7 @@
         <p class="text-[13px] text-muted">게임에서 아이템에 마우스를 올리고 Ctrl+C를 누르면 여기에 차례로 쌓입니다.</p>
       {/if}
     </section>
+    </div>
+    </details>
   </div>
 </main>

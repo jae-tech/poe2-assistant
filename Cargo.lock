@@ -2216,6 +2216,7 @@ dependencies = [
 name = "item-parser"
 version = "0.25.0"
 dependencies = [
+ "base64 0.22.1",
  "data-catalog",
  "domain",
  "proptest",
