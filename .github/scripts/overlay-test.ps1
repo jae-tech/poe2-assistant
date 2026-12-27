@@ -13,6 +13,9 @@ Add-Type -Namespace Win -Name Api -MemberDefinition @'
 [DllImport("user32.dll")] public static extern bool SetCursorPos(int x, int y);
 [DllImport("user32.dll")] public static extern void mouse_event(uint flags, int x, int y, uint data, IntPtr extra);
 [DllImport("user32.dll")] public static extern void keybd_event(byte key, byte scan, uint flags, IntPtr extra);
+[DllImport("user32.dll")] public static extern IntPtr GetDC(IntPtr window);
+[DllImport("user32.dll")] public static extern int ReleaseDC(IntPtr window, IntPtr dc);
+[DllImport("gdi32.dll")] public static extern bool GetDeviceGammaRamp(IntPtr dc, [Out] ushort[] ramp);
 '@
 [void][Win.Api]::SetProcessDPIAware()
 $screens = "$env:RUNNER_TEMP\screens"
@@ -338,4 +341,48 @@ Check 'the game is in front again' { Game-In-Front }
 Start-Sleep 1
 Press $Analyze
 Check 'the hotkey works again in the game' { Shown } 20
-Stop-Process $app, $game
+Press $Close
+Check 'the overlay closes at last' { -not (Shown) }
+
+# The screen's brightness follows the game, and goes back outside it.
+function Ramp {
+  $dc = [Win.Api]::GetDC([IntPtr]::Zero); $ramp = [uint16[]]::new(768)
+  if (-not [Win.Api]::GetDeviceGammaRamp($dc, $ramp)) { $ramp = @() }
+  [void][Win.Api]::ReleaseDC([IntPtr]::Zero, $dc)
+  $ramp -join ' '
+}
+function Main([string]$expression) {
+  $value = node .github/scripts/overlay-page.mjs $expression main
+  if ($LASTEXITCODE) { throw "the app's page could not: $expression" }
+  $value
+}
+function Light { Main "window.__TAURI_INTERNALS__.invoke('settings_view').then((v) => String(v.light))" }
+$plain = Ramp
+if ((Light) -ne 'null') { throw 'the brightness was changed without being asked to' }
+[void](Main "(async () => { const { invoke } = window.__TAURI_INTERNALS__; const { settings } = await invoke('settings_view'); await invoke('save_settings', { settings: { ...settings, autoLight: true, lightStrength: 100 } }); return 1 })()")
+Click @(100, 600)
+Check 'the game is in front for the brightness' { Game-In-Front }
+# The stand-in game is light grey, which is 211 of 255.
+$env:BRIGHTNESS = '0.827'
+cargo test -p screen-light --locked -- --ignored --nocapture
+if ($LASTEXITCODE) { throw 'the brightness of the screen is read wrong' }
+Check 'the app has tried to change the brightness' { (Light) -ne 'null' } 20
+$light = Light
+Write-Host "changing the brightness: $light"
+if ($light -eq 'working') {
+  Check 'the screen is changed' { (Ramp) -ne $plain }
+  $other = Start-Process notepad -PassThru
+  Check 'another program is in front of the changed game' { -not (Game-In-Front) }
+  Check 'the screen is as before outside the game' { (Ramp) -eq $plain } 5
+  Stop-Process -Name notepad
+  Click @(100, 600)
+  Check 'the screen is changed again' { (Ramp) -ne $plain }
+} elseif ($light -ne 'refused') { throw "unexpected: $light" }
+# What an app that is ended by force leaves behind is undone at the next start.
+# The app is ended first, so that it cannot put the screen back itself.
+Stop-Process $app -Force
+Stop-Process $game
+Start-Sleep 2
+$app = Start-Process target\debug\poe2-companion.exe -PassThru
+Check 'the screen is as before after the app was ended by force' { (Ramp) -eq $plain } 30
+Stop-Process $app

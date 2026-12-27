@@ -304,6 +304,8 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
     let version = Some(ready.update.version.clone());
     let _ = store.set_setting(INSTALLING_KEY, &version).await;
     let _ = overlay::hide(app).await;
+    // The installer ends the app without the usual goodbye.
+    app.state::<crate::light::Light>().pause();
     let handle = app.clone();
     let installed = tauri::async_runtime::spawn_blocking(move || {
         // Its files are replaced too, and Windows locks those of a running program.
@@ -320,6 +322,7 @@ pub async fn install(app: &AppHandle, after: After) -> Result<(), String> {
         Err(e) => e.to_string(),
     };
     crate::report::note(&format!("update: {error}"));
+    app.state::<crate::light::Light>().resume();
     // Tried again after a later check, from a fresh download.
     set(app, |state| {
         state.ready = None;
