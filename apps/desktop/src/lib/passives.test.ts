@@ -4,7 +4,7 @@ import { counted, pointNotes } from './passives';
 
 const view = (used: number, whole = true): PassivesView => ({
   level: 55,
-  hasBuild: true,
+  build: '빌드',
   since: 2,
   whole,
   used,
