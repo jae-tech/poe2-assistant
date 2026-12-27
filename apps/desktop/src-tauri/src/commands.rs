@@ -2,6 +2,7 @@
 
 use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
+use crate::light::Light;
 use crate::overlay::{ClickThrough, OverlayLayout};
 use crate::pictures::Pictures;
 use crate::report::{self, Report};
@@ -1239,11 +1240,13 @@ pub async fn load_settings(session: &Session) -> Settings {
 pub async fn settings_view(
     session: State<'_, Session>,
     hotkeys: State<'_, HotkeyStatus>,
+    light: State<'_, Light>,
 ) -> Reply<SettingsView> {
     let catalog = Catalog::embedded();
     Ok(SettingsView {
         settings: load_settings(&session).await,
         taken_hotkeys: hotkeys.taken.lock().unwrap().clone(),
+        light: light.outcome(),
         app_version: env!("CARGO_PKG_VERSION").to_owned(),
         catalog_version: catalog.version.clone(),
         rules_version: catalog.rules.version.clone(),
@@ -1344,6 +1347,7 @@ pub async fn save_settings(
         .set_setting(crate::settings::KEY, &settings)
         .await
         .map_err(text)?;
+    app.state::<Light>().set(&settings);
     register_hotkeys(&app, &settings.hotkeys)?;
     changed(&app);
     Ok(())

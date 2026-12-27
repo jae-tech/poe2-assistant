@@ -1,7 +1,8 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import { api } from '#lib/api.ts';
+  import { api, live } from '#lib/api.ts';
   import type { Hotkeys } from '#lib/bindings/Hotkeys.ts';
+  import type { Outcome } from '#lib/bindings/Outcome.ts';
   import type { SettingsView } from '#lib/bindings/SettingsView.ts';
   import { shortcutText } from '#lib/shortcut.ts';
 
@@ -21,6 +22,18 @@
 
   const load = async () => (view = await api.settingsView());
   onMount(() => void load());
+  // Only this changes while the page is open. The rest may be half filled in.
+  onMount(() => live(async () => {
+    const { light } = await api.settingsView();
+    if (view) view.light = light;
+  }));
+
+  const lightNotes: Record<Outcome, string> = {
+    working: '이 PC에서 정상적으로 작동합니다.',
+    hdr: '모니터가 HDR 모드여서 조절하지 않았습니다. Windows 디스플레이 설정에서 HDR을 끄면 작동합니다.',
+    refused: 'Windows나 그래픽 드라이버가 밝기 변경을 받지 않아 조절하지 못했습니다.',
+    unseen: "게임 화면이 검게만 읽혀 조절하지 못했습니다. 게임 화면 설정을 '테두리 없는 창 모드'로 변경해 주세요."
+  };
 
   function capture(e: KeyboardEvent, key: keyof Hotkeys) {
     if (e.key === 'Tab') return;
@@ -89,6 +102,27 @@
         </span>
       </span>
     </label>
+    <div>
+      <label class="flex items-start gap-3">
+        <input class="mt-1 accent-accent" type="checkbox" bind:checked={view.settings.autoLight} />
+        <span>
+          맵 밝기에 맞춰 화면 밝기 자동 조절
+          <span class="block text-[13px] text-muted">
+            어두운 맵에서는 화면을 밝게, 눈부신 맵에서는 조금 어둡게 바꿉니다. 게임 위에 겹쳐 보는 지도도 함께 바뀝니다. 게임이 맨 앞에 있는 동안 1초에 한 번 화면 밝기만 확인하며, 화면은 저장하지 않습니다. 다른 창으로 나가면 원래 밝기로 돌아갑니다.
+          </span>
+        </span>
+      </label>
+      {#if view.settings.autoLight}
+        <label class="mt-3 flex items-center gap-4 pl-7">
+          <span class="flex-1">조절 강도</span>
+          <input class="w-56 accent-accent" type="range" min="10" max="100" step="5" bind:value={view.settings.lightStrength} />
+          <span class="w-12 text-right">{view.settings.lightStrength}%</span>
+        </label>
+        {#if view.light}
+          <p class="mt-2 pl-7 text-[13px] {view.light === 'working' ? 'text-muted' : 'text-negative'}">{lightNotes[view.light]}</p>
+        {/if}
+      {/if}
+    </div>
     <label class="flex items-center gap-4">
       <span class="flex-1">오버레이 배경 불투명도</span>
       <input class="w-56 accent-accent" type="range" min="70" max="100" bind:value={view.settings.overlayOpacity} />

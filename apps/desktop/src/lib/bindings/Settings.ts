@@ -19,6 +19,14 @@ copyHint: boolean,
  */
 copyPrice: boolean, 
 /**
+ * Bend the brightness of the game's monitor to the scene.
+ */
+autoLight: boolean, 
+/**
+ * How much of the difference between scenes that evens out, in percent.
+ */
+lightStrength: number, 
+/**
  * Also confirm Kakao's notice about reading PC data when starting.
  */
 confirmPc: boolean, 
