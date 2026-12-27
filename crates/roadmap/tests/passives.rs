@@ -38,6 +38,14 @@ fn following_the_build_misses_nothing_whatever_its_levels_say() {
 }
 
 #[test]
+fn another_order_than_the_builds_misses_nothing() {
+    assert_eq!(
+        compared(&["d", "c", "AscendancyX2"]),
+        ["", "a b AscendancyX1", ""]
+    );
+}
+
+#[test]
 fn a_skipped_passive_is_missing_and_a_strange_one_is_extra() {
     assert_eq!(
         compared(&["a", "c", "x"]),
@@ -49,8 +57,11 @@ fn a_skipped_passive_is_missing_and_a_strange_one_is_extra() {
 
 #[test]
 fn ascendancy_passives_are_counted_apart() {
-    let [missing, next, _] = compared(&["a", "AscendancyX2"]);
-    assert_eq!((missing.as_str(), next.as_str()), ("AscendancyX1", "b c d"));
+    let [missing, next, _] = compared(&["a", "AscendancyY"]);
+    assert_eq!(
+        (missing.as_str(), next.as_str()),
+        ("AscendancyX1", "b c d AscendancyX2")
+    );
 }
 
 fn took(id: &str) -> Happening {
