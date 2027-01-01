@@ -36,10 +36,9 @@
     </g>
   {/each}
   {#if pointer}
-    {@const place = `translate(${pointer.x} ${pointer.y}) rotate(${pointer.turn}) scale(${size})`}
     {#each [{ colour: 'var(--color-base)', wide: 0.5 }, { colour: 'var(--color-accent)', wide: 0.24 }] as line (line.colour)}
       <path
-        transform={place}
+        transform="translate({pointer.x} {pointer.y}) rotate({pointer.turn}) scale({size})"
         d="M-0.4 -0.75 L0.4 0 L-0.4 0.75"
         fill="none"
         stroke={line.colour}
