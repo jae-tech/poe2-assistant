@@ -3,6 +3,7 @@
 use crate::account::{Account, AccountView};
 use crate::game::{Game, GameView};
 use crate::light::Light;
+use crate::map::MapGuide;
 use crate::overlay::{ClickThrough, OverlayLayout};
 use crate::pictures::Pictures;
 use crate::report::{self, Report};
@@ -1348,6 +1349,7 @@ pub async fn save_settings(
         .await
         .map_err(text)?;
     app.state::<Light>().set(&settings);
+    app.state::<MapGuide>().set(&settings);
     register_hotkeys(&app, &settings.hotkeys)?;
     changed(&app);
     Ok(())

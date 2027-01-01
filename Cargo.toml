@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/*", "apps/desktop/src-tauri"]
 
 [workspace.package]
-version = "0.27.0"
+version = "0.28.0"
 edition = "2024"
 publish = false
 
@@ -22,6 +22,7 @@ item-parser = { path = "crates/item-parser" }
 item-value = { path = "crates/item-value" }
 loot-filter = { path = "crates/loot-filter" }
 market = { path = "crates/market" }
+map-reader = { path = "crates/map-reader" }
 persistence = { path = "crates/persistence" }
 pob = { path = "crates/pob" }
 roadmap = { path = "crates/roadmap" }
@@ -42,6 +43,10 @@ ts-rs = { version = "12", features = ["no-serde-warnings"] }
 
 [workspace.lints.rust]
 unsafe_code = "forbid"
+
+# Goes over every pixel of the screen, too slow for a test without this.
+[profile.dev.package.map-reader]
+opt-level = 2
 
 [profile.release]
 codegen-units = 1

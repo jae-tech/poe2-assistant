@@ -1,5 +1,6 @@
 //! Reads the text on the screen once, when the player presses the key for it,
-//! or takes a picture of the app's own window when the player asks for one.
+//! takes a picture of the app's own window when the player asks for one, or gives
+//! the map guide its pictures while the player has that switched on.
 //!
 //! The pictures stay in memory. The recognition is the one built into Windows,
 //! so nothing leaves the PC.
@@ -47,6 +48,26 @@ pub fn read_screen(
     _point: (i32, i32),
     _hidden: Option<Area>,
 ) -> Result<Vec<ScreenLine>, CaptureError> {
+    Err(CaptureError::NotWindows)
+}
+
+/// A monitor as it is right now, four bytes a pixel: red, green, blue, alpha.
+pub struct Screen {
+    pub width: usize,
+    pub height: usize,
+    pub rgba: Vec<u8>,
+    /// Where the monitor is on the desktop.
+    pub area: Area,
+}
+
+/// One picture of the monitor at `point`, with `hidden` blacked out.
+#[cfg(windows)]
+pub fn screen(point: (i32, i32), hidden: Option<Area>) -> Result<Screen, CaptureError> {
+    windows::screen(point, hidden)
+}
+
+#[cfg(not(windows))]
+pub fn screen(_point: (i32, i32), _hidden: Option<Area>) -> Result<Screen, CaptureError> {
     Err(CaptureError::NotWindows)
 }
 

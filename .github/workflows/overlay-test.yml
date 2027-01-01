@@ -20,11 +20,14 @@ on:
       - .github/scripts/overlay-*
       - apps/desktop/src/routes/overlay/**
       - apps/desktop/src/routes/hint/**
+      - apps/desktop/src/routes/map/**
       - apps/desktop/src-tauri/src/overlay.rs
       - apps/desktop/src-tauri/src/hint.rs
       - apps/desktop/src-tauri/src/front.rs
       - apps/desktop/src-tauri/src/hotkey.rs
       - apps/desktop/src-tauri/src/light.rs
+      - apps/desktop/src-tauri/src/map.rs
+      - crates/map-reader/**
       - crates/screen-light/**
       - apps/desktop/src-tauri/src/copied.rs
       - apps/desktop/src-tauri/src/trial_screen.rs

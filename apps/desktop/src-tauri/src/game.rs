@@ -232,6 +232,18 @@ pub fn front_window() -> Option<(isize, u32)> {
     None
 }
 
+/// The middle of the window in front, on the desktop.
+#[cfg(windows)]
+pub fn front_middle() -> Option<(i32, i32)> {
+    let r = winsafe::HWND::GetForegroundWindow()?.GetWindowRect().ok()?;
+    Some(((r.left + r.right) / 2, (r.top + r.bottom) / 2))
+}
+
+#[cfg(not(windows))]
+pub fn front_middle() -> Option<(i32, i32)> {
+    None
+}
+
 /// Whether the player is in the game right now and not in another program.
 pub fn in_front() -> bool {
     front_window().is_some_and(|(_, program)| is_game_program(program))

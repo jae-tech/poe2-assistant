@@ -27,6 +27,10 @@ autoLight: boolean,
  */
 lightStrength: number, 
 /**
+ * Mark the ways that are still open while the game's map is over the scene.
+ */
+mapGuide: boolean, 
+/**
  * Also confirm Kakao's notice about reading PC data when starting.
  */
 confirmPc: boolean, 

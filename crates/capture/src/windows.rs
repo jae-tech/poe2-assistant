@@ -1,4 +1,4 @@
-use crate::{Area, CaptureError};
+use crate::{Area, CaptureError, Screen};
 use domain::ScreenLine;
 use image::imageops::{self, FilterType};
 use image::{ImageFormat, Rgba, RgbaImage};
@@ -16,14 +16,34 @@ pub fn read_screen(
     hidden: Option<Area>,
 ) -> Result<Vec<ScreenLine>, CaptureError> {
     let engine = engine()?;
+    let (picture, _) = monitor_at(point, hidden)?;
+    read(&engine, picture).map_err(|e| CaptureError::Text(e.message()))
+}
+
+pub fn screen(point: (i32, i32), hidden: Option<Area>) -> Result<Screen, CaptureError> {
+    let (picture, area) = monitor_at(point, hidden)?;
+    Ok(Screen {
+        width: picture.width() as usize,
+        height: picture.height() as usize,
+        rgba: picture.into_raw(),
+        area,
+    })
+}
+
+fn monitor_at(point: (i32, i32), hidden: Option<Area>) -> Result<(RgbaImage, Area), CaptureError> {
     let screen = |e: xcap::XCapError| CaptureError::Screen(e.to_string());
     let monitor = Monitor::from_point(point.0, point.1).map_err(screen)?;
     let mut picture = monitor.capture_image().map_err(screen)?;
-    if let Some(area) = hidden {
-        let (left, top) = (monitor.x().map_err(screen)?, monitor.y().map_err(screen)?);
-        cover(&mut picture, area, left, top);
+    let area = Area {
+        x: monitor.x().map_err(screen)?,
+        y: monitor.y().map_err(screen)?,
+        width: picture.width(),
+        height: picture.height(),
+    };
+    if let Some(hidden) = hidden {
+        cover(&mut picture, hidden, area.x, area.y);
     }
-    read(&engine, picture).map_err(|e| CaptureError::Text(e.message()))
+    Ok((picture, area))
 }
 
 pub fn picture(area: Area) -> Result<Vec<u8>, CaptureError> {

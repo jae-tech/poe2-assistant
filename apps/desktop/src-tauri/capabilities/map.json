@@ -1,0 +1,10 @@
+{
+  "identifier": "map",
+  "description": "The marks over the game's map. They only show; they get no clicks.",
+  "windows": ["map"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-note-problem"
+  ]
+}
