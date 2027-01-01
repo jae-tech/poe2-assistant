@@ -3,8 +3,9 @@
 
 use map_reader::{Opening, Picture, read};
 
-const WALL: [f64; 3] = [118.0, 112.0, 158.0];
-const OPEN: [f64; 3] = [50.0, 140.0, 180.0];
+const WALL: [f64; 3] = [88.0, 87.0, 124.0];
+const OPEN: [f64; 3] = [18.0, 88.0, 124.0];
+const GHOST: [f64; 3] = [50.0, 75.0, 170.0];
 const PORTAL: [f64; 3] = [90.0, 120.0, 255.0];
 
 struct Screen {
@@ -45,7 +46,7 @@ impl Screen {
                     let (px, py) = (x as f64 - a.0, y as f64 - a.1);
                     let along = ((px * dx + py * dy) / length).clamp(0.0, length);
                     let away = (px - along * dx / length).hypot(py - along * dy / length);
-                    let cover = (1.0 - (away - thick).max(0.0)).clamp(0.0, 1.0) * 0.75;
+                    let cover = (1.0 - (away - thick).max(0.0)).clamp(0.0, 1.0) * 0.85;
                     let pixel = &mut self.rgba[(y * self.width + x) * 4..][..3];
                     for (p, c) in pixel.iter_mut().zip(colour) {
                         *p = (f64::from(*p) * (1.0 - cover) + c * cover) as u8;
@@ -119,6 +120,24 @@ fn a_scene_without_the_map_is_none() {
         assert_eq!(Screen::new(2560, 1440, ground).read(), None);
     }
     assert_eq!(Screen::new(64, 64, SAND).read(), None);
+}
+
+/// As short as the doors in the player's pictures of Grimhaven.
+#[test]
+fn a_door_is_found_and_a_ghost_on_a_wall_is_not() {
+    for (width, height) in SIZES {
+        let mut screen = Screen::new(width, height, DARK);
+        screen.line(WALL, &[(0.60, 0.45), (0.80, 0.33)]);
+        screen.line(OPEN, &[(0.80, 0.33), (0.827, 0.346)]);
+        screen.line(
+            WALL,
+            &[(0.827, 0.346), (1.00, 0.45), (0.75, 0.66), (0.60, 0.45)],
+        );
+        screen.line(GHOST, &[(0.95, 0.55), (0.88, 0.51)]);
+        let found = screen.read().unwrap();
+        assert_eq!(found.len(), 1, "{width}x{height}: {found:?}");
+        assert!((found[0].y - 0.338).abs() < 0.02);
+    }
 }
 
 /// The passive tree has lines in the same light blue, but no walls.

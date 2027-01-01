@@ -8,7 +8,7 @@ const BESIDE: isize = 6;
 /// How much bluer than its neighbours a line is, in steps of 255. All colours
 /// and lengths here come from the player's own pictures of the game.
 const WALL_STANDS_OUT: f32 = 9.0;
-const OPEN_STANDS_OUT: f32 = 9.0;
+const OPEN_STANDS_OUT: f32 = 11.0;
 /// Portals and spells are blue too, but far brighter than the map, and so are
 /// their fringes this close to them.
 const GLARE: f32 = 205.0;
@@ -16,7 +16,8 @@ const FRINGE: usize = 14;
 /// Pieces closer than this belong together: the scene interrupts the lines.
 const GAP: usize = 5;
 const SHORTEST_WALL: f64 = 40.0;
-const SHORTEST_OPENING: f64 = 24.0;
+/// A door is this short, and the sign of a checkpoint a little shorter.
+const SHORTEST_OPENING: f64 = 15.5;
 /// So much wall, from end to end, has to be there for a map.
 const WALLS: f64 = 150.0;
 /// An opening runs from wall to wall, so one of its ends at least is this near
@@ -25,7 +26,8 @@ const TO_WALL: isize = 12;
 /// The map is drawn at a slant. What runs exactly along the screen, such as the
 /// character's life bar or the edge of a panel, is no part of it.
 const LEVEL: usize = 3;
-/// Lines are thin. This is the number of pixels for each one of length.
+/// The number of pixels for each one of length. Walls can go around in a
+/// circle, so this holds for openings alone.
 const THICKEST: f64 = 5.0;
 
 pub struct Small {
@@ -80,7 +82,9 @@ impl Small {
         let top = y < 0.09 && left < 0.36;
         let orbs = y > 0.77 && (left < 0.52 || right < 0.50);
         let corner = y < 0.40 && right < 0.30;
-        top || orbs || corner || y > 0.97
+        // Rage, charges and the like, in the middle above the experience.
+        let bar = (0.80..0.86).contains(&y) && (left - right).abs() < 0.46;
+        top || orbs || corner || bar || y > 0.97
     }
 
     /// The pixels where `blue` is higher than on both sides of a line.
@@ -151,7 +155,7 @@ fn join(found: &[bool], width: usize, gap: usize) -> Vec<Line> {
         let (wide, tall) = (high.0 - low.0, high.1 - low.1);
         let level = wide.min(tall) <= LEVEL;
         let length = (wide as f64).hypot(tall as f64);
-        if !level && (pixels.len() as f64) < length * THICKEST {
+        if !level {
             lines.push(Line { pixels, length });
         }
     }
@@ -172,7 +176,7 @@ pub fn walls(small: &Small) -> Option<Vec<bool>> {
     let mut walls = vec![false; found.len()];
     let mut length = 0.0;
     for line in join(&found, small.width, 2) {
-        if line.length >= SHORTEST_WALL {
+        if line.length >= SHORTEST_WALL && is_wall(small, &line) {
             length += line.length;
             line.pixels.iter().for_each(|i| walls[*i] = true);
         }
@@ -180,8 +184,29 @@ pub fn walls(small: &Small) -> Option<Vec<bool>> {
     (length >= WALLS).then_some(walls)
 }
 
+/// As a whole, a wall keeps close to one colour: its red and green are nearly
+/// the same, or more red over red ground, and its blue is only a little higher.
+/// The signs on the atlas, the squares of a bag and spells are off.
+fn is_wall(small: &Small, line: &Line) -> bool {
+    let mean = |value: fn([f32; 3]) -> f32| {
+        let sum: f32 = line.pixels.iter().map(|i| value(small.rgb[*i])).sum();
+        sum / line.pixels.len() as f32
+    };
+    let green = mean(|[r, g, b]| (g - r) / (b - r));
+    (-0.7..0.15).contains(&green) && mean(|[r, g, b]| b - r.max(g)) < 42.0
+}
+
 pub fn openings(small: &Small, walls: &[bool]) -> Vec<Opening> {
-    let light_blue = |[r, g, b]: [f32; 3]| if b < g { 0.0 } else { g - r };
+    // The game's is always nearly the same, and the blue of spells, ghosts and
+    // smoke is deeper or paler.
+    let light_blue = |[r, g, b]: [f32; 3]| {
+        let part = (b - g) / (g - r);
+        if (0.3..1.2).contains(&part) {
+            g - r
+        } else {
+            0.0
+        }
+    };
     let found = small.thin(light_blue, OPEN_STANDS_OUT);
     let near_wall = |i: &usize| {
         let (x, y) = ((i % small.width) as isize, (i / small.width) as isize);
@@ -196,7 +221,7 @@ pub fn openings(small: &Small, walls: &[bool]) -> Vec<Opening> {
     };
     join(&found, small.width, GAP)
         .into_iter()
-        .filter(|l| l.length >= SHORTEST_OPENING)
+        .filter(|l| l.length >= SHORTEST_OPENING && (l.pixels.len() as f64) < l.length * THICKEST)
         .filter(|l| ends(l, small.width).iter().any(near_wall))
         .map(|l| opening(small, &l))
         .collect()

@@ -20,8 +20,8 @@ $form.Add_Paint({
     $points = [Drawing.PointF[]]($places | ForEach-Object { [Drawing.PointF]::new($_[0] * $tall, $_[1] * $tall) })
     $paper.DrawLines($pen, $points)
   }
-  & $draw ([Drawing.Color]::FromArgb(118, 112, 158)) @(@(0.62, 0.58), @(0.60, 0.45), @(0.85, 0.28), @(0.95, 0.32), @(0.98, 0.45), @(0.75, 0.66))
-  & $draw ([Drawing.Color]::FromArgb(50, 140, 180)) @(@(0.75, 0.66), @(0.62, 0.58))
+  & $draw ([Drawing.Color]::FromArgb(88, 87, 124)) @(@(0.62, 0.58), @(0.60, 0.45), @(0.85, 0.28), @(0.95, 0.32), @(0.98, 0.45), @(0.75, 0.66))
+  & $draw ([Drawing.Color]::FromArgb(18, 88, 124)) @(@(0.75, 0.66), @(0.62, 0.58))
 })
 $script:clicks = 0; $script:keys = 0; $script:copies = 0
 function Tell { $form.Text = "game $script:clicks $script:keys $script:copies" }
