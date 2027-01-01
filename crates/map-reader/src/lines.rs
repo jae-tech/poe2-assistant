@@ -1,5 +1,11 @@
 use crate::{Opening, Picture};
 
+/// Where the windows along the left and the right of the screen have their red
+/// button to close them: from the left or the right edge, and from the top.
+const LEFT_BUTTON: f64 = 0.582;
+const RIGHT_BUTTON: f64 = 0.031;
+const BUTTON_TOP: f64 = 0.063;
+
 /// Every picture is made about this tall first, so that the lines are equally
 /// thick in all of them. They are about two pixels wide then.
 const HEIGHT: usize = 720;
@@ -85,6 +91,34 @@ impl Small {
         // Rage, charges and the like, in the middle above the experience.
         let bar = (0.80..0.86).contains(&y) && (left - right).abs() < 0.46;
         top || orbs || corner || bar || y > 0.97
+    }
+
+    /// Whether the bag, a chest or the like is open. The small map moves aside for
+    /// them and would be taken for the large one.
+    pub fn has_window(&self) -> bool {
+        let tall = self.height as f64;
+        let y = (BUTTON_TOP * tall) as usize;
+        let from_edge = |share: f64| (share * tall) as usize;
+        [
+            from_edge(LEFT_BUTTON),
+            self.width - 1 - from_edge(RIGHT_BUTTON),
+        ]
+        .into_iter()
+        .any(|x| self.is_button(x, y))
+    }
+
+    /// A dark red disc on a nearly black ground.
+    fn is_button(&self, x: usize, y: usize) -> bool {
+        let mean = |points: &[(isize, isize)]| {
+            points.iter().fold([0.0; 3], |sum, (dx, dy)| {
+                let [x, y] = [(x, dx), (y, dy)].map(|(v, d)| v.saturating_add_signed(*d));
+                let pixel = self.rgb[y.min(self.height - 1) * self.width + x.min(self.width - 1)];
+                [0, 1, 2].map(|i| sum[i] + pixel[i] / points.len() as f32)
+            })
+        };
+        let disc = mean(&[(-5, 0), (5, 0), (0, -5), (0, 5)]);
+        let ground = mean(&[(-14, 0), (14, 0), (0, -14), (0, 14)]);
+        disc[0] > 60.0 && disc[0] > 2.5 * disc[1].max(disc[2]) && ground.iter().all(|v| *v < 45.0)
     }
 
     /// The pixels where `blue` is higher than on both sides of a line.
@@ -184,6 +218,17 @@ pub fn walls(small: &Small) -> Option<Vec<bool>> {
     (length >= WALLS).then_some(walls)
 }
 
+/// The game draws the middle of them always equally bright. The trimming of
+/// items and the like is darker, and icons are brighter.
+fn is_open_edge(small: &Small, line: &Line) -> bool {
+    let mut colours: Vec<[f32; 3]> = line.pixels.iter().map(|i| small.rgb[*i]).collect();
+    let edge = |[r, g, _]: &[f32; 3]| r - g;
+    colours.sort_by(|a, b| edge(a).total_cmp(&edge(b)));
+    let middle = colours.len().div_ceil(3);
+    let mean = |i: usize| colours[..middle].iter().map(|c| c[i]).sum::<f32>() / middle as f32;
+    mean(0) < 60.0 && (76.0..108.0).contains(&mean(1)) && (108.0..140.0).contains(&mean(2))
+}
+
 /// As a whole, a wall keeps close to one colour: its red and green are nearly
 /// the same, or more red over red ground, and its blue is only a little higher.
 /// The signs on the atlas, the squares of a bag and spells are off.
@@ -222,6 +267,7 @@ pub fn openings(small: &Small, walls: &[bool]) -> Vec<Opening> {
     join(&found, small.width, GAP)
         .into_iter()
         .filter(|l| l.length >= SHORTEST_OPENING && (l.pixels.len() as f64) < l.length * THICKEST)
+        .filter(|l| is_open_edge(small, l))
         .filter(|l| ends(l, small.width).iter().any(near_wall))
         .map(|l| opening(small, &l))
         .collect()
