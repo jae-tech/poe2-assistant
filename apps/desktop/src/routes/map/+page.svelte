@@ -27,22 +27,26 @@
   {#each marks as mark, i (i)}
     <g transform="translate({mark.x * width} {mark.y * height}) scale({size})">
       {#if i === 0}
-        <circle r="1.7" fill="none" stroke="var(--color-base)" stroke-width="0.9" />
-        <circle r="1.7" fill="none" stroke="var(--color-accent)" stroke-width="0.45" />
-        <circle r="0.7" fill="var(--color-accent)" stroke="var(--color-base)" stroke-width="0.2" />
+        <circle r="0.85" fill="none" stroke="var(--color-base)" stroke-opacity="0.6" stroke-width="0.3" />
+        <circle r="0.85" fill="none" stroke="var(--color-accent)" stroke-width="0.13" />
+        <circle r="0.36" fill="var(--color-accent)" />
       {:else}
-        <circle r="0.75" fill="var(--color-base)" stroke="var(--color-accent)" stroke-width="0.3" />
+        <circle r="0.34" fill="var(--color-accent)" fill-opacity="0.85" stroke="var(--color-base)" stroke-opacity="0.7" stroke-width="0.14" />
       {/if}
     </g>
   {/each}
   {#if pointer}
-    <path
-      transform="translate({pointer.x} {pointer.y}) rotate({pointer.turn}) scale({size})"
-      d="M2.2 0 L-1.3 -1.5 L-0.5 0 L-1.3 1.5 Z"
-      fill="var(--color-accent)"
-      stroke="var(--color-base)"
-      stroke-width="0.35"
-      stroke-linejoin="round"
-    />
+    {@const place = `translate(${pointer.x} ${pointer.y}) rotate(${pointer.turn}) scale(${size})`}
+    {#each [{ colour: 'var(--color-base)', wide: 0.5 }, { colour: 'var(--color-accent)', wide: 0.24 }] as line (line.colour)}
+      <path
+        transform={place}
+        d="M-0.4 -0.75 L0.4 0 L-0.4 0.75"
+        fill="none"
+        stroke={line.colour}
+        stroke-width={line.wide}
+        stroke-linecap="round"
+        stroke-linejoin="round"
+      />
+    {/each}
   {/if}
 </svg>

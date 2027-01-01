@@ -35,7 +35,8 @@ impl Screen {
     /// Places are shares of the height, so that all sizes show the same map.
     fn line(&mut self, colour: [f64; 3], points: &[(f64, f64)]) {
         let tall = self.height as f64;
-        let thick = tall / 1440.0 * 2.2;
+        // The open edges glow, so they are wider.
+        let thick = tall / 1440.0 * if colour == OPEN { 3.5 } else { 2.2 };
         for pair in points.windows(2) {
             let [a, b] = [pair[0], pair[1]].map(|(x, y)| (x * tall, y * tall));
             let (dx, dy) = (b.0 - a.0, b.1 - a.1);
@@ -46,7 +47,7 @@ impl Screen {
                     let (px, py) = (x as f64 - a.0, y as f64 - a.1);
                     let along = ((px * dx + py * dy) / length).clamp(0.0, length);
                     let away = (px - along * dx / length).hypot(py - along * dy / length);
-                    let cover = (1.0 - (away - thick).max(0.0)).clamp(0.0, 1.0) * 0.85;
+                    let cover = (1.0 - (away - thick).max(0.0)).clamp(0.0, 1.0) * 0.95;
                     let pixel = &mut self.rgba[(y * self.width + x) * 4..][..3];
                     for (p, c) in pixel.iter_mut().zip(colour) {
                         *p = (f64::from(*p) * (1.0 - cover) + c * cover) as u8;
@@ -137,6 +138,24 @@ fn a_door_is_found_and_a_ghost_on_a_wall_is_not() {
         let found = screen.read().unwrap();
         assert_eq!(found.len(), 1, "{width}x{height}: {found:?}");
         assert!((found[0].y - 0.338).abs() < 0.02);
+    }
+}
+
+/// The bag moves the small map aside, and items have light blue trimming.
+#[test]
+fn an_open_window_hides_the_map() {
+    for (width, height) in SIZES {
+        let wide = width as f64 / height as f64;
+        for x in [0.582, wide - 0.031] {
+            let mut screen = Screen::new(width, height, [9.0, 8.0, 8.0]);
+            hall(&mut screen);
+            assert!(screen.read().is_some());
+            for step in 0..6 {
+                let y = 0.055 + f64::from(step) * 0.0032;
+                screen.line([110.0, 15.0, 2.0], &[(x - 0.008, y), (x + 0.008, y)]);
+            }
+            assert_eq!(screen.read(), None, "{width}x{height} at {x}");
+        }
     }
 }
 

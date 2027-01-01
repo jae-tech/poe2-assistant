@@ -30,9 +30,13 @@ pub struct Opening {
     pub length: f64,
 }
 
-/// The ways that are open, or `None` while the map is not over the scene.
+/// The ways that are open, or `None` while the map is not over the scene or
+/// a window of the game lies over it.
 pub fn read(picture: Picture) -> Option<Vec<Opening>> {
     let small = lines::Small::of(picture)?;
+    if small.has_window() {
+        return None;
+    }
     let walls = lines::walls(&small)?;
     Some(lines::openings(&small, &walls))
 }

@@ -16,7 +16,7 @@ $form.Add_Paint({
   $tall = $form.ClientSize.Height; $paper = $_.Graphics
   $draw = {
     param($colour, $places)
-    $pen = [Drawing.Pen]::new($colour, [math]::Max(2, $tall / 360))
+    $pen = [Drawing.Pen]::new($colour, [math]::Max(2, $tall / 300))
     $points = [Drawing.PointF[]]($places | ForEach-Object { [Drawing.PointF]::new($_[0] * $tall, $_[1] * $tall) })
     $paper.DrawLines($pen, $points)
   }
