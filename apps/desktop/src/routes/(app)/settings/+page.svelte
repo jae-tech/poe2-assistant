@@ -123,6 +123,16 @@
         {/if}
       {/if}
     </div>
+    <label class="flex items-start gap-3">
+      <input class="mt-1 accent-accent" type="checkbox" bind:checked={view.settings.mapGuide} />
+      <span>
+        지도에 열린 길 표시
+        <span class="block text-[13px] text-muted">
+          게임에서 지도를 크게 펼치면 아직 가지 않은 열린 길에 표시를 붙이고, 가장 가까운 쪽을 화살표로 가리킵니다. 가까운 순서는 직선거리 기준입니다. 게임이 맨 앞에 있는 동안 화면을 계속 확인하며, 화면은 저장하지 않습니다.
+        </span>
+        <span class="block text-[13px] text-negative">키를 누르지 않아도 화면을 계속 읽는 방식은 게임사 규칙에 어긋나 계정 제재 위험이 있습니다.</span>
+      </span>
+    </label>
     <label class="flex items-center gap-4">
       <span class="flex-1">오버레이 배경 불투명도</span>
       <input class="w-56 accent-accent" type="range" min="70" max="100" bind:value={view.settings.overlayOpacity} />

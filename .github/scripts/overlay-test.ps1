@@ -378,6 +378,47 @@ if ($light -eq 'working') {
   Click @(100, 600)
   Check 'the screen is changed again' { (Ramp) -ne $plain }
 } elseif ($light -ne 'refused') { throw "unexpected: $light" }
+
+# The ways that are open on the game's map are marked while it is open.
+function Guide { [Win.Api]::IsWindowVisible([Win.Api]::FindWindowW([IntPtr]::Zero, 'POE2 Companion 길 안내')) }
+function Marks([string]$expression) {
+  $value = node .github/scripts/overlay-page.mjs $expression map
+  if ($LASTEXITCODE) { throw "the map guide's page could not: $expression" }
+  $value
+}
+$M = 0x4D
+Click @(100, 600)
+Press $M
+Start-Sleep 3
+if (Guide) { throw 'the map was read without being asked to' }
+Press $M
+[void](Main "(async () => { const { invoke } = window.__TAURI_INTERNALS__; const { settings } = await invoke('settings_view'); await invoke('save_settings', { settings: { ...settings, mapGuide: true } }); return 1 })()")
+Start-Sleep 3
+if (Guide) { throw 'the map guide opened without a map' }
+Press $M
+Shot 'map'
+Check 'the map guide opens with the map' { Guide } 10
+Check 'it marks the one way out' { (Marks "document.querySelectorAll('g').length") -eq '1' }
+# The marks themselves must not be taken for a part of the map.
+Start-Sleep 2
+if ((Marks "document.querySelectorAll('g').length") -ne '1') { throw 'the map guide read itself' }
+$x, $y = (Marks "middle(document.querySelector('g'))").Split(' ')
+$tall = [Windows.Forms.Screen]::PrimaryScreen.Bounds.Height
+Write-Host "the mark is at $x $y on a screen $tall tall"
+if ([math]::Abs([int]$x / $tall - 0.685) -gt 0.03 -or [math]::Abs([int]$y / $tall - 0.62) -gt 0.03) { throw 'the mark is not on the way out' }
+Game-Keeps-Keys 'while the map guide is open'
+$before = Clicks
+Click @([int]$x, [int]$y)
+Check 'a click goes through a mark to the game' { (Clicks) -eq $before + 1 }
+Press $M
+Check 'the map guide closes with the map' { -not (Guide) }
+Press $M
+Check 'the map guide opens again' { Guide }
+$other = Start-Process notepad -PassThru
+Check 'another program is in front of the map' { -not (Game-In-Front) }
+Check 'the map guide closes outside the game' { -not (Guide) } 5
+Stop-Process -Name notepad
+
 # What an app that is ended by force leaves behind is undone at the next start.
 # The app is ended first, so that it cannot put the screen back itself.
 Stop-Process $app -Force

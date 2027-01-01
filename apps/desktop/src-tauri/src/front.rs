@@ -2,6 +2,7 @@
 //! The overlay and the trade site lie over the game and count as part of it.
 
 use crate::light::Light;
+use crate::map::MapGuide;
 use crate::{game, overlay, portal};
 use std::time::Duration;
 use tauri::{AppHandle, Manager, WebviewWindow};
@@ -52,6 +53,7 @@ pub fn watch(app: AppHandle) {
                 };
                 let game = (program != std::process::id()).then_some(window);
                 app.state::<Light>().follow_front(in_game, game);
+                app.state::<MapGuide>().follow_front(in_game);
                 crate::hotkeys_follow_front(&app, in_game).await;
             }
             looks += 1;

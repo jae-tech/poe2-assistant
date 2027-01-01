@@ -229,6 +229,21 @@ pub fn is_open(app: &AppHandle) -> bool {
             .is_some_and(|w| w.is_visible().unwrap_or(false))
 }
 
+/// What the open overlay covers, to leave it out of a picture of the screen.
+pub fn on_screen(app: &AppHandle) -> Option<capture::Area> {
+    let window = app.get_webview_window(LABEL)?;
+    if !window.is_visible().unwrap_or(false) {
+        return None;
+    }
+    let (at, size) = (window.outer_position().ok()?, window.outer_size().ok()?);
+    Some(capture::Area {
+        x: at.x,
+        y: at.y,
+        width: size.width,
+        height: size.height,
+    })
+}
+
 pub async fn show(app: &AppHandle) -> tauri::Result<()> {
     let Some(window) = app.get_webview_window(LABEL) else {
         return Ok(());

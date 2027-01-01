@@ -2,8 +2,8 @@
 //! per press, or per copy in the game or while the overlay is open.
 //!
 //! What it deliberately does not do is listed in `docs/adr/0001`: no input is
-//! sent to the game, the screen is not watched except for its brightness if the
-//! player switches that on, nor the clipboard while the
+//! sent to the game, the screen is not watched except for its brightness and
+//! the game's map if the player switches those on, nor the clipboard while the
 //! player is in another program and the overlay is closed, and the game's memory and network traffic are not touched. Of the game's files only the log is read.
 
 mod account;
@@ -18,6 +18,7 @@ mod game;
 mod hint;
 mod hotkey;
 mod light;
+mod map;
 mod notice;
 mod overlay;
 mod pictures;
@@ -287,6 +288,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(hint::Hint::default());
     app.manage(copied::Asked::default());
     app.manage(light::Light::new(&folder));
+    app.manage(map::MapGuide::default());
     app.manage(game::Game::default());
     app.manage(account::Account::default());
     app.manage(stash::Stash::default());
@@ -297,12 +299,15 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     }
     // Elsewhere this fails for a window that was never shown.
     #[cfg(windows)]
-    if let Some(window) = app.get_webview_window(hint::LABEL) {
-        window.set_ignore_cursor_events(true)?;
+    for label in [hint::LABEL, map::LABEL] {
+        if let Some(window) = app.get_webview_window(label) {
+            window.set_ignore_cursor_events(true)?;
+        }
     }
     let settings = tauri::async_runtime::block_on(commands::load_settings(&app.state::<Session>()));
     register_hotkeys(app.handle(), &settings.hotkeys)?;
     app.state::<light::Light>().set(&settings);
+    app.state::<map::MapGuide>().set(&settings);
     tauri::async_runtime::block_on(update::load_choices(
         &app.state::<Session>(),
         &app.state::<Updates>(),
@@ -330,6 +335,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     copied::watch(app.handle().clone());
     front::watch(app.handle().clone());
     light::watch(app.handle().clone());
+    map::watch(app.handle().clone());
     account::refresh(app.handle());
     Ok(())
 }
@@ -465,6 +471,7 @@ mod tests {
             include_str!("../capabilities/main.json"),
             include_str!("../capabilities/overlay.json"),
             include_str!("../capabilities/hint.json"),
+            include_str!("../capabilities/map.json"),
         ];
         let handlers = include_str!("lib.rs")
             .split_once("generate_handler![")

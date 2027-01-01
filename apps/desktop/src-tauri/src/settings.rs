@@ -21,6 +21,8 @@ pub struct Settings {
     pub auto_light: bool,
     /// How much of the difference between scenes that evens out, in percent.
     pub light_strength: u32,
+    /// Mark the ways that are still open while the game's map is over the scene.
+    pub map_guide: bool,
     /// Also confirm Kakao's notice about reading PC data when starting.
     pub confirm_pc: bool,
     /// Show the character that the game's log names.
@@ -50,6 +52,7 @@ impl Default for Settings {
             copy_price: true,
             auto_light: false,
             light_strength: 50,
+            map_guide: false,
             confirm_pc: false,
             follow_log: true,
             game_folder: String::new(),
@@ -114,7 +117,7 @@ mod tests {
     #[test]
     fn settings_from_an_older_version_never_confirm_the_pc_notice() {
         let old: Settings = serde_json::from_str(r#"{"overlayOpacity":80}"#).unwrap();
-        assert!(!old.confirm_pc && !old.auto_light);
+        assert!(!old.confirm_pc && !old.auto_light && !old.map_guide);
         assert!(old.follow_log && old.copy_hint && old.copy_price);
     }
 
