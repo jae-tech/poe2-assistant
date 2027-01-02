@@ -1,4 +1,4 @@
-//! What listings on the player's own trade page say about an item. They are
+//! What listings on the trade site say about an item. They are
 //! what sellers ask, and mostly the cheapest ones, so this is a range with
 //! little certainty and never a price.
 
@@ -10,8 +10,6 @@ use ts_rs::TS;
 
 #[derive(Debug, Clone)]
 pub struct Listing {
-    /// The site's id, so that the same one is not counted twice.
-    pub id: String,
     /// Tells sellers apart without naming them.
     pub seller: u32,
     pub amount: f64,
@@ -94,11 +92,13 @@ pub struct Estimate {
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub struct ListedPrice {
+    /// The search is still going on.
+    pub searching: bool,
     /// `None` when too few are like the item.
     pub estimate: Option<Estimate>,
     /// How many sellers have one like it.
     pub similar: u32,
-    /// How many listings were on the page.
+    /// How many listings were read.
     pub seen: u32,
     /// What the player should know about it.
     pub note: String,
@@ -163,11 +163,22 @@ struct Alike {
     no_worse: bool,
 }
 
-/// `listings` in any order. `None` when there are none.
-pub fn compare(item: &Item, listings: &[Listing], rates: &Rates, at: i64) -> Option<ListedPrice> {
-    if listings.is_empty() {
-        return None;
+impl ListedPrice {
+    /// While nothing is known, with the reason.
+    pub fn without(note: &str, searching: bool, at: i64) -> Self {
+        Self {
+            searching,
+            estimate: None,
+            similar: 0,
+            seen: 0,
+            note: note.to_owned(),
+            at,
+        }
     }
+}
+
+/// `listings` in any order.
+pub fn compare(item: &Item, listings: &[Listing], rates: &Rates, at: i64) -> ListedPrice {
     let own = features(item);
     let mut unknown = 0;
     // The cheapest of each seller: many of one say no more than one.
@@ -237,13 +248,14 @@ pub fn compare(item: &Item, listings: &[Listing], rates: &Rates, at: i64) -> Opt
             )
         }
     };
-    Some(ListedPrice {
+    ListedPrice {
+        searching: false,
         estimate,
         similar: n as u32,
         seen: listings.len() as u32,
         note,
         at,
-    })
+    }
 }
 
 #[cfg(test)]
@@ -259,7 +271,6 @@ mod tests {
 
     fn listing(n: u32, amount: f64, currency: &str, item: Item) -> Listing {
         Listing {
-            id: n.to_string(),
             seller: n,
             amount,
             currency: currency.into(),
@@ -272,12 +283,12 @@ mod tests {
     }
 
     fn of(listings: &[Listing]) -> ListedPrice {
-        compare(&ring(100, 40), listings, &rates(), 7).unwrap()
+        compare(&ring(100, 40), listings, &rates(), 7)
     }
 
     #[test]
     fn few_listings_are_no_price() {
-        assert_eq!(compare(&ring(100, 40), &[], &rates(), 0), None);
+        assert_eq!(of(&[]).estimate, None);
         let two = [1, 2].map(|n| listing(n, 5.0, EXALTED, ring(100, 40)));
         let p = of(&two);
         assert_eq!((p.estimate, p.similar, p.seen), (None, 2, 2));
@@ -341,7 +352,7 @@ mod tests {
             .unwrap()
         };
         let all = [1, 2, 3].map(|n| listing(n, 5.0, EXALTED, boots(25)));
-        assert_eq!(compare(&boots(30), &all, &rates(), 0).unwrap().similar, 0);
-        assert_eq!(compare(&boots(25), &all, &rates(), 0).unwrap().similar, 3);
+        assert_eq!(compare(&boots(30), &all, &rates(), 0).similar, 0);
+        assert_eq!(compare(&boots(25), &all, &rates(), 0).similar, 3);
     }
 }

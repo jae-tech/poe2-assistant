@@ -129,6 +129,13 @@ pub async fn reset_overlay(app: AppHandle) -> Reply<()> {
     overlay::reset(&app).await
 }
 
+/// Looks up what similar items cost, also when that was done before.
+#[tauri::command]
+pub async fn search_price(app: AppHandle, raw: String) -> Reply<()> {
+    crate::listings::look_up(&app, &raw, true).await;
+    Ok(())
+}
+
 fn likeness(loose: bool) -> Likeness {
     if loose {
         Likeness::Loose

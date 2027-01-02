@@ -61,6 +61,7 @@ export const api = {
   saveOverlayLayout: (layout: OverlayLayout) => invoke<void>('save_overlay_layout', { layout }),
   startClickThrough: () => invoke<void>('start_click_through'),
   resetOverlay: () => invoke<void>('reset_overlay'),
+  searchPrice: (raw: string) => invoke<void>('search_price', { raw }),
   openTrade: (raw: string, loose = false) => invoke<void>('open_trade', { raw, loose }),
   openTradePage: (raw: string | null, loose = false) => invoke<void>('open_trade_page', { raw, loose }),
   placeTradePage: (room: Room | null) => invoke<void>('place_trade_page', { room }),

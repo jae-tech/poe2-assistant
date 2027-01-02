@@ -17,6 +17,7 @@
     "allow-save-overlay-layout",
     "allow-start-click-through",
     "allow-open-trade",
+    "allow-search-price",
     "allow-save-item",
     "allow-equip",
     "allow-settings-view",

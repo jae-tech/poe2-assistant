@@ -3,7 +3,7 @@
   import type { EquipSlot } from '#lib/bindings/EquipSlot.ts';
   import type { Item } from '#lib/bindings/Item.ts';
   import type { SlotComparison } from '#lib/bindings/SlotComparison.ts';
-  import { equipChoices } from '#lib/labels.ts';
+  import { equipChoices, pricedByListings } from '#lib/labels.ts';
 
   type Props = {
     item: Item;
@@ -56,6 +56,11 @@
       await openTrade(item.raw, loose);
       return { text: '' };
     });
+  const searchPrice = () =>
+    run(async () => {
+      await api.searchPrice(item.raw);
+      return { text: '' };
+    });
   const byName = $derived(item.rarity === 'unique' || item.goods !== null);
 </script>
 
@@ -66,6 +71,7 @@
     {/each}
   {/if}
   {#if item.goods === 'relic'}<button class="btn" onclick={addRelic}>유물 목록에 추가</button>{/if}
+  {#if pricedByListings(item)}<button class="btn" onclick={searchPrice}>시세 검색</button>{/if}
   {#if item.goods !== 'quest'}<button class="btn" onclick={() => trade()}>{byName ? '거래소에서 보기' : '비슷한 매물 보기'}</button>{/if}
   {#if !byName}<button class="btn" title="매물이 적을 때 수치와 옵션 수를 낮춰 찾습니다." onclick={() => trade(true)}>넓은 조건으로 보기</button>{/if}
   {#if !saved}<button class="btn" onclick={save}>아이템 저장</button>{/if}

@@ -248,6 +248,12 @@ impl Prices {
         asked.ok().flatten().unwrap_or_default()
     }
 
+    /// The league by the name that poe.ninja and the official site share.
+    pub async fn league(&self, own: &str, patience: Duration) -> Option<String> {
+        let asked = tokio::time::timeout(patience, self.site.league(own)).await;
+        asked.ok().flatten()
+    }
+
     /// The address of a unique's picture.
     pub async fn picture(&self, item: &Item, asked: &EnglishName, league: &str) -> Option<String> {
         let league = self.site.league(league).await?;

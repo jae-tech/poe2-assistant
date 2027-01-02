@@ -66,7 +66,7 @@ pub struct Analysis {
     pub market: MarketPriceResult,
     /// What it costs on the global realm, for uniques and materials.
     pub global: Option<GlobalPrice>,
-    /// What sellers of similar items ask, from the page the player opened.
+    /// What sellers of similar items ask, if they were looked up.
     pub listed: Option<ListedPrice>,
     pub advice: Advice,
     /// For what nobody wears.
@@ -97,7 +97,7 @@ pub struct Context<'a> {
     pub filter: Option<FilterVerdict>,
     /// For waystones.
     pub orbs: Option<OrbCosts>,
-    /// What listings like it ask for, once the player looked them up.
+    /// What listings like it ask for, if they were looked up.
     pub listed: Option<ListedPrice>,
 }
 

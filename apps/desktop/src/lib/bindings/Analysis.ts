@@ -31,7 +31,7 @@ filter: FilterVerdict | null, fit: BuildFitResult, market: MarketPriceResult,
  */
 global: GlobalPrice | null, 
 /**
- * What sellers of similar items ask, from the page the player opened.
+ * What sellers of similar items ask, if they were looked up.
  */
 listed: ListedPrice | null, advice: Advice, 
 /**

@@ -560,6 +560,7 @@ fn a_unique_with_high_rolls_may_cost_more_than_the_others() {
 
 fn listed(low: f64) -> market::ListedPrice {
     market::ListedPrice {
+        searching: false,
         estimate: Some(market::Estimate {
             low,
             high: low * 2.0,

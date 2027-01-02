@@ -3,6 +3,10 @@ import type { Estimate } from "./Estimate";
 
 export type ListedPrice = { 
 /**
+ * The search is still going on.
+ */
+searching: boolean, 
+/**
  * `None` when too few are like the item.
  */
 estimate: Estimate | null, 
@@ -11,7 +15,7 @@ estimate: Estimate | null,
  */
 similar: number, 
 /**
- * How many listings were on the page.
+ * How many listings were read.
  */
 seen: number, 
 /**

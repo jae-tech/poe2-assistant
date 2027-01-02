@@ -178,7 +178,8 @@
             {price(a.global)} <span class="text-muted">(글로벌{a.global.listings !== null ? `, 매물 ${a.global.listings}개` : ''})</span>{#if a.usage?.total}<span class="block">{a.usage.total}</span>{/if}
           {:else if a.listed?.estimate}
             {asking(a.listed.estimate)} <span class="text-muted">(비슷한 매물 {a.listed.similar}개, 신뢰도 {a.listed.estimate.confidence === 'low' ? '낮음' : '보통'})</span>
-          {:else if a.listed}판단 보류 <span class="text-muted">(비슷한 매물 {a.listed.similar}개)</span>
+          {:else if a.listed?.searching}검색 중
+          {:else if a.listed}판단 보류 <span class="text-muted">({a.listed.seen ? `비슷한 매물 ${a.listed.similar}개` : a.listed.note})</span>
           {:else}{a.market.status === 'unknown' ? '정보 없음' : '기록한 가격 있음'}{/if}
         </dd>
       </dl>

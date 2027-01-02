@@ -10,6 +10,7 @@ const COMMANDS: &[&str] = &[
     "start_click_through",
     "reset_overlay",
     "open_trade",
+    "search_price",
     "open_trade_page",
     "place_trade_page",
     "step_trade_page",
