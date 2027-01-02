@@ -3,4 +3,9 @@
 /**
  * The four parts of the score, each from 0 to 1.
  */
-export type Components = { quality: number, effective: number, synergy: number, base: number, };
+export type Components = { quality: number, effective: number, synergy: number, 
+/**
+ * The weapon's damage or the armour's defences as printed. `None` for what
+ * shows neither; the other parts then make up the score.
+ */
+base: number | null, };

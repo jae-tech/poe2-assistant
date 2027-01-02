@@ -12,7 +12,7 @@ use data_catalog::Catalog;
 use domain::{Equipment, Item, ItemClass, Profile, Rarity};
 use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
-use item_value::{Demand, Grade, ItemValueResult, Pointed, Resale};
+use item_value::{Craft, Demand, Grade, ItemValueResult, Pointed, Potential, Resale};
 use loot_filter::{FilterVerdict, Picked};
 use market::{GlobalPrice, MarketPriceResult, OrbCosts, PriceObservation};
 use serde::{Deserialize, Serialize};
@@ -57,6 +57,8 @@ pub struct Analysis {
     pub value: ItemValueResult,
     /// Whether others may want it. `None` for anything but rare equipment.
     pub resale: Option<Resale>,
+    /// Whether it is worth more work. `None` for what has no places to fill.
+    pub craft: Option<Craft>,
     /// What the player's item filter does with it. `None` for uniques and for
     /// what nobody wears.
     pub filter: Option<FilterVerdict>,
@@ -74,8 +76,9 @@ pub struct Analysis {
     pub catalog_version: String,
 }
 
-/// More modifiers only help an item whose first ones are good.
-const MIN_CRAFT_QUALITY: f64 = 0.5;
+/// A unique's price is for an average one, so rolls beyond these are told.
+const HIGH_ROLL: f64 = 0.8;
+const LOW_ROLL: f64 = 0.2;
 const WORSE: &str = "지금 장비보다 나쁩니다";
 
 pub struct Context<'a> {
@@ -120,16 +123,19 @@ pub fn analyze(
     let global = context.global.clone();
     let usage = (item.goods).map(|kind| goods::usage(&item, kind, global.as_ref()));
     let price_note = price_note(global.as_ref(), &market);
+    let craft = item_value::craft(&item, catalog);
     let advice = match (&usage, item.goods) {
         (Some(usage), Some(kind)) => goods::advise(&item, kind, usage, context, &price_note),
-        _ => advise(
-            &item,
-            &value,
-            resale.as_ref(),
-            &fit,
+        _ => advise(&Judged {
+            item: &item,
+            value: &value,
+            resale: resale.as_ref(),
+            craft: craft.as_ref(),
+            fit: &fit,
+            doubt: doubt(&item, &market, catalog),
             price_note,
-            global.as_ref(),
-        ),
+            global: global.as_ref(),
+        }),
     };
     // Only what is neither for sale nor better than the worn item can go.
     if let Some(r) = resale.as_mut().filter(|_| advice.action == Action::Discard) {
@@ -141,6 +147,7 @@ pub fn analyze(
         item_key,
         value,
         resale,
+        craft,
         filter,
         fit,
         market,
@@ -194,19 +201,55 @@ fn price_note(global: Option<&GlobalPrice>, market: &MarketPriceResult) -> Strin
     }
 }
 
+/// Everything the advice rests on.
+struct Judged<'a> {
+    item: &'a Item,
+    value: &'a ItemValueResult,
+    resale: Option<&'a Resale>,
+    craft: Option<&'a Craft>,
+    fit: &'a BuildFitResult,
+    /// Why it should not simply be thrown away.
+    doubt: Option<String>,
+    price_note: String,
+    global: Option<&'a GlobalPrice>,
+}
+
+/// What nobody seems to buy can still be what one build is made of, and once
+/// it is gone it cannot be had back.
+fn doubt(item: &Item, market: &MarketPriceResult, catalog: &Catalog) -> Option<String> {
+    if *market != MarketPriceResult::Unknown {
+        return Some("기록해 둔 가격이 있습니다".to_owned());
+    }
+    if item.rarity != Rarity::Rare || item.class == ItemClass::Jewel {
+        return None;
+    }
+    let finds = item_value::rare_finds(item, catalog);
+    let finds = finds.into_iter().take(2).collect::<Vec<_>>();
+    (!finds.is_empty()).then(|| format!("버리기 전에 거래소에서 확인할 옵션: {}", finds.join(", ")))
+}
+
+fn roll_note(item: &Item) -> Option<String> {
+    let roll = item_value::unique_roll(item)?;
+    let percent = (roll * 100.0).round();
+    if roll >= HIGH_ROLL {
+        Some(format!(
+            "옵션 수치가 범위의 {percent}%로 높아 시세보다 비쌀 수 있습니다"
+        ))
+    } else if roll <= LOW_ROLL {
+        Some(format!(
+            "옵션 수치가 범위의 {percent}%로 낮아 시세보다 쌀 수 있습니다"
+        ))
+    } else {
+        None
+    }
+}
+
 /// Nothing is left to decide about an item that loses to the worn one and is
 /// neither for sale, for crafting nor for the vendor.
-fn advise(
-    item: &Item,
-    value: &ItemValueResult,
-    resale: Option<&Resale>,
-    fit: &BuildFitResult,
-    price_note: String,
-    global: Option<&GlobalPrice>,
-) -> Advice {
-    let mut out = weigh(item, value, resale, fit, price_note, global);
-    let worse = (fit.slots.first()).is_some_and(|s| s.outlook == Outlook::Worse);
-    if worse && out.action == Action::Undecided && item.class != ItemClass::Jewel {
+fn advise(j: &Judged) -> Advice {
+    let mut out = weigh(j);
+    let worse = (j.fit.slots.first()).is_some_and(|s| s.outlook == Outlook::Worse);
+    if worse && out.action == Action::Undecided && j.item.class != ItemClass::Jewel {
         out.action = Action::Keep;
         out.label = "지금 장비 유지".to_owned();
         let why = WORSE.to_owned();
@@ -218,14 +261,17 @@ fn advise(
     out
 }
 
-fn weigh(
-    item: &Item,
-    value: &ItemValueResult,
-    resale: Option<&Resale>,
-    fit: &BuildFitResult,
-    price_note: String,
-    global: Option<&GlobalPrice>,
-) -> Advice {
+fn weigh(j: &Judged) -> Advice {
+    let Judged {
+        item,
+        value,
+        resale,
+        craft,
+        fit,
+        global,
+        ..
+    } = *j;
+    let price_note = j.price_note.clone();
     let best = fit.slots.first();
     let outlook = best.map_or(Outlook::Unknown, |s| s.outlook);
 
@@ -287,27 +333,31 @@ fn weigh(
         return jewel::jewel(item, own, slot, resale, price_note);
     }
 
-    let open = item.open_affixes().map_or(0, |(p, s)| p + s);
-    let craftable = open >= 2
-        && !item.corrupted
-        && !item.mirrored
-        && matches!(value, ItemValueResult::Scored { grade: Grade::A | Grade::B, components, .. }
-            if components.quality >= MIN_CRAFT_QUALITY);
-    if let Some(r) = resale.filter(|r| r.demand == Demand::High && !craftable) {
+    let craft = craft.filter(|c| c.potential == Potential::High);
+    let more_work = craft.map(|c| {
+        let addable = c.addable.iter().take(2).cloned().collect::<Vec<_>>();
+        format!("더 붙일 수 있는 옵션: {}", addable.join(", "))
+    });
+    // What it sells for now is certain, and what it may become is not.
+    if let Some(r) = resale.filter(|r| r.demand == Demand::High) {
         let found = r.found.iter().take(3).cloned().collect::<Vec<_>>();
         let wanted = format!("많이 찾는 옵션: {}", found.join(", "));
-        let reasons = not_better.into_iter().chain([wanted, price_note]);
+        let last = more_work.unwrap_or(price_note);
+        let reasons = not_better.into_iter().chain([wanted, last]);
         return advice(Action::SellReview, reasons.collect());
     }
 
-    let unwanted = resale.filter(|r| r.demand == Demand::None && !craftable && named.is_none());
-    if let (Some(r), Some(worse)) = (unwanted, &not_better) {
-        return advice(Action::Discard, vec![worse.clone(), r.reason.clone()]);
+    let unwanted = resale.filter(|r| r.demand == Demand::None && craft.is_none());
+    if let (Some(r), Some(worse), None) = (unwanted, &not_better, &named) {
+        // Not being wanted is a guess, so anything that speaks against it wins.
+        return match &j.doubt {
+            None => advice(Action::Discard, vec![worse.clone(), r.reason.clone()]),
+            Some(doubt) => advice(Action::Undecided, vec![worse.clone(), doubt.clone()]),
+        };
     }
 
     let ItemValueResult::Scored {
         grade,
-        components,
         strengths,
         concerns,
         ..
@@ -322,21 +372,20 @@ fn weigh(
         }
         if item.rarity == Rarity::Unique || global.is_some() {
             reasons.push(price_note);
+            reasons.extend(roll_note(item));
         }
         return advice(Action::Undecided, reasons);
     };
 
     let best_strengths = strengths.iter().take(2).cloned();
     match grade {
-        Grade::A | Grade::B if craftable => advice(
+        _ if let Some(c) = craft => advice(
             Action::CraftReview,
-            std::iter::once(format!("옵션이 좋고 {open}개를 더 붙일 수 있습니다"))
+            std::iter::once(c.reason.clone())
+                .chain(more_work)
                 .chain(best_strengths)
                 .collect(),
         ),
-        Grade::A | Grade::B if components.quality < MIN_CRAFT_QUALITY => {
-            advice(Action::Undecided, concerns.clone())
-        }
         // Good modifiers that few buyers look for together.
         Grade::A | Grade::B => {
             let resale = resale.map(|r| r.reason.clone());
@@ -348,13 +397,15 @@ fn weigh(
                 best.filter(|s| !s.missing.is_empty())
                     .map(|s| format!("비교에 필요한 정보: {}", s.missing.join(", ")))
             };
-            let mut reasons: Vec<String> = not_better.or_else(missing).into_iter().collect();
-            reasons.extend(named);
+            // Another kind of weapon cannot be compared by numbers alone.
+            let warning = || {
+                let warning = best.and_then(|s| s.warnings.last());
+                warning.map(|w| w.trim_end_matches('.').to_owned())
+            };
+            let why = not_better.or_else(missing).or_else(warning);
+            let mut reasons: Vec<String> = why.into_iter().chain(named).collect();
             reasons.extend(concerns.iter().take(2).cloned());
             if reasons.is_empty() {
-                // Another kind of weapon cannot be compared by numbers alone.
-                let warning = best.and_then(|s| s.warnings.last());
-                reasons.extend(warning.map(|w| w.trim_end_matches('.').to_owned()));
                 reasons.extend(resale.map(|r| r.reason.clone()));
             }
             advice(Action::Undecided, reasons)

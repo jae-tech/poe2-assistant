@@ -5,6 +5,8 @@
 
 pub mod flasks;
 pub mod jewels;
+pub mod pool;
+pub mod tops;
 
 use domain::{Item, ItemClass, Locale};
 use serde::Deserialize;

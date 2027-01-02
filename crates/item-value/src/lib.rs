@@ -1,17 +1,24 @@
 //! What an item is worth on its own, without a character or a price.
 //!
-//! The weights are the plan's starting hypothesis (30/30/25/15) and are not
-//! validated yet, so a result never claims more than medium confidence and is
-//! withheld when the text does not give enough to go on.
+//! A modifier counts by how much some build wants it times where its number
+//! stands among all its kind of item can roll, so a low roll of a wanted
+//! modifier and a high roll of an unwanted one are both worth little.
+//!
+//! The weights are a hypothesis and not validated yet, so a result never
+//! claims more than medium confidence and is withheld when the text does not
+//! give enough to go on.
 
-use data_catalog::{BuildType, Catalog};
+use data_catalog::pool::Pool;
+use data_catalog::{BuildType, Catalog, tops};
 use domain::{Item, ItemClass, Mod, ModOrigin, Rarity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use ts_rs::TS;
 
+mod craft;
 mod resale;
 mod stash;
+pub use craft::{Craft, Potential, craft};
 pub use resale::{Demand, Pointed, Resale, resale};
 pub use stash::{StashSearch, stash_searches};
 
@@ -51,7 +58,9 @@ pub struct Components {
     pub quality: f64,
     pub effective: f64,
     pub synergy: f64,
-    pub base: f64,
+    /// The weapon's damage or the armour's defences as printed. `None` for what
+    /// shows neither; the other parts then make up the score.
+    pub base: Option<f64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, TS)]
@@ -75,10 +84,16 @@ pub enum ItemValueResult {
 }
 
 /// Affixes that would fill the "effective" part completely.
-const FULL_EFFECTIVE: f64 = 4.0;
+const FULL_EFFECTIVE: f64 = 2.5;
 const FULL_SYNERGY: f64 = 2.0;
-/// The highest useful item level for modifier tiers.
-const FULL_ITEM_LEVEL: f64 = 82.0;
+/// A number below this does not make a pair worth having.
+const PAIRS_FROM: f64 = 0.35;
+/// A modifier nobody wants still takes one of the six places.
+const WASTED_PLACE: f64 = 0.3;
+/// From here on a number is high for its kind of item.
+const HIGH: f64 = 0.6;
+/// From here on few others of its kind have as much.
+const RARE: f64 = 0.85;
 /// Above this share of unknown lines a score would be a guess.
 const MAX_UNKNOWN_SHARE: f64 = 1.0 / 3.0;
 const EFFECTIVE_WEIGHT: f64 = 0.5;
@@ -115,15 +130,17 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
     if unknown as f64 / (known + unknown) as f64 > MAX_UNKNOWN_SHARE {
         return withheld("인식하지 못한 옵션이 많아 점수를 매기지 않았습니다.");
     }
-    let qualities: Vec<f64> = affixes.iter().filter_map(|m| quality(m)).collect();
-    if qualities.len() * 2 < affixes.len() {
+    let judged: Vec<Judged> = affixes.iter().map(|m| Judged::new(item, m)).collect();
+    let known = judged.iter().filter(|j| j.standing.is_some()).count();
+    if known * 2 < affixes.len() {
         return withheld("복사한 정보에 옵션 등급과 범위가 없어 점수를 매기지 않았습니다.");
     }
 
     let rules = &catalog.rules;
-    let stats: BTreeSet<&str> = affixes
+    let stats: BTreeSet<&str> = judged
         .iter()
-        .flat_map(|m| &m.lines)
+        .filter(|j| j.height() >= PAIRS_FROM)
+        .flat_map(|j| &j.of.lines)
         .filter_map(|l| l.stat.as_deref())
         .collect();
     let mut builds: Vec<BuildMatch> = rules
@@ -132,7 +149,7 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
         .map(|b| BuildMatch {
             id: b.id.clone(),
             label: b.label.clone(),
-            strength: effective(&affixes, Some(b), catalog),
+            strength: effective(&judged, Some(b), catalog),
         })
         .collect();
     builds.sort_by(|a, b| b.strength.total_cmp(&a.strength));
@@ -149,21 +166,26 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
         .map(|s| s.label.as_str())
         .collect();
     let components = Components {
-        quality: qualities.iter().sum::<f64>() / qualities.len() as f64,
+        quality: quality(&judged, best, catalog),
         effective: builds[0].strength,
         synergy: (synergies.len() as f64 / FULL_SYNERGY).min(1.0),
-        base: item
-            .item_level
-            .map_or(0.5, |l| (f64::from(l) / FULL_ITEM_LEVEL).min(1.0)),
+        // The item level only says what can still be added: see `craft`.
+        base: tops::performance(item),
     };
     let w = rules.component_weights;
-    let score = 100.0
-        * (components.quality * w.quality
-            + components.effective * w.effective
-            + components.synergy * w.synergy
-            + components.base * w.base);
+    let parts = [
+        (Some(components.quality), w.quality),
+        (Some(components.effective), w.effective),
+        (Some(components.synergy), w.synergy),
+        (components.base, w.base),
+    ];
+    let parts = parts.iter().filter_map(|(part, w)| Some(((*part)?, w)));
+    let (sum, whole) = parts.fold((0.0, 0.0), |(sum, whole), (part, w)| {
+        (sum + part * w, whole + w)
+    });
+    let score = 100.0 * sum / whole;
 
-    let baseline_only = effective(&affixes, None, catalog);
+    let baseline_only = effective(&judged, None, catalog);
     builds.retain(|b| b.strength >= 0.4 && b.strength > baseline_only);
     ItemValueResult::Scored {
         score,
@@ -175,8 +197,8 @@ pub fn evaluate(item: &Item, catalog: &Catalog) -> ItemValueResult {
         },
         components,
         builds,
-        strengths: strengths(&affixes, best, &synergies, catalog),
-        concerns: concerns(&affixes, unknown, catalog),
+        strengths: strengths(&judged, best, &synergies, catalog),
+        concerns: concerns(&judged, unknown, catalog),
         rules_version: rules.version.clone(),
     }
 }
@@ -200,12 +222,36 @@ fn loose_unknown(item: &Item) -> usize {
     }
 }
 
-/// Tier first, position inside the roll range second. Tier 1 is the best;
-/// how many tiers a modifier has is not known, so ten is assumed.
-fn quality(m: &Mod) -> Option<f64> {
-    let tier = m
-        .tier
-        .map(|t| (1.0 - f64::from(t.saturating_sub(1)) / 9.0).max(0.0));
+/// A modifier and where its number stands, from 0 to 1. `None` when neither
+/// the game data nor the text says what it could have been.
+struct Judged<'a> {
+    of: &'a Mod,
+    standing: Option<f64>,
+}
+
+impl<'a> Judged<'a> {
+    fn new(item: &Item, of: &'a Mod) -> Self {
+        let standing = Pool::embedded().standing(item, of);
+        Self {
+            of,
+            standing: standing.or_else(|| printed_standing(of)),
+        }
+    }
+
+    /// In the middle when nothing is known.
+    fn height(&self) -> f64 {
+        self.standing.unwrap_or(0.5)
+    }
+
+    /// What it does for the build.
+    fn worth(&self, build: Option<&BuildType>, catalog: &Catalog) -> f64 {
+        weight(self.of, build, catalog) * self.height()
+    }
+}
+
+/// For modifiers that do not roll by themselves, such as desecrated ones. How
+/// many tiers they have is not known, so only the best tier says something.
+fn printed_standing(m: &Mod) -> Option<f64> {
     let rolls: Vec<f64> = m
         .lines
         .iter()
@@ -216,10 +262,19 @@ fn quality(m: &Mod) -> Option<f64> {
         })
         .collect();
     let roll = (!rolls.is_empty()).then(|| rolls.iter().sum::<f64>() / rolls.len() as f64);
-    match (tier, roll) {
-        (Some(t), Some(r)) => Some(0.75 * t + 0.25 * r),
-        (t, r) => t.or(r),
+    match m.tier {
+        Some(1) => Some(0.75 + 0.25 * roll.unwrap_or(0.5)),
+        Some(_) => Some(0.5),
+        None => roll,
     }
+}
+
+/// How high the modifiers are, each counted by how much the build wants it.
+fn quality(affixes: &[Judged], build: Option<&BuildType>, catalog: &Catalog) -> f64 {
+    let places = affixes.iter().map(|j| weight(j.of, build, catalog));
+    let places: f64 = places.map(|w| w.max(WASTED_PLACE)).sum();
+    let worth: f64 = affixes.iter().map(|j| j.worth(build, catalog)).sum();
+    worth / places
 }
 
 fn weight(m: &Mod, build: Option<&BuildType>, catalog: &Catalog) -> f64 {
@@ -230,8 +285,43 @@ fn weight(m: &Mod, build: Option<&BuildType>, catalog: &Catalog) -> f64 {
         .fold(0.0, f64::max)
 }
 
-fn effective(affixes: &[&Mod], build: Option<&BuildType>, catalog: &Catalog) -> f64 {
-    let sum: f64 = affixes.iter().map(|m| weight(m, build, catalog)).sum();
+/// The most that any build wants it.
+fn any_weight(m: &Mod, catalog: &Catalog) -> f64 {
+    let builds = catalog.rules.build_types.iter();
+    builds
+        .map(|b| weight(m, Some(b), catalog))
+        .fold(0.0, f64::max)
+}
+
+/// The modifiers near the top of their kind that some build wants, and the
+/// fractured ones, the best first. They are a reason
+/// to look twice before the item goes, whatever else it has.
+pub fn rare_finds(item: &Item, catalog: &Catalog) -> Vec<String> {
+    let all = item.explicit_mods();
+    let finds = all
+        .filter(|m| any_weight(m, catalog) >= EFFECTIVE_WEIGHT)
+        .map(|m| Judged::new(item, m))
+        .filter(|j| j.of.fractured || j.height() >= RARE);
+    let mut finds: Vec<Judged> = finds.collect();
+    finds.sort_by(|a, b| b.height().total_cmp(&a.height()));
+    finds.iter().map(|j| names(j.of, catalog)).collect()
+}
+
+/// Where a unique's rolls stand in their ranges on average, from 0 to 1.
+/// `None` when nothing on it varies. Its price is for an average one.
+pub fn unique_roll(item: &Item) -> Option<f64> {
+    if item.rarity != Rarity::Unique {
+        return None;
+    }
+    let rolls: Vec<f64> = item
+        .explicit_mods()
+        .filter_map(|m| printed_standing(m).filter(|_| m.tier.is_none()))
+        .collect();
+    (!rolls.is_empty()).then(|| rolls.iter().sum::<f64>() / rolls.len() as f64)
+}
+
+fn effective(affixes: &[Judged], build: Option<&BuildType>, catalog: &Catalog) -> f64 {
+    let sum: f64 = affixes.iter().map(|j| j.worth(build, catalog)).sum();
     (sum / FULL_EFFECTIVE).min(1.0)
 }
 
@@ -245,46 +335,34 @@ fn names(m: &Mod, catalog: &Catalog) -> String {
 }
 
 fn strengths(
-    affixes: &[&Mod],
+    affixes: &[Judged],
     build: Option<&BuildType>,
     synergies: &[&str],
     catalog: &Catalog,
 ) -> Vec<String> {
-    let mut good: Vec<(&&Mod, f64)> = affixes
+    let mut good: Vec<&Judged> = affixes
         .iter()
-        .filter(|m| weight(m, build, catalog) >= EFFECTIVE_WEIGHT)
-        .filter_map(|m| Some((m, quality(m)?)))
-        .filter(|(_, q)| *q >= 0.6)
+        .filter(|j| weight(j.of, build, catalog) >= EFFECTIVE_WEIGHT)
+        .filter(|j| j.standing.is_some_and(|s| s >= HIGH))
         .collect();
-    good.sort_by(|a, b| b.1.total_cmp(&a.1));
-    let lines = good.iter().map(|(m, _)| match m.tier {
-        Some(t) => format!("{} {t}등급", names(m, catalog)),
-        None => format!("{} 수치 높음", names(m, catalog)),
+    good.sort_by(|a, b| b.height().total_cmp(&a.height()));
+    let lines = good.iter().map(|j| match j.of.tier {
+        Some(t) => format!("{} {t}등급", names(j.of, catalog)),
+        None => format!("{} 수치 높음", names(j.of, catalog)),
     });
     lines
         .chain(synergies.iter().map(|s| format!("시너지: {s}")))
         .collect()
 }
 
-fn concerns(affixes: &[&Mod], unknown: usize, catalog: &Catalog) -> Vec<String> {
+fn concerns(affixes: &[Judged], unknown: usize, catalog: &Catalog) -> Vec<String> {
     let mut out = Vec::new();
     // Weak means weak for every build type, not just the best match.
-    let any_build = |m: &Mod| {
-        let builds = catalog.rules.build_types.iter();
-        builds
-            .map(|b| weight(m, Some(b), catalog))
-            .fold(0.0, f64::max)
-    };
     let weak: Vec<String> = affixes
         .iter()
+        .map(|j| j.of)
         .filter(|m| m.lines.iter().any(|l| l.stat.is_some()))
-        .filter(|m| any_build(m) < 0.3)
-        // No build needs it, yet players look for it: see `resale`.
-        .filter(|m| {
-            !m.lines
-                .iter()
-                .any(|l| l.stat.as_deref() == Some("item_rarity"))
-        })
+        .filter(|m| any_weight(m, catalog) < 0.3)
         .map(|m| names(m, catalog))
         .collect();
     if !weak.is_empty() {
@@ -292,10 +370,10 @@ fn concerns(affixes: &[&Mod], unknown: usize, catalog: &Catalog) -> Vec<String> 
     }
     let low = affixes
         .iter()
-        .filter(|m| quality(m).is_some_and(|q| q < 0.4))
+        .filter(|j| j.standing.is_some_and(|s| s < 0.3))
         .count();
     if low > 0 {
-        out.push(format!("등급이 낮은 옵션 {low}개"));
+        out.push(format!("수치가 낮은 옵션 {low}개"));
     }
     if unknown > 0 {
         out.push(format!("인식하지 못한 옵션 {unknown}개"));

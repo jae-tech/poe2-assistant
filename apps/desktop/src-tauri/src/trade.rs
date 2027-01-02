@@ -8,6 +8,7 @@ use base64::Engine;
 use base64::prelude::BASE64_URL_SAFE_NO_PAD;
 use domain::Item;
 use flate2::{Compression, write::GzEncoder};
+use market::trade::Likeness;
 use std::collections::HashMap;
 use std::io::Write;
 use std::sync::Mutex;
@@ -79,7 +80,7 @@ pub fn front(league: &str) -> Url {
 
 /// Without a league the site picks its own and forgets the search, so it is
 /// only left out when there is none to name.
-fn address(league: &str, item: Option<&Item>) -> Url {
+fn address(league: &str, item: Option<(&Item, Likeness)>) -> Url {
     let mut url: Url = format!("https://{HOST}/{}", SEARCH.join("/"))
         .parse()
         .expect("a fixed address");
@@ -87,7 +88,8 @@ fn address(league: &str, item: Option<&Item>) -> Url {
     if league.is_empty() {
         return url;
     }
-    let search = item.and_then(|i| search_id(&market::trade::similar(i)).ok());
+    let search =
+        item.and_then(|(i, likeness)| search_id(&market::trade::similar(i, likeness)).ok());
     if let Ok(mut path) = url.path_segments_mut() {
         path.push(league).extend(search);
     }
@@ -96,9 +98,14 @@ fn address(league: &str, item: Option<&Item>) -> Url {
 
 /// Shows the search over the game, in the active character's league or the
 /// current one.
-pub async fn open(app: &AppHandle, session: &Session, item: Option<&Item>) -> tauri::Result<()> {
+pub async fn open(
+    app: &AppHandle,
+    session: &Session,
+    item: Option<&Item>,
+    likeness: Likeness,
+) -> tauri::Result<()> {
     let league = session.trade_league().await;
-    let address = address(&league, item);
+    let address = address(&league, item.map(|i| (i, likeness)));
     app.state::<Trade>().want(portal::TRADE, address.clone());
     portal::show_trade(app, address)
 }
@@ -108,8 +115,10 @@ pub async fn open_inside(
     app: &AppHandle,
     session: &Session,
     item: Option<&Item>,
+    likeness: Likeness,
 ) -> tauri::Result<()> {
-    let address = address(&session.trade_league().await, item);
+    let league = session.trade_league().await;
+    let address = address(&league, item.map(|i| (i, likeness)));
     app.state::<Trade>().want(portal::INSIDE, address.clone());
     portal::open_inside(app, address).await
 }
@@ -128,7 +137,7 @@ mod tests {
     #[test]
     fn the_search_survives_the_way_into_the_address() {
         let item = item_parser::parse(RING).unwrap();
-        let url = address("Conquerors of Wraeclast", Some(&item));
+        let url = address("Conquerors of Wraeclast", Some((&item, Likeness::Close)));
         assert_eq!(url.query(), None);
         let (front, id) = url.path().rsplit_once('/').unwrap();
         assert_eq!(front, "/trade/search/poe2/Conquerors%20of%20Wraeclast");
@@ -137,7 +146,7 @@ mod tests {
         let gzip = BASE64_URL_SAFE_NO_PAD.decode(id).unwrap();
         let search: serde_json::Value =
             serde_json::from_reader(flate2::read::GzDecoder::new(&gzip[..])).unwrap();
-        assert_eq!(search, market::trade::similar(&item));
+        assert_eq!(search, market::trade::similar(&item, Likeness::Close));
         assert!(has_search(&url));
         assert!(crate::start::allowed(&url));
     }

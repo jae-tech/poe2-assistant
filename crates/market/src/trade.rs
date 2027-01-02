@@ -4,12 +4,9 @@
 
 use crate::tablets;
 use data_catalog::{Catalog, flasks};
-use domain::{Item, ItemClass, Locale, Rarity};
+use domain::{Item, ItemClass, Locale, ModOrigin, Rarity};
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
-
-/// Similar means at least this much of each number.
-const SHARE: f64 = 0.8;
 
 fn category(class: ItemClass) -> Option<&'static str> {
     use ItemClass::*;
@@ -127,6 +124,102 @@ fn stat_id(stat: &str, weapon: bool) -> Option<&'static str> {
         ("charm_mana", _) => "explicit.stat_1120862500",
         ("charm_guard", _) => "explicit.stat_2676834156",
         ("item_rarity", _) => "explicit.stat_3917489142",
+        ("life_on_hit", true) => "explicit.stat_821021828",
+        ("life_on_hit", false) => "explicit.stat_2797971005",
+        ("life_pct", _) => "explicit.stat_983749596",
+        ("mana_pct", _) => "explicit.stat_2748665614",
+        ("extra_fire", _) => "explicit.stat_3015669065",
+        ("extra_cold", _) => "explicit.stat_2505884597",
+        ("extra_lightning", _) => "explicit.stat_3278136794",
+        ("bow_damage", _) => "explicit.stat_1241625305",
+        ("extra_arrow", _) => "explicit.stat_2463230181",
+        ("max_fire_resistance", _) => "explicit.stat_4095671657",
+        ("max_cold_resistance", _) => "explicit.stat_3676141501",
+        ("max_lightning_resistance", _) => "explicit.stat_1011760251",
+        ("max_chaos_resistance", _) => "explicit.stat_1301765461",
+        ("max_elemental_resistances", _) => "explicit.stat_1978899297",
+        ("max_all_resistances", _) => "explicit.stat_569299859",
+        ("deflection", _) => "explicit.stat_3033371881",
+        ("charm_effect_duration", _) => "explicit.stat_1389754388",
+        ("belt_flask_charges_per_second", _) => "explicit.stat_731781020",
+        ("belt_life_flask_speed", _) => "explicit.stat_51994685",
+        ("belt_mana_flask_speed", _) => "explicit.stat_1412217137",
+        ("belt_flask_charges_gained", _) => "explicit.stat_1836676211",
+        ("belt_charm_charges_gained", _) => "explicit.stat_3585532255",
+        ("belt_life_flask_recovery", _) => "explicit.stat_821241191",
+        ("belt_mana_flask_recovery", _) => "explicit.stat_2222186378",
+        ("armour_to_elemental", _) => "explicit.stat_3362812763",
+        ("life_recoup", _) => "explicit.stat_1444556985",
+        ("mana_recoup", _) => "explicit.stat_472520716",
+        ("energy_shield_recharge", _) => "explicit.stat_2339757871",
+        ("max_energy_shield_pct", _) => "explicit.stat_2482852589",
+        ("physical_thorns", _) => "explicit.stat_2881298780",
+        ("thorns_pct", _) => "explicit.stat_1315743832",
+        ("grenade_projectiles", _) => "explicit.stat_1980802737",
+        ("grenade_cooldown", _) => "explicit.stat_1544773869",
+        ("extra_fissure", _) => "explicit.stat_2544540062",
+        ("aftershock_chance", _) => "explicit.stat_2045949233",
+        ("armour_break", _) => "explicit.stat_1776411443",
+        ("pierce_chance", _) => "explicit.stat_2321178454",
+        ("extra_endurance_charge", _) => "explicit.stat_1228682002",
+        ("extra_frenzy_charge", _) => "explicit.stat_2916861134",
+        ("extra_power_charge", _) => "explicit.stat_3537994888",
+        ("curse_magnitude", _) => "explicit.stat_2353576063",
+        ("damaging_ailment_magnitude", _) => "explicit.stat_1381474422",
+        ("decay", _) => "explicit.stat_3659499601",
+        ("wither_magnitude", _) => "explicit.stat_3973629633",
+        ("shapeshift_bonus", _) => "explicit.stat_1745542449",
+        ("exposure_effect", _) => "explicit.stat_2074866941",
+        ("trap_level", _) => "explicit.stat_239953100",
+        ("trap_limit", _) => "explicit.stat_1010044143",
+        ("trap_cooldown", _) => "explicit.stat_3417757416",
+        ("flammability", _) => "explicit.stat_2968503605",
+        ("shock_chance", _) => "explicit.stat_293638271",
+        ("max_infusions", _) => "explicit.stat_4097212302",
+        ("max_rage", _) => "explicit.stat_1181501418",
+        ("minion_life", _) => "explicit.stat_770672621",
+        ("presence_area", _) => "explicit.stat_101878827",
+        ("spell_projectile_chance", _) => "explicit.stat_2910761524",
+        ("allies_physical_flat", _) => "explicit.stat_1574590649",
+        ("allies_fire_flat", _) => "explicit.stat_849987426",
+        ("allies_cold_flat", _) => "explicit.stat_2347036682",
+        ("allies_lightning_flat", _) => "explicit.stat_2854751904",
+        ("allies_damage", _) => "explicit.stat_1798257884",
+        ("allies_elemental_resistances", _) => "explicit.stat_3850614073",
+        ("allies_critical_damage", _) => "explicit.stat_3057012405",
+        ("allies_critical_chance", _) => "explicit.stat_1250712710",
+        ("allies_attack_speed", _) => "explicit.stat_1998951374",
+        ("allies_cast_speed", _) => "explicit.stat_289128254",
+        ("allies_life_regeneration", _) => "explicit.stat_4010677958",
+        ("extra_arrows", _) => "explicit.stat_3885405204",
+        ("damage_pct", _) => "explicit.stat_2154246560",
+        ("terrain_chain", _) => "explicit.stat_4081947835",
+        ("fire_penetration", _) => "explicit.stat_2653955271",
+        ("cold_penetration", _) => "explicit.stat_3417711605",
+        ("lightning_penetration", _) => "explicit.stat_818778753",
+        ("all_skill_level", _) => "explicit.stat_4283407333",
+        ("skill_speed", _) => "explicit.stat_970213192",
+        ("life_regeneration_pct", _) => "explicit.stat_44972811",
+        ("max_block", _) => "explicit.stat_480796730",
+        ("max_endurance_charges", _) => "explicit.stat_1515657623",
+        ("max_frenzy_charges", _) => "explicit.stat_4078695",
+        ("max_power_charges", _) => "explicit.stat_227523295",
+        ("strength_dexterity", _) => "explicit.stat_538848803",
+        ("strength_intelligence", _) => "explicit.stat_1535626285",
+        ("dexterity_intelligence", _) => "explicit.stat_2300185227",
+        ("stun_threshold_pct", _) => "explicit.stat_680068163",
+        ("freeze_threshold_pct", _) => "explicit.stat_3780644166",
+        ("gold_found", _) => "explicit.stat_3175163625",
+        _ => return None,
+    })
+}
+
+/// One wording, but the site keeps one for each kind of caster item.
+fn spell_more(class: ItemClass) -> Option<&'static str> {
+    Some(match class {
+        ItemClass::Focus => "explicit.stat_3217704906",
+        ItemClass::Staff => "explicit.stat_2886964002",
+        ItemClass::Wand => "explicit.stat_586295982",
         _ => return None,
     })
 }
@@ -134,20 +227,82 @@ fn stat_id(stat: &str, weapon: bool) -> Option<&'static str> {
 /// Any mix of fire, cold and lightning is as good as another when searching.
 const ELEMENTAL_RESISTANCE: &str = "pseudo.pseudo_total_elemental_resistance";
 
+const CHAOS_RESISTANCE: &str = "pseudo.pseudo_total_chaos_resistance";
+
 /// What a line counts as, and how often its number counts.
-fn wanted(stat: &str, weapon: bool) -> Option<(&'static str, f64)> {
+fn wanted(stat: &str, class: ItemClass) -> Vec<(&'static str, f64)> {
     match stat {
         "fire_resistance" | "cold_resistance" | "lightning_resistance" => {
-            Some((ELEMENTAL_RESISTANCE, 1.0))
+            vec![(ELEMENTAL_RESISTANCE, 1.0)]
         }
-        "all_elemental_resistances" => Some((ELEMENTAL_RESISTANCE, 3.0)),
-        _ => Some((stat_id(stat, weapon)?, 1.0)),
+        "all_elemental_resistances" => vec![(ELEMENTAL_RESISTANCE, 3.0)],
+        "fire_cold_resistance" | "fire_lightning_resistance" | "cold_lightning_resistance" => {
+            vec![(ELEMENTAL_RESISTANCE, 2.0)]
+        }
+        "chaos_resistance" => vec![(CHAOS_RESISTANCE, 1.0)],
+        "fire_chaos_resistance" | "cold_chaos_resistance" | "lightning_chaos_resistance" => {
+            vec![(ELEMENTAL_RESISTANCE, 1.0), (CHAOS_RESISTANCE, 1.0)]
+        }
+        "spell_more" => spell_more(class).map(|id| (id, 1.0)).into_iter().collect(),
+        _ => {
+            let id = stat_id(stat, class.is_weapon());
+            id.map(|id| (id, 1.0)).into_iter().collect()
+        }
+    }
+}
+
+/// One step less of these is another item at another price, so they are
+/// searched with what the item has and may not be missing.
+fn is_exact(stat: &str) -> bool {
+    stat.ends_with("_level")
+        || stat.starts_with("max_") && !stat.ends_with("_pct")
+        || matches!(
+            stat,
+            "movement_speed" | "extra_arrow" | "extra_arrows" | "grenade_projectiles"
+        )
+}
+
+/// Too little for any build to pay for it.
+const UNWANTED: f64 = 0.3;
+
+fn is_wanted(stat: &str) -> bool {
+    let rules = &Catalog::embedded().rules;
+    let builds = rules.build_types.iter();
+    builds
+        .map(|b| rules.weight(Some(b), stat))
+        .any(|w| w >= UNWANTED)
+}
+
+/// How much like the item the listings have to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Likeness {
+    Close,
+    /// For when there is nothing close: lower numbers, and half of them do.
+    Loose,
+}
+
+impl Likeness {
+    /// Similar means at least this much of each number.
+    fn share(self) -> f64 {
+        match self {
+            Likeness::Close => 0.8,
+            Likeness::Loose => 0.65,
+        }
+    }
+
+    /// Asking for every line would seldom find anything.
+    fn needed(self, lines: usize) -> usize {
+        match self {
+            Likeness::Close if lines < 3 => lines,
+            Likeness::Close => lines - lines / 3,
+            Likeness::Loose => lines.div_ceil(2),
+        }
     }
 }
 
 /// Rounded down, with one decimal where a whole number would lose too much.
-fn at_least(value: f64) -> f64 {
-    let least = value * SHARE;
+fn at_least(value: f64, share: f64) -> f64 {
+    let least = value * share;
     if least >= 10.0 || (value.fract() == 0.0 && value < 10.0) {
         least.floor().max(1.0)
     } else {
@@ -155,43 +310,96 @@ fn at_least(value: f64) -> f64 {
     }
 }
 
-fn stats(item: &Item) -> Vec<Value> {
-    let weapon = item.class.is_weapon();
+/// What the item is searched by: the lines that must match, and the others.
+#[derive(Default)]
+struct Lines {
+    exact: Vec<Value>,
+    others: Vec<Value>,
+}
+
+fn lines(item: &Item, likeness: Likeness) -> Lines {
+    #[derive(Default)]
+    struct Sum {
+        value: f64,
+        exact: bool,
+        wanted: bool,
+    }
+    let equipment = item.class != ItemClass::Jewel && !item.class.is_flask();
     let jewel = |stat: &str| {
         let using = Catalog::embedded().on_jewel(stat);
         let using = using.filter(|_| item.class == ItemClass::Jewel)?;
-        Some((using.trade.as_deref()?, 1.0))
+        Some(vec![(using.trade.as_deref()?, 1.0)])
     };
-    let mut sums: BTreeMap<&str, f64> = BTreeMap::new();
-    for line in item.explicit_mods().flat_map(|m| &m.lines) {
-        // A flask's printed numbers cannot be searched for.
-        if line.local && !item.class.is_flask() || line.values.is_empty() {
+    let mut sums: BTreeMap<&str, Sum> = BTreeMap::new();
+    for of in &item.mods {
+        // The site's sums count what the base brings along.
+        let implicit = of.origin == ModOrigin::Implicit;
+        if !implicit && !of.is_explicit() {
             continue;
         }
-        // The site knows these by another id than the same line on its own.
-        if line.per_passive.is_some() {
-            continue;
+        for line in &of.lines {
+            // A flask's printed numbers cannot be searched for.
+            if line.local && !item.class.is_flask() || line.values.is_empty() {
+                continue;
+            }
+            // The site knows these by another id than the same line on its own.
+            if line.per_passive.is_some() {
+                continue;
+            }
+            let Some(stat) = line.stat.as_deref() else {
+                continue;
+            };
+            // "Adds 3 to 7" is searched by its average.
+            let value: f64 = line.values.iter().map(|v| v.value).sum();
+            let value = value / line.values.len() as f64;
+            for (id, times) in jewel(stat).unwrap_or_else(|| wanted(stat, item.class)) {
+                if implicit && !id.starts_with("pseudo.") {
+                    continue;
+                }
+                let sum = sums.entry(id).or_default();
+                sum.value += value * times;
+                sum.exact |= equipment && is_exact(stat);
+                sum.wanted |= !equipment || is_wanted(stat);
+            }
         }
-        let id = line.stat.as_deref();
-        let Some((id, times)) = id.and_then(|s| jewel(s).or_else(|| wanted(s, weapon))) else {
-            continue;
-        };
-        // "Adds 3 to 7" is searched by its average.
-        let sum: f64 = line.values.iter().map(|v| v.value).sum();
-        *sums.entry(id).or_default() += sum / line.values.len() as f64 * times;
     }
-    sums.into_iter()
-        .filter(|(_, v)| *v > 0.0)
-        .map(|(id, v)| json!({"id": id, "value": {"min": at_least(v)}}))
-        .collect()
+    sums.retain(|_, s| s.value > 0.0);
+    // What nobody pays for only hides the items that cost the same.
+    if sums.values().filter(|s| s.wanted).count() >= 2 {
+        sums.retain(|_, s| s.wanted);
+    }
+    let mut out = Lines::default();
+    for (id, sum) in sums {
+        let (list, share) = match sum.exact {
+            true => (&mut out.exact, 1.0),
+            false => (&mut out.others, likeness.share()),
+        };
+        list.push(json!({"id": id, "value": {"min": at_least(sum.value, share)}}));
+    }
+    out
+}
+
+/// A weapon that does nearly all its damage in one way is bought for that.
+const ONE_KIND: f64 = 0.7;
+
+fn damage(item: &Item) -> Option<(&'static str, f64)> {
+    let p = &item.properties;
+    let dps = (p.weapon_dps()).filter(|d| *d > 0.0 && item.class.is_attack_weapon())?;
+    let of = |part: Option<f64>| part.filter(|d| *d >= dps * ONE_KIND);
+    let kinds = [
+        ("pdps", of(p.physical_dps())),
+        ("edps", of(p.elemental_dps())),
+    ];
+    let kind = kinds.into_iter().find_map(|(key, d)| Some((key, d?)));
+    Some(kind.unwrap_or(("dps", dps)))
 }
 
 /// The numbers printed on the item, which contain its local modifiers.
-fn printed(item: &Item) -> serde_json::Map<String, Value> {
+fn printed(item: &Item, likeness: Likeness) -> serde_json::Map<String, Value> {
     let p = &item.properties;
-    let dps = p.weapon_dps().filter(|_| item.class.is_attack_weapon());
+    let (key, dps) = damage(item).unzip();
     [
-        ("dps", dps),
+        (key.unwrap_or("dps"), dps),
         ("ar", p.armour),
         ("ev", p.evasion),
         ("es", p.energy_shield),
@@ -199,35 +407,47 @@ fn printed(item: &Item) -> serde_json::Map<String, Value> {
     ]
     .into_iter()
     .filter_map(|(key, value)| Some((key, value.filter(|v| *v > 0.0)?)))
-    .map(|(key, value)| (key.to_owned(), json!({"min": at_least(value)})))
+    .map(|(key, value)| {
+        (
+            key.to_owned(),
+            json!({"min": at_least(value, likeness.share())}),
+        )
+    })
     .collect()
 }
 
-fn wanted_stats(filters: Vec<Value>) -> Value {
-    let n = filters.len();
-    if n < 3 {
-        json!([{"type": "and", "filters": filters}])
-    } else {
-        // Asking for every line would seldom find anything.
-        json!([{"type": "count", "value": {"min": n - n / 3}, "filters": filters}])
+fn groups(lines: Lines, likeness: Likeness) -> Value {
+    let Lines { exact, others } = lines;
+    let (n, needed) = (others.len(), likeness.needed(others.len()));
+    let mut out = Vec::new();
+    if !exact.is_empty() {
+        out.push(json!({"type": "and", "filters": exact}));
     }
+    if needed < n {
+        out.push(json!({"type": "count", "value": {"min": needed}, "filters": others}));
+    } else if n > 0 || out.is_empty() {
+        out.push(json!({"type": "and", "filters": others}));
+    }
+    json!(out)
 }
 
 /// Uniques and materials are searched by name, equipment by its class and
 /// what it rolled. The base and the exact rolls hardly change a price.
-pub fn similar(item: &Item) -> Value {
+pub fn similar(item: &Item, likeness: Likeness) -> Value {
     let mut query = json!({"status": {"option": "available"}});
     if let Some(base) = tablets::base(item) {
         query["type"] = json!(base);
-        query["stats"] = wanted_stats(
-            tablets::mods(item)
-                .into_iter()
-                .map(|(id, number)| match number {
-                    Some(n) if n > 0.0 => json!({"id": id, "value": {"min": at_least(n)}}),
-                    _ => json!({"id": id}),
-                })
-                .collect(),
-        );
+        let others = tablets::mods(item).into_iter().map(|(id, n)| match n {
+            Some(n) if n > 0.0 => {
+                json!({"id": id, "value": {"min": at_least(n, likeness.share())}})
+            }
+            _ => json!({"id": id}),
+        });
+        let lines = Lines {
+            exact: Vec::new(),
+            others: others.collect(),
+        };
+        query["stats"] = groups(lines, likeness);
         query["filters"] =
             json!({"type_filters": {"filters": {"rarity": {"option": "nonunique"}}}});
         return query;
@@ -241,7 +461,7 @@ pub fn similar(item: &Item) -> Value {
             query["stats"] = json!([{"type": "and", "filters": []}]);
         }
         Some(category) => {
-            query["stats"] = wanted_stats(stats(item));
+            query["stats"] = groups(lines(item, likeness), likeness);
             query["filters"] = json!({
                 "type_filters": {"filters": {
                     "category": {"option": category},
@@ -255,7 +475,7 @@ pub fn similar(item: &Item) -> Value {
                     Locale::En => base.en,
                 });
             }
-            let printed = printed(item);
+            let printed = printed(item, likeness);
             if !printed.is_empty() {
                 query["filters"]["equipment_filters"] = json!({"filters": printed});
             }
@@ -269,7 +489,7 @@ mod tests {
     use super::*;
 
     fn search(raw: &str) -> Value {
-        similar(&item_parser::parse(raw).unwrap())
+        similar(&item_parser::parse(raw).unwrap(), Likeness::Close)
     }
 
     macro_rules! ko {
@@ -323,7 +543,7 @@ mod tests {
     fn weapons_and_armour_are_searched_by_their_printed_numbers() {
         let q = search(ko!("crossbow_rare_alloy.txt"));
         let numbers = &q["filters"]["equipment_filters"]["filters"];
-        assert!(numbers["dps"]["min"].as_f64().unwrap() > 60.0);
+        assert!(numbers["pdps"]["min"].as_f64().unwrap() > 60.0);
         // The increased physical damage is already in the damage per second.
         let searched = q["stats"].to_string();
         assert!(!searched.contains("1509134228") && !searched.contains("3336890334"));
@@ -382,11 +602,63 @@ mod tests {
         );
     }
 
+    /// A caster item is paid for its levels, a pair of boots for its speed.
+    #[test]
+    fn levels_and_speed_are_searched_as_they_are() {
+        let boots = |likeness| {
+            let text = "Item Class: Boots\nRarity: Rare\nA\nB\n--------\nItem Level: 80\n--------\n30% increased Movement Speed\n+100 to maximum Life\n+40% to Fire Resistance\n+20% to Chaos Resistance\n";
+            similar(&item_parser::parse(text).unwrap(), likeness)["stats"].clone()
+        };
+        let speed = json!({"type": "and", "filters": [
+            {"id": "explicit.stat_2250533757", "value": {"min": 30.0}},
+        ]});
+        let close = boots(Likeness::Close);
+        assert_eq!(close[0], speed);
+        assert_eq!(close[1]["value"]["min"], 2);
+        assert_eq!(close[1]["filters"][0]["value"]["min"], 80.0);
+        let loose = boots(Likeness::Loose);
+        assert_eq!(loose[0], speed);
+        assert_eq!(loose[1]["value"]["min"], 2);
+        assert_eq!(loose[1]["filters"][0]["value"]["min"], 65.0);
+    }
+
+    #[test]
+    fn what_no_build_wants_is_not_searched_for() {
+        let q = ring("+50 to maximum Life\n+20% to Fire Resistance\nGain 20 Mana per Enemy Killed");
+        assert!(!q.to_string().contains("1368271171"), "{q}");
+        // Alone it is all there is to search for.
+        let q = ring("Gain 20 Mana per Enemy Killed");
+        assert!(q.to_string().contains("1368271171"), "{q}");
+    }
+
+    #[test]
+    fn the_resistance_of_the_base_counts_too() {
+        let q = search(
+            "아이템 종류: 반지\n아이템 희귀도: 희귀\n시험\n루비 반지\n--------\n아이템 레벨: 80\n--------\n{ 고정 속성 부여 }\n화염 저항 +20%\n--------\n{ 접미어 속성 부여 \"a\" }\n냉기 저항 +30%",
+        );
+        let least = &q["stats"][0]["filters"][0]["value"]["min"];
+        assert_eq!(*least, json!(40.0));
+    }
+
+    #[test]
+    fn a_weapon_of_one_kind_of_damage_is_searched_by_that() {
+        let weapon = |lines: &str| {
+            let q = search(&format!(
+                "Item Class: Bows\nRarity: Rare\nA\nB\n--------\n{lines}Attacks per Second: 1.00\n--------\nItem Level: 80\n"
+            ));
+            q["filters"]["equipment_filters"]["filters"].clone()
+        };
+        let physical = "Physical Damage: 100-300\n";
+        assert_eq!(weapon(physical), json!({"pdps": {"min": 160.0}}));
+        let mixed = format!("{physical}Lightning Damage: 1-399\n");
+        assert_eq!(weapon(&mixed), json!({"dps": {"min": 320.0}}));
+    }
+
     #[test]
     fn small_numbers_are_not_rounded_away() {
-        assert_eq!(at_least(1.0), 1.0);
-        assert_eq!(at_least(4.7), 3.7);
-        assert_eq!(at_least(17.0), 13.0);
+        assert_eq!(at_least(1.0, 0.8), 1.0);
+        assert_eq!(at_least(4.7, 0.8), 3.7);
+        assert_eq!(at_least(17.0, 0.8), 13.0);
     }
 
     /// `cargo test -p market -- --ignored` after `engine/build.sh`.
@@ -419,7 +691,9 @@ mod tests {
             let jewel = Catalog::embedded().on_jewel(&stat.id);
             let jewel = jewel.and_then(|j| j.trade.as_deref());
             let ids = [stat_id(&stat.id, true), stat_id(&stat.id, false), jewel];
-            for id in ids.into_iter().flatten() {
+            let casters = [ItemClass::Focus, ItemClass::Staff, ItemClass::Wand];
+            let casters = casters.map(|c| spell_more(c).filter(|_| stat.id == "spell_more"));
+            for id in ids.into_iter().chain(casters).flatten() {
                 let quoted = format!("\"{id}\"");
                 let known = entries.iter().any(|(ids, wordings)| {
                     ids.contains(&quoted) && stat.ko.iter().any(|k| wordings.contains(k))
@@ -429,6 +703,6 @@ mod tests {
             }
         }
         assert!(checked > 100, "{checked}");
-        assert!(list.contains(ELEMENTAL_RESISTANCE));
+        assert!(list.contains(ELEMENTAL_RESISTANCE) && list.contains(CHAOS_RESISTANCE));
     }
 }

@@ -1,12 +1,12 @@
 // Makes pool.json from a checkout of https://github.com/repoe-fork/poe2:
-//   node crates/best-mods/data/make.mjs <checkout> <game version>
+//   node crates/data-catalog/data/make-pool.mjs <checkout> <game version>
 // Only what rare items roll by themselves: no essence, desecrated or
 // corrupted modifiers, and none that need a special base.
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const [checkout, patch] = process.argv.slice(2);
-if (!checkout || !patch) throw new Error('usage: make.mjs <checkout> <game version>');
+if (!checkout || !patch) throw new Error('usage: make-pool.mjs <checkout> <game version>');
 const read = (file) => JSON.parse(readFileSync(join(checkout, 'data', file), 'utf8'));
 const mods = read('mods.json');
 const korean = read('Korean/mods.json');

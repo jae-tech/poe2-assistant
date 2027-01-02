@@ -1,6 +1,6 @@
 {
-  "version": "0.1.0-hypothesis",
-  "componentWeights": { "quality": 0.3, "effective": 0.3, "synergy": 0.25, "base": 0.15 },
+  "version": "0.2.0-hypothesis",
+  "componentWeights": { "quality": 0.3, "effective": 0.4, "synergy": 0.15, "base": 0.15 },
   "baseline": {
     "life": 0.8, "energy_shield": 0.4, "fire_resistance": 0.6, "cold_resistance": 0.6, "lightning_resistance": 0.6,
     "all_elemental_resistances": 1.0, "chaos_resistance": 0.6, "movement_speed": 1.0, "spirit": 0.6, "life_regeneration": 0.2,
@@ -21,7 +21,19 @@
         "all_skill_level": 1.0, "skill_speed": 0.8, "damage_pct": 0.5, "fire_penetration": 0.8, "cold_penetration": 0.8, "lightning_penetration": 0.8, "exposure_effect": 0.5, "spell_projectile_chance": 0.8, "curse_magnitude": 0.4, "wither_magnitude": 0.4, "decay": 0.4, "shock_chance": 0.4, "flammability": 0.4, "max_infusions": 0.5, "damaging_ailment_magnitude": 0.4, "max_energy_shield_pct": 0.6, "energy_shield_recharge": 0.4, "max_power_charges": 0.6 } },
     { "id": "minion", "label": "소환수",
       "weights": { "minion_level": 1.0, "spirit_pct": 1.0, "minion_damage": 1.0, "spirit": 1.0, "mana": 0.4, "mana_regeneration": 0.4, "intelligence": 0.4, "energy_shield": 0.6, "energy_shield_pct": 0.6,
-        "all_skill_level": 1.0, "minion_life": 0.6, "allies_damage": 0.8, "allies_physical_flat": 0.6, "allies_fire_flat": 0.6, "allies_cold_flat": 0.6, "allies_lightning_flat": 0.6, "allies_attack_speed": 0.7, "allies_cast_speed": 0.6, "allies_critical_chance": 0.5, "allies_critical_damage": 0.5, "allies_elemental_resistances": 0.4, "allies_life_regeneration": 0.3, "presence_area": 0.4, "max_energy_shield_pct": 0.6 } }
+        "all_skill_level": 1.0, "minion_life": 0.6, "allies_damage": 0.8, "allies_physical_flat": 0.6, "allies_fire_flat": 0.6, "allies_cold_flat": 0.6, "allies_lightning_flat": 0.6, "allies_attack_speed": 0.7, "allies_cast_speed": 0.6, "allies_critical_chance": 0.5, "allies_critical_damage": 0.5, "allies_elemental_resistances": 0.4, "allies_life_regeneration": 0.3, "presence_area": 0.4, "max_energy_shield_pct": 0.6 } },
+    { "id": "thorns", "label": "가시 피해",
+      "weights": {"physical_thorns": 1.0, "thorns_pct": 1.0, "armour": 0.8, "armour_pct": 0.7, "armour_evasion_pct": 0.5, "armour_energy_shield_pct": 0.5, "life": 0.9, "block_chance_pct": 0.6, "max_block": 0.6, "life_regeneration": 0.4, "armour_to_elemental": 0.6, "stun_threshold": 0.4, "strength": 0.4} },
+    { "id": "attribute_stacking", "label": "능력치 중첩",
+      "weights": {"strength": 1.0, "dexterity": 0.8, "intelligence": 0.8, "all_attributes": 1.0, "strength_dexterity": 0.9, "strength_intelligence": 0.9, "dexterity_intelligence": 0.9, "life": 0.8} },
+    { "id": "mana_stacking", "label": "마나 중첩",
+      "weights": {"mana": 1.0, "mana_pct": 1.0, "mana_regeneration": 0.8, "mana_recoup": 0.6, "intelligence": 0.7, "energy_shield": 0.5, "energy_shield_pct": 0.5, "spell_level": 0.8, "cast_speed": 0.6} },
+    { "id": "energy_shield", "label": "에너지 보호막",
+      "weights": {"energy_shield": 1.0, "energy_shield_pct": 1.0, "max_energy_shield_pct": 1.0, "energy_shield_recharge": 0.8, "evasion_energy_shield_pct": 0.8, "armour_energy_shield_pct": 0.8, "all_defences_pct": 0.8, "intelligence": 0.5} },
+    { "id": "ailment", "label": "출혈·중독",
+      "weights": {"damaging_ailment_magnitude": 1.0, "physical_pct": 0.9, "physical_flat": 0.9, "attack_physical_flat": 0.9, "chaos_flat": 0.9, "chaos_pct": 0.7, "attack_speed": 0.7, "skill_speed": 0.7, "melee_level": 0.8, "projectile_level": 0.8, "all_skill_level": 1.0, "wither_magnitude": 0.5} },
+    { "id": "item_rarity", "label": "아이템 희귀도",
+      "weights": {"item_rarity": 1.0, "gold_found": 0.6, "movement_speed": 1.0} }
   ],
   "synergies": [
     { "label": "물리 피해 증가 + 추가 피해", "all": [["physical_pct"], ["physical_flat"]] },
@@ -33,8 +45,13 @@
     { "label": "주문 피해·레벨 + 시전 속도", "all": [["spell_pct", "spell_more", "spell_level", "fire_spell_level", "cold_spell_level", "lightning_spell_level", "chaos_spell_level", "physical_spell_level"], ["cast_speed"]] },
     { "label": "생명력 + 저항", "all": [["life"], ["fire_resistance", "cold_resistance", "lightning_resistance", "chaos_resistance", "all_elemental_resistances"]] },
     { "label": "두 가지 이상의 저항", "all": [["fire_resistance", "all_elemental_resistances"], ["cold_resistance", "lightning_resistance", "chaos_resistance"]] },
-    { "label": "냉기·번개 저항", "all": [["cold_resistance"], ["lightning_resistance"]] },
     { "label": "이동 속도 + 생존", "all": [["movement_speed"], ["life", "energy_shield", "fire_resistance", "cold_resistance", "lightning_resistance"]] },
-    { "label": "소환수 레벨 + 정신력", "all": [["minion_level", "minion_damage"], ["spirit", "spirit_pct"]] }
+    { "label": "소환수 레벨 + 정신력", "all": [["minion_level", "minion_damage"], ["spirit", "spirit_pct"]] },
+    { "label": "가시 피해 + 방어도", "all": [["physical_thorns", "thorns_pct"], ["armour", "armour_pct", "armour_evasion_pct", "armour_energy_shield_pct"]] },
+    { "label": "마나 + 마나 재생", "all": [["mana", "mana_pct"], ["mana_regeneration", "mana_recoup"]] },
+    { "label": "에너지 보호막 + 증가 또는 재충전", "all": [["energy_shield"], ["energy_shield_pct", "max_energy_shield_pct", "energy_shield_recharge", "evasion_energy_shield_pct", "armour_energy_shield_pct"]] },
+    { "label": "능력치 여러 개", "all": [["all_attributes", "strength", "strength_dexterity", "strength_intelligence"], ["dexterity", "intelligence", "dexterity_intelligence"]] },
+    { "label": "상태 이상 강도 + 물리·카오스 피해", "all": [["damaging_ailment_magnitude"], ["physical_pct", "physical_flat", "attack_physical_flat", "chaos_flat", "chaos_pct"]] },
+    { "label": "아이템 희귀도 + 생존", "all": [["item_rarity"], ["life", "energy_shield", "fire_resistance", "cold_resistance", "lightning_resistance", "all_elemental_resistances"]] }
   ]
 }

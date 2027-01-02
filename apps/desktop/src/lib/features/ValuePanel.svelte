@@ -3,7 +3,7 @@
 
   let { value }: { value: ItemValueResult } = $props();
 
-  const parts = { quality: '옵션 등급', effective: '유용한 옵션', synergy: '옵션 시너지', base: '아이템 레벨' } as const;
+  const parts = { quality: '옵션 수치', effective: '유용한 옵션', synergy: '옵션 시너지', base: '무기 DPS·방어 수치' } as const;
 </script>
 
 {#if value.status === 'withheld'}
@@ -16,8 +16,8 @@
     <span class="text-[13px] text-muted">신뢰도 {value.confidence === 'low' ? '낮음' : '보통'}</span>
   </p>
   <dl class="mt-2 grid grid-cols-[auto_1fr] items-center gap-x-3 gap-y-1 text-[13px]">
-    {#each Object.entries(parts) as [key, label] (key)}
-      {const share = $derived(value.components[key as keyof typeof parts])}
+    {#each Object.entries(parts).filter(([key]) => value.components[key as keyof typeof parts] !== null) as [key, label] (key)}
+      {const share = $derived(value.components[key as keyof typeof parts] ?? 0)}
       <dt class="text-muted">{label}</dt>
       <dd class="h-1.5 bg-line" role="img" aria-label="{Math.round(share * 100)}%">
         <span class="block h-full bg-bronze" style="width: {share * 100}%"></span>

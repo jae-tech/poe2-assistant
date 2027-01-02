@@ -9,4 +9,8 @@ label: string,
 /**
  * What buyers look for on this item, the best first: "생명력 118".
  */
-found: Array<string>, reason: string, };
+found: Array<string>, 
+/**
+ * What buyers look for and the item has too little of: "원소 저항 합계 27%".
+ */
+lacking: Array<string>, reason: string, };

@@ -480,3 +480,73 @@ fn a_worse_item_that_may_sell_leaves_no_doubt_about_wearing_it() {
     assert_ne!(spare.label, "지금 장비 유지");
     assert_eq!(spare.reasons[0], "지금 장비와 비슷합니다");
 }
+
+/// Nothing says that many want it, but one build may be made of it.
+#[test]
+fn a_rare_roll_is_looked_up_before_it_goes() {
+    let junk = "{ Prefix Modifier \"a\" (Tier: 9) }\n+12(10-19) to maximum Life\n";
+    let find = "{ Prefix Modifier \"b\" (Tier: 1) }\n+178(165-179) to maximum Mana\n";
+    let worn = wearing(&ring(STRONG));
+    let plain = run(&ring(junk), Some(&me()), &worn);
+    assert_eq!(plain.advice.action, Action::Discard, "{:?}", plain.advice);
+    let a = run(&ring(&format!("{junk}{find}")), Some(&me()), &worn);
+    assert_ne!(a.advice.action, Action::Discard, "{:?}", a.advice);
+    assert_ne!(a.resale.unwrap().label, "버려도 됨");
+}
+
+#[test]
+fn what_has_a_recorded_price_is_not_thrown_away() {
+    let junk = ring("{ Prefix Modifier \"a\" (Tier: 9) }\n+12(10-19) to maximum Life");
+    let context = Context {
+        profile: Some(&me()),
+        equipment: &wearing(&ring(STRONG)),
+        guide: None,
+        gems: None,
+        global: None,
+        filter: None,
+        orbs: None,
+    };
+    let seen = |key: &str| {
+        vec![market::PriceObservation {
+            item_key: key.to_owned(),
+            amount: 5.0,
+            currency: "exalted".into(),
+            league: "리그".into(),
+            id: 1,
+            kind: market::PriceKind::Asking,
+            observed_at: 0,
+        }]
+    };
+    let a = analyze(&junk, &context, seen).unwrap();
+    assert_eq!(a.advice.action, Action::Keep, "{:?}", a.advice);
+    let why = "기록해 둔 가격이 있습니다";
+    assert!(a.advice.reasons.iter().any(|r| r == why));
+}
+
+#[test]
+fn good_modifiers_with_free_places_are_worth_more_work() {
+    let a = run(
+        &ring(
+            "{ Prefix Modifier \"a\" (Tier: 1) }\n+75(70-79) to maximum Energy Shield\n{ Suffix Modifier \"b\" (Tier: 1) }\n24(22-24)% increased Cast Speed",
+        ),
+        None,
+        &Equipment::new(),
+    );
+    println!("{:?} {:?} {:?}", a.advice, a.craft, a.resale);
+    assert_eq!(a.advice.action, Action::CraftReview);
+    assert!(a.advice.reasons[0].contains("빈 접두어 2개"));
+}
+
+#[test]
+fn a_unique_with_high_rolls_may_cost_more_than_the_others() {
+    let raw = ko!("ring_unique_polcirkeln.txt");
+    let high = raw.replace("27(20-30)", "30(20-30)").replace("+53", "+60");
+    let low = raw.replace("27(20-30)", "20(20-30)");
+    let low = low.replace("+53", "+41").replace("+15", "+10");
+    let told = |raw: &str, what: &str| {
+        let a = run(raw, None, &Equipment::new());
+        a.advice.reasons.iter().any(|r| r.contains(what))
+    };
+    assert!(told(&high, "시세보다 비쌀 수"));
+    assert!(told(&low, "시세보다 쌀 수"));
+}

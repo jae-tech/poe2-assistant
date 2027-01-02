@@ -5,6 +5,7 @@ import type { EquipSlot } from './bindings/EquipSlot';
 import type { ItemClass } from './bindings/ItemClass';
 import type { JewelUse } from './bindings/JewelUse';
 import type { ModOrigin } from './bindings/ModOrigin';
+import type { Potential } from './bindings/Potential';
 import type { Outlook } from './bindings/Outlook';
 import type { Rarity } from './bindings/Rarity';
 import type { Risk } from './bindings/Risk';
@@ -87,6 +88,13 @@ export const actionTone: Record<Action, string> = {
 };
 
 export const demandTone: Record<Demand, string> = {
+  high: 'text-accent',
+  some: 'text-text',
+  none: 'text-muted',
+  unknown: 'text-muted'
+};
+
+export const potentialTone: Record<Potential, string> = {
   high: 'text-accent',
   some: 'text-text',
   none: 'text-muted',

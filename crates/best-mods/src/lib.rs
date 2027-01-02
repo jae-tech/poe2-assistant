@@ -9,8 +9,9 @@ mod pool;
 
 use build_fit::{SlotGuidance, damage_weight, is_damage, wanted};
 use data_catalog::Catalog;
+pub use data_catalog::pool::{Pool, Rollable, Side};
 use domain::{EquipSlot, Item, Profile};
-pub use pool::{Pool, Rollable, Side, with_mods};
+pub use pool::with_mods;
 use serde::Serialize;
 use std::collections::{BTreeMap, HashMap};
 use ts_rs::TS;

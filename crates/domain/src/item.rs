@@ -164,7 +164,7 @@ impl EquipSlot {
     }
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, TS)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize, TS)]
 #[serde(rename_all = "camelCase")]
 #[ts(export)]
 pub enum ItemClass {
@@ -329,6 +329,14 @@ impl Properties {
     pub fn physical_dps(&self) -> Option<f64> {
         let r = self.physical?;
         Some(crate::dps(r.min, r.max, self.attacks_per_second?))
+    }
+
+    /// `None` when nothing but physical damage is shown.
+    pub fn elemental_dps(&self) -> Option<f64> {
+        let rate = self.attacks_per_second?;
+        let ranges = self.elemental.iter();
+        let total: f64 = ranges.map(|r| crate::dps(r.min, r.max, rate)).sum();
+        (total > 0.0).then_some(total)
     }
 
     /// Weapon damage only: no skill multipliers, critical hits or penetration.

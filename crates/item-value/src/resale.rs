@@ -3,9 +3,14 @@
 //! each kind of item and from which number on, and this counts how many of
 //! those one buyer would find together.
 //!
+//! What a weapon or an armour prints, its damage and its defences, counts in
+//! place of the modifiers that are contained in it, so a good modifier on a
+//! weak base does not pass for a good item.
+//!
 //! The numbers are tier floors of the game data. Which modifiers sell is a
 //! hypothesis that has not been compared with real listings.
 
+use data_catalog::tops;
 use domain::{Item, ItemClass, Mod, ModOrigin, Rarity};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -33,6 +38,8 @@ pub struct Resale {
     pub label: String,
     /// What buyers look for on this item, the best first: "생명력 118".
     pub found: Vec<String>,
+    /// What buyers look for and the item has too little of: "원소 저항 합계 27%".
+    pub lacking: Vec<String>,
     pub reason: String,
 }
 
@@ -44,7 +51,26 @@ enum Use {
     Minion,
 }
 
+/// A number the item shows for itself. `good` and `great` are then shares of
+/// what its kind can reach.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Printed {
+    PhysicalDps,
+    ElementalDps,
+    Defences,
+}
+
+/// What the printed numbers of an item contain.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Within {
+    Damage,
+    Defences,
+}
+
 #[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
 pub(crate) struct Want {
     pub(crate) label: String,
     percent: bool,
@@ -58,6 +84,13 @@ pub(crate) struct Want {
     /// Who looks for it. Everyone when missing.
     #[serde(rename = "use")]
     wanted_by: Option<Use>,
+    printed: Option<Printed>,
+    /// Left out where the item prints the number that contains it.
+    within: Option<Within>,
+    /// Only some builds look for it. It adds half as much, and alone it is a
+    /// reason not to call the item worthless.
+    #[serde(default)]
+    pub(crate) minor: bool,
 }
 
 #[derive(Debug, Deserialize)]
@@ -74,8 +107,9 @@ struct File {
     groups: Vec<Group>,
 }
 
-/// A good number counts once, a great one twice.
-const HIGH_POINTS: u32 = 3;
+/// A good number counts two, a great one four and a minor one one.
+const HIGH_POINTS: u32 = 6;
+const LACKING: usize = 3;
 
 pub(crate) fn groups() -> &'static [Group] {
     static GROUPS: OnceLock<Vec<Group>> = OnceLock::new();
@@ -89,16 +123,14 @@ pub(crate) fn groups() -> &'static [Group] {
 struct Hit<'a> {
     want: &'a Want,
     points: u32,
-    total: f64,
+    text: String,
 }
 
-impl Hit<'_> {
-    fn text(&self) -> String {
-        let unit = if self.want.percent { "%" } else { "" };
-        let number = format!("{:.1}", self.total);
-        let number = number.strip_suffix(".0").unwrap_or(&number);
-        format!("{} {number}{unit}", self.want.label)
-    }
+fn told(label: &str, value: f64, percent: bool) -> String {
+    let unit = if percent { "%" } else { "" };
+    let number = format!("{value:.1}");
+    let number = number.strip_suffix(".0").unwrap_or(&number);
+    format!("{label} {number}{unit}")
 }
 
 /// What the player's item filter points the item out for.
@@ -128,7 +160,14 @@ pub fn resale(item: &Item, pointed: Option<Pointed>) -> Option<Resale> {
         return Some(verdict(Demand::Unknown, vec![], reason));
     }
 
-    let mut hits: Vec<Hit> = group.wants.iter().filter_map(|w| hit(item, w)).collect();
+    let seen = |w: &&Want| !w.within.is_some_and(|w| prints(item, w));
+    let wants = group.wants.iter().filter(seen);
+    let amounts: Vec<(&Want, Amount)> = wants.filter_map(|w| Some((w, amount(item, w)?))).collect();
+    let mut hits: Vec<Hit> = amounts.iter().filter_map(|(w, a)| hit(w, a)).collect();
+    // What every item of its base has does not make this one better.
+    if !amounts.iter().any(|(w, a)| a.rolled && hit(w, a).is_some()) {
+        hits.clear();
+    }
     hits.sort_by_key(|h| std::cmp::Reverse(h.points));
     // One buyer wants one kind of damage, so an attack modifier does not add
     // to a spell modifier.
@@ -138,7 +177,14 @@ pub fn resale(item: &Item, pointed: Option<Pointed>) -> Option<Resale> {
         .expect("the list is not empty");
     hits.retain(|h| h.want.wanted_by.is_none_or(|u| u == buyer));
     let mut points = points(&hits, buyer);
-    let mut found: Vec<String> = hits.iter().map(Hit::text).collect();
+    let mut found: Vec<String> = hits.iter().map(|h| h.text.clone()).collect();
+    let short = amounts.iter().filter(|(w, a)| !w.minor && a.share < w.good);
+    let short = short.filter(|(w, _)| w.wanted_by.is_none_or(|u| u == buyer));
+    let lacking: Vec<String> = short.map(|(_, a)| a.text.clone()).take(LACKING).collect();
+    let verdict = |demand, found, reason: &str| Resale {
+        lacking: lacking.clone(),
+        ..verdict(demand, found, reason)
+    };
     if let Some(Pointed::Mods(at)) = pointed {
         // Filters only name modifiers that sell on their own.
         let counted = |m: &Mod| {
@@ -153,7 +199,7 @@ pub fn resale(item: &Item, pointed: Option<Pointed>) -> Option<Resale> {
     }
     // One good modifier does not sell a rare item, whatever its base.
     let good_base = matches!(pointed, Some(Pointed::Base)) && hits.len() > 1;
-    points += u32::from(good_base);
+    points += 2 * u32::from(good_base);
 
     let unknown = unknown_lines(item);
     let missing =
@@ -170,11 +216,14 @@ pub fn resale(item: &Item, pointed: Option<Pointed>) -> Option<Resale> {
     } else if points == 0 {
         verdict(Demand::None, found, "많이 찾는 옵션이 없습니다")
     } else if missing {
+        // Weapons list their printed numbers first.
         let reason = match group.needs.as_slice() {
             [one] => format!("{one} 수치가 없거나 낮습니다"),
             _ => "피해를 올리는 주요 옵션이 없거나 낮습니다".to_owned(),
         };
         verdict(Demand::Some, found, &reason)
+    } else if hits.iter().all(|h| h.want.minor) {
+        verdict(Demand::Some, found, "특정 빌드만 찾는 옵션입니다")
     } else {
         verdict(Demand::Some, found, "함께 찾는 다른 옵션이 부족합니다")
     })
@@ -192,6 +241,7 @@ fn verdict(demand: Demand, found: Vec<String>, reason: &str) -> Resale {
         demand,
         label: label.to_owned(),
         found,
+        lacking: vec![],
         reason: reason.to_owned(),
     }
 }
@@ -203,7 +253,46 @@ fn points(hits: &[Hit], buyer: Use) -> u32 {
         .sum()
 }
 
-fn hit<'a>(item: &Item, want: &'a Want) -> Option<Hit<'a>> {
+/// How much of a want the item has.
+struct Amount {
+    /// What `good` is compared with.
+    share: f64,
+    /// Not only from the base.
+    rolled: bool,
+    text: String,
+}
+
+fn prints(item: &Item, what: Within) -> bool {
+    match what {
+        Within::Damage => item.properties.weapon_dps().is_some(),
+        Within::Defences => !tops::defences(item).is_empty(),
+    }
+}
+
+/// `None` when it has nothing of it.
+fn amount(item: &Item, want: &Want) -> Option<Amount> {
+    let Some(what) = want.printed else {
+        return rolled(item, want);
+    };
+    let one = |p: tops::Printed| (p.share, told(&want.label, p.value.round(), false));
+    let (share, text) = match what {
+        Printed::PhysicalDps => tops::physical_dps(item).map(one)?,
+        Printed::ElementalDps => tops::elemental_dps(item).map(one)?,
+        Printed::Defences => {
+            let all = tops::defences(item);
+            let texts = all.iter().map(|(name, p)| told(name, p.value, false));
+            let share = all.iter().map(|(_, p)| p.share).sum();
+            (share, texts.reduce(|a, b| format!("{a}·{b}"))?)
+        }
+    };
+    Some(Amount {
+        share,
+        rolled: true,
+        text,
+    })
+}
+
+fn rolled(item: &Item, want: &Want) -> Option<Amount> {
     let counts = |m: &&Mod| m.is_explicit() || m.origin == ModOrigin::Implicit;
     let mut total = 0.0_f64;
     let mut rolled = false;
@@ -224,15 +313,27 @@ fn hit<'a>(item: &Item, want: &'a Want) -> Option<Hit<'a>> {
             rolled |= m.is_explicit();
         }
     }
+    (total > 0.0).then(|| Amount {
+        share: total,
+        rolled,
+        text: told(&want.label, total, want.percent),
+    })
+}
+
+fn hit<'a>(want: &'a Want, amount: &Amount) -> Option<Hit<'a>> {
+    // Something minor may come with the base.
+    if amount.share < want.good || !(amount.rolled || want.minor) {
+        return None;
+    }
     let points = match want.great {
-        _ if !rolled || total < want.good => return None,
-        Some(great) if total >= great => 2,
-        _ => 1,
+        _ if want.minor => 1,
+        Some(great) if amount.share >= great => 4,
+        _ => 2,
     };
     Some(Hit {
         want,
         points,
-        total,
+        text: amount.text.clone(),
     })
 }
 

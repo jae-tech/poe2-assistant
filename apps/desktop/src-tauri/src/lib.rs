@@ -38,6 +38,7 @@ mod update;
 use build::Judge;
 use filter::Filters;
 use hotkey::{HotkeyAction, Hotkeys, PressGate};
+use market::trade::Likeness;
 use prices::Prices;
 use session::{OverlayView, ReadClipboard, Session};
 use std::path::PathBuf;
@@ -169,7 +170,7 @@ async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
     copied::ask_game(app).await;
     let session = app.state::<Session>();
     let item = session.item_to_trade(&SystemClipboard(app));
-    trade::open(app, &session, item.as_ref()).await
+    trade::open(app, &session, item.as_ref(), Likeness::Close).await
 }
 
 /// Starts reading the stash and shows where the result will be.

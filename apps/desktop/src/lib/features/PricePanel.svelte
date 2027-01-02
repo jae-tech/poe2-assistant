@@ -45,7 +45,9 @@
 {#if data.global && data.market.status === 'unknown'}
   <!-- The global price says enough until the player notes one. -->
 {:else if data.market.status === 'unknown'}
-  <p class="title text-[20px] text-muted">시세 정보 없음</p>
+  {const rolled = $derived(data.item.rarity === 'rare' || data.item.rarity === 'magic')}
+  <p class="title text-[20px] text-muted">{rolled ? '시세 판단 보류' : '시세 정보 없음'}</p>
+  {#if rolled}<p class="mt-1 text-[13px]">옵션에 따라 가격이 달라 시세를 알 수 없습니다.</p>{/if}
   <p class="mt-1 text-[13px]">거래소에서 확인한 가격을 기록하면 여기에 표시됩니다.</p>
 {:else}
   {#each data.market.summaries as s (s.kind + s.currency + s.league)}

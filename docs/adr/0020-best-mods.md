@@ -13,7 +13,7 @@
 
 ## 자료
 
-`crates/best-mods/data/pool.json`은 repoe-fork/poe2의 게임 자료에서 `make.mjs`로 만든다. 새 패치가 나오면 다시 만든다.
+`crates/data-catalog/data/pool.json`은 repoe-fork/poe2의 게임 자료에서 `make-pool.mjs`로 만든다. 새 패치가 나오면 다시 만든다.
 
 ## 한계
 
