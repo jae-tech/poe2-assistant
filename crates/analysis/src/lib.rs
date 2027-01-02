@@ -14,7 +14,7 @@ use enhance::{Enhancement, Situation};
 use item_parser::ParseError;
 use item_value::{Craft, Demand, Grade, ItemValueResult, Pointed, Potential, Resale};
 use loot_filter::{FilterVerdict, Picked};
-use market::{GlobalPrice, MarketPriceResult, OrbCosts, PriceObservation};
+use market::{Estimate, GlobalPrice, ListedPrice, MarketPriceResult, OrbCosts, PriceObservation};
 use serde::{Deserialize, Serialize};
 use ts_rs::TS;
 
@@ -66,6 +66,8 @@ pub struct Analysis {
     pub market: MarketPriceResult,
     /// What it costs on the global realm, for uniques and materials.
     pub global: Option<GlobalPrice>,
+    /// What sellers of similar items ask, from the page the player opened.
+    pub listed: Option<ListedPrice>,
     pub advice: Advice,
     /// For what nobody wears.
     pub usage: Option<Usage>,
@@ -79,6 +81,8 @@ pub struct Analysis {
 /// A unique's price is for an average one, so rolls beyond these are told.
 const HIGH_ROLL: f64 = 0.8;
 const LOW_ROLL: f64 = 0.2;
+/// In exalted orbs. Below this, listing it is hardly worth the time.
+const WORTH_SELLING: f64 = 1.0;
 const WORSE: &str = "지금 장비보다 나쁩니다";
 
 pub struct Context<'a> {
@@ -93,6 +97,8 @@ pub struct Context<'a> {
     pub filter: Option<FilterVerdict>,
     /// For waystones.
     pub orbs: Option<OrbCosts>,
+    /// What listings like it ask for, once the player looked them up.
+    pub listed: Option<ListedPrice>,
 }
 
 /// `prices` receives the item's key and returns what the player recorded.
@@ -122,7 +128,12 @@ pub fn analyze(
     let market = market::summarize(&prices(&item_key));
     let global = context.global.clone();
     let usage = (item.goods).map(|kind| goods::usage(&item, kind, global.as_ref()));
-    let price_note = price_note(global.as_ref(), &market);
+    let listed = context.listed.clone();
+    let estimate = listed.as_ref().and_then(|l| l.estimate.as_ref());
+    let price_note = match estimate {
+        Some(e) => asked(e),
+        None => price_note(global.as_ref(), &market),
+    };
     let craft = item_value::craft(&item, catalog);
     let advice = match (&usage, item.goods) {
         (Some(usage), Some(kind)) => goods::advise(&item, kind, usage, context, &price_note),
@@ -132,7 +143,8 @@ pub fn analyze(
             resale: resale.as_ref(),
             craft: craft.as_ref(),
             fit: &fit,
-            doubt: doubt(&item, &market, catalog),
+            doubt: doubt(&item, &market, estimate, catalog),
+            listed: estimate.is_some(),
             price_note,
             global: global.as_ref(),
         }),
@@ -152,6 +164,7 @@ pub fn analyze(
         fit,
         market,
         global,
+        listed,
         advice,
         usage,
         enhance,
@@ -211,14 +224,25 @@ struct Judged<'a> {
     /// Why it should not simply be thrown away.
     doubt: Option<String>,
     price_note: String,
+    /// `price_note` is about items like this one.
+    listed: bool,
     global: Option<&'a GlobalPrice>,
 }
 
 /// What nobody seems to buy can still be what one build is made of, and once
 /// it is gone it cannot be had back.
-fn doubt(item: &Item, market: &MarketPriceResult, catalog: &Catalog) -> Option<String> {
+fn doubt(
+    item: &Item,
+    market: &MarketPriceResult,
+    estimate: Option<&Estimate>,
+    catalog: &Catalog,
+) -> Option<String> {
     if *market != MarketPriceResult::Unknown {
         return Some("기록해 둔 가격이 있습니다".to_owned());
+    }
+    // Real listings say more than the guesses below, either way.
+    if let Some(e) = estimate {
+        return (e.low_exalted >= WORTH_SELLING).then(|| asked(e));
     }
     if item.rarity != Rarity::Rare || item.class == ItemClass::Jewel {
         return None;
@@ -226,6 +250,11 @@ fn doubt(item: &Item, market: &MarketPriceResult, catalog: &Catalog) -> Option<S
     let finds = item_value::rare_finds(item, catalog);
     let finds = finds.into_iter().take(2).collect::<Vec<_>>();
     (!finds.is_empty()).then(|| format!("버리기 전에 거래소에서 확인할 옵션: {}", finds.join(", ")))
+}
+
+fn asked(estimate: &Estimate) -> String {
+    let text = estimate.text();
+    format!("비슷한 매물의 판매 희망가: {text}")
 }
 
 fn roll_note(item: &Item) -> Option<String> {
@@ -342,7 +371,7 @@ fn weigh(j: &Judged) -> Advice {
     if let Some(r) = resale.filter(|r| r.demand == Demand::High) {
         let found = r.found.iter().take(3).cloned().collect::<Vec<_>>();
         let wanted = format!("많이 찾는 옵션: {}", found.join(", "));
-        let last = more_work.unwrap_or(price_note);
+        let last = more_work.filter(|_| !j.listed).unwrap_or(price_note);
         let reasons = not_better.into_iter().chain([wanted, last]);
         return advice(Action::SellReview, reasons.collect());
     }

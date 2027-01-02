@@ -7,6 +7,7 @@ import type { FilterVerdict } from "./FilterVerdict";
 import type { GlobalPrice } from "./GlobalPrice";
 import type { Item } from "./Item";
 import type { ItemValueResult } from "./ItemValueResult";
+import type { ListedPrice } from "./ListedPrice";
 import type { MarketPriceResult } from "./MarketPriceResult";
 import type { Resale } from "./Resale";
 import type { Usage } from "./Usage";
@@ -28,7 +29,11 @@ filter: FilterVerdict | null, fit: BuildFitResult, market: MarketPriceResult,
 /**
  * What it costs on the global realm, for uniques and materials.
  */
-global: GlobalPrice | null, advice: Advice, 
+global: GlobalPrice | null, 
+/**
+ * What sellers of similar items ask, from the page the player opened.
+ */
+listed: ListedPrice | null, advice: Advice, 
 /**
  * For what nobody wears.
  */

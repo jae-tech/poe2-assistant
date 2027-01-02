@@ -19,6 +19,7 @@ fn run(raw: &str, profile: Option<&Profile>, equipment: &Equipment) -> Analysis 
             global: None,
             filter: None,
             orbs: None,
+            listed: None,
         },
         |_| Vec::new(),
     )
@@ -236,6 +237,7 @@ fn skill_damage_replaces_the_printed_weapon_numbers() {
             global: None,
             filter: None,
             orbs: None,
+            listed: None,
         };
         analyze(&ring("+12 to maximum Mana"), &context, |_| Vec::new())
             .unwrap()
@@ -294,6 +296,7 @@ fn swap_boots_at(lightning: Option<i32>, old: &str, new: &str) -> Analysis {
         global: None,
         filter: None,
         orbs: None,
+        listed: None,
     };
     analyze(new, &context, |_| Vec::new()).unwrap()
 }
@@ -333,6 +336,7 @@ fn a_unique_is_told_with_its_global_price() {
         global: Some(price.clone()),
         filter: None,
         orbs: None,
+        listed: None,
     };
     let a = analyze(ko!("ring_unique_polcirkeln.txt"), &context, |_| Vec::new()).unwrap();
     assert_eq!(a.global, Some(price));
@@ -400,6 +404,7 @@ fn the_players_filter_counts_towards_the_sale_value() {
             global: None,
             filter: filter.judge(&item, Some("Rawhide Boots")),
             orbs: None,
+            listed: None,
         };
         analyze(raw, &context, |_| Vec::new()).unwrap()
     };
@@ -439,6 +444,7 @@ fn swap_helmets(fire: i32, cold: i32) -> Advice {
         global: None,
         filter: None,
         orbs: None,
+        listed: None,
     };
     analyze(ko!("helmet_rare_fire.txt"), &context, |_| Vec::new())
         .unwrap()
@@ -505,6 +511,7 @@ fn what_has_a_recorded_price_is_not_thrown_away() {
         global: None,
         filter: None,
         orbs: None,
+        listed: None,
     };
     let seen = |key: &str| {
         vec![market::PriceObservation {
@@ -549,4 +556,44 @@ fn a_unique_with_high_rolls_may_cost_more_than_the_others() {
     };
     assert!(told(&high, "시세보다 비쌀 수"));
     assert!(told(&low, "시세보다 쌀 수"));
+}
+
+fn listed(low: f64) -> market::ListedPrice {
+    market::ListedPrice {
+        estimate: Some(market::Estimate {
+            low,
+            high: low * 2.0,
+            currency: "엑잘티드 오브".into(),
+            confidence: market::PriceConfidence::Low,
+            low_exalted: low,
+        }),
+        similar: 5,
+        seen: 10,
+        note: String::new(),
+        at: 0,
+    }
+}
+
+/// What sellers ask says more than a guess about what is wanted.
+#[test]
+fn similar_listings_decide_what_can_go() {
+    let junk = ring("{ Prefix Modifier \"a\" (Tier: 9) }\n+12(10-19) to maximum Life");
+    let with = |low: f64| {
+        let context = Context {
+            profile: Some(&me()),
+            equipment: &wearing(&ring(STRONG)),
+            guide: None,
+            gems: None,
+            global: None,
+            filter: None,
+            orbs: None,
+            listed: Some(listed(low)),
+        };
+        analyze(&junk, &context, |_| Vec::new()).unwrap().advice
+    };
+    let sells = with(4.0);
+    assert_eq!(sells.action, Action::Keep, "{sells:?}");
+    let why = "비슷한 매물의 판매 희망가: 4~8 엑잘티드 오브";
+    assert!(sells.reasons.iter().any(|r| r == why), "{sells:?}");
+    assert_eq!(with(0.2).action, Action::Discard);
 }

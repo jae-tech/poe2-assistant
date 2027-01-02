@@ -33,6 +33,7 @@ fn run(raw: &str, worn: &[(EquipSlot, &str)]) -> Analysis {
         global: None,
         filter: None,
         orbs: None,
+        listed: None,
     };
     analyze(raw, &context, |_| Vec::new()).unwrap()
 }

@@ -44,6 +44,7 @@ impl Player {
             global,
             filter: None,
             orbs: None,
+            listed: None,
         };
         analyze(&raw, &context, |_| Vec::new()).unwrap()
     }
@@ -128,6 +129,7 @@ fn a_waystone_warns_of_what_kills() {
         global: None,
         filter: None,
         orbs: None,
+        listed: None,
     };
     let a = analyze(&raw, &context, |_| Vec::new()).unwrap();
     assert_eq!(a.advice.label, "주의해서 입장");
@@ -161,6 +163,7 @@ fn waystone(rarity: &str, tier: u32, mods: &[&str], orbs: Option<OrbCosts>) -> A
         global: None,
         filter: None,
         orbs,
+        listed: None,
     };
     analyze(&raw, &context, |_| Vec::new()).unwrap().advice
 }
@@ -222,6 +225,7 @@ fn a_tablet_says_that_its_price_leaves_the_modifiers_out() {
             global,
             filter: None,
             orbs: None,
+            listed: None,
         };
         let analysis = analyze(&raw, &context, |_| Vec::new()).unwrap();
         analysis.advice.reasons

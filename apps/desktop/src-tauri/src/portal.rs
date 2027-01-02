@@ -74,110 +74,119 @@ fn builder<'a>(
     let (on_navigation, on_popup) = (app.clone(), app.clone());
     let opener = label.to_owned();
     let title = purpose.title();
-    Ok(
-        WebviewWindowBuilder::new(app, label, WebviewUrl::External(address))
-            .title(title)
-            // Kakao's security center is 1220 wide whatever the window is.
-            .inner_size(WIDTH, HEIGHT)
-            .prevent_overflow_with_margin(LogicalSize::new(16.0, 16.0))
-            .zoom_hotkeys_enabled(true)
-            .visible(false)
-            .data_directory(folder)
-            // Behind the game nobody would see it.
-            .always_on_top(purpose == For::Trade)
-            .on_navigation(move |to| {
-                if !start::allowed(to) {
-                    blocked(&on_navigation, purpose, to);
-                    return false;
-                }
-                let Some(link) = start::starter_link(to) else {
-                    return true;
-                };
-                if purpose != For::Start {
-                    return false;
-                }
-                // The page must not open it too, unless Windows refuses.
-                !(on_navigation.state::<Game>().starter_called(&on_navigation)
-                    && open::that_detached(link).is_ok())
-            })
-            // Popups become windows of the app, so that the same rules hold.
-            .on_new_window(move |to, features| {
-                static NEXT: AtomicU32 = AtomicU32::new(1);
-                if !start::allowed(&to) {
-                    blocked(&on_popup, purpose, &to);
-                    return NewWindowResponse::Deny;
-                }
-                // Listings and searches stay inside the app. Other popups,
-                // such as a sign-in, may have to answer the page behind them.
-                if purpose == For::Inside
-                    && trade::on_trade_site(&to)
-                    && let Some(page) = on_popup.get_webview_window(INSIDE)
-                    && page.navigate(to.clone()).is_ok()
-                {
-                    return NewWindowResponse::Deny;
-                }
-                let (kind, purpose) = match purpose {
-                    For::Trade => (TRADE, For::Trade),
-                    For::Inside => (INSIDE, For::Inside),
-                    _ => (LABEL, For::Start),
-                };
-                let label = format!("{kind}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
-                let window =
-                    builder(&on_popup, &label, purpose, url("about:blank")).and_then(|b| {
-                        // The size a page asks for can cut off its buttons.
-                        b.window_features(features)
-                            .inner_size(WIDTH, HEIGHT)
-                            .center()
-                            .build()
-                    });
-                match window {
-                    Ok(window) => {
-                        fit::watch(window.clone());
-                        // A popup of a page the player is using is for them.
-                        if on_popup
-                            .get_webview_window(&opener)
-                            .is_some_and(|w| w.is_visible().unwrap_or(false))
-                        {
-                            let _ = window.show();
-                        }
-                        NewWindowResponse::Create { window }
+    let mut new = WebviewWindowBuilder::new(app, label, WebviewUrl::External(address));
+    if matches!(purpose, For::Trade | For::Inside) {
+        new = new.initialization_script(trade::keep_listings());
+    }
+    Ok(new
+        .title(title)
+        // Kakao's security center is 1220 wide whatever the window is.
+        .inner_size(WIDTH, HEIGHT)
+        .prevent_overflow_with_margin(LogicalSize::new(16.0, 16.0))
+        .zoom_hotkeys_enabled(true)
+        .visible(false)
+        .data_directory(folder)
+        // Behind the game nobody would see it.
+        .always_on_top(purpose == For::Trade)
+        .on_navigation(move |to| {
+            if !start::allowed(to) {
+                blocked(&on_navigation, purpose, to);
+                return false;
+            }
+            let Some(link) = start::starter_link(to) else {
+                return true;
+            };
+            if purpose != For::Start {
+                return false;
+            }
+            // The page must not open it too, unless Windows refuses.
+            !(on_navigation.state::<Game>().starter_called(&on_navigation)
+                && open::that_detached(link).is_ok())
+        })
+        // Popups become windows of the app, so that the same rules hold.
+        .on_new_window(move |to, features| {
+            static NEXT: AtomicU32 = AtomicU32::new(1);
+            if !start::allowed(&to) {
+                blocked(&on_popup, purpose, &to);
+                return NewWindowResponse::Deny;
+            }
+            // Listings and searches stay inside the app. Other popups,
+            // such as a sign-in, may have to answer the page behind them.
+            if purpose == For::Inside
+                && trade::on_trade_site(&to)
+                && let Some(page) = on_popup.get_webview_window(INSIDE)
+                && page.navigate(to.clone()).is_ok()
+            {
+                return NewWindowResponse::Deny;
+            }
+            let (kind, purpose) = match purpose {
+                For::Trade => (TRADE, For::Trade),
+                For::Inside => (INSIDE, For::Inside),
+                _ => (LABEL, For::Start),
+            };
+            let label = format!("{kind}-{}", NEXT.fetch_add(1, Ordering::Relaxed));
+            let window = builder(&on_popup, &label, purpose, url("about:blank")).and_then(|b| {
+                // The size a page asks for can cut off its buttons.
+                b.window_features(features)
+                    .inner_size(WIDTH, HEIGHT)
+                    .center()
+                    .build()
+            });
+            match window {
+                Ok(window) => {
+                    fit::watch(window.clone());
+                    // A popup of a page the player is using is for them.
+                    if on_popup
+                        .get_webview_window(&opener)
+                        .is_some_and(|w| w.is_visible().unwrap_or(false))
+                    {
+                        let _ = window.show();
                     }
-                    Err(_) => NewWindowResponse::Deny,
+                    NewWindowResponse::Create { window }
                 }
-            })
-            .on_page_load(move |window, page| {
-                if page.event() != PageLoadEvent::Finished {
-                    return;
-                }
-                let at = page.url();
-                // There is no address bar, so the title says where this is.
-                if let Some(host) = at.host_str() {
-                    let _ = window.set_title(&format!("{title}: {host}"));
-                }
-                let app = window.app_handle();
-                let script = match purpose {
-                    For::Account => app.state::<Account>().loaded(at),
-                    // `Stash` asks this page itself, again and again.
-                    For::Stash => None,
-                    For::Start => app.state::<Game>().loaded(app, window.label(), at),
-                    For::Trade | For::Inside => {
-                        let main = if purpose == For::Trade { TRADE } else { INSIDE };
-                        if let Some(search) = app.state::<Trade>().loaded(main, at)
-                            && let Some(w) = app.get_webview_window(main)
-                        {
-                            let _ = w.navigate(search);
-                        }
-                        if window.label() == INSIDE {
-                            let _ = app.emit_to("main", INSIDE_MOVED, ());
-                        }
-                        None
+                Err(_) => NewWindowResponse::Deny,
+            }
+        })
+        .on_page_load(move |window, page| {
+            if page.event() != PageLoadEvent::Finished {
+                return;
+            }
+            let at = page.url();
+            // There is no address bar, so the title says where this is.
+            if let Some(host) = at.host_str() {
+                let _ = window.set_title(&format!("{title}: {host}"));
+            }
+            let app = window.app_handle();
+            let script = match purpose {
+                For::Account => app.state::<Account>().loaded(at),
+                // `Stash` asks this page itself, again and again.
+                For::Stash => None,
+                For::Start => app.state::<Game>().loaded(app, window.label(), at),
+                For::Trade | For::Inside => {
+                    let main = if purpose == For::Trade { TRADE } else { INSIDE };
+                    if let Some(search) = app.state::<Trade>().loaded(main, at)
+                        && let Some(w) = app.get_webview_window(main)
+                    {
+                        let _ = w.navigate(search);
                     }
-                };
-                if let Some(script) = script {
-                    let _ = window.eval(script);
+                    if window.label() == INSIDE {
+                        let _ = app.emit_to("main", INSIDE_MOVED, ());
+                    }
+                    None
                 }
-            }),
-    )
+            };
+            if let Some(script) = script {
+                let _ = window.eval(script);
+            }
+        }))
+}
+
+/// The window that shows the trade site, unless it is somewhere else, such as
+/// at the sign-in, where nothing is read.
+pub fn trade_page(app: &AppHandle, label: &str) -> Option<WebviewWindow> {
+    let window = app.get_webview_window(label)?;
+    let there = window.url().is_ok_and(|at| trade::on_trade_site(&at));
+    there.then_some(window)
 }
 
 fn blocked(app: &AppHandle, purpose: For, to: &Url) {

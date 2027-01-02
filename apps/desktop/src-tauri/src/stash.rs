@@ -490,6 +490,7 @@ mod tests {
             }),
             filter: None,
             orbs: None,
+            listed: None,
         };
         analysis::analyze(text, &context, |_| Vec::new()).unwrap()
     }

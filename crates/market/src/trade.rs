@@ -265,12 +265,13 @@ fn is_exact(stat: &str) -> bool {
 /// Too little for any build to pay for it.
 const UNWANTED: f64 = 0.3;
 
-fn is_wanted(stat: &str) -> bool {
+/// The most that any build wants it.
+fn weight(stat: &str) -> f64 {
     let rules = &Catalog::embedded().rules;
     let builds = rules.build_types.iter();
     builds
         .map(|b| rules.weight(Some(b), stat))
-        .any(|w| w >= UNWANTED)
+        .fold(0.0, f64::max)
 }
 
 /// How much like the item the listings have to be.
@@ -317,20 +318,35 @@ struct Lines {
     others: Vec<Value>,
 }
 
-fn lines(item: &Item, likeness: Likeness) -> Lines {
-    #[derive(Default)]
-    struct Sum {
-        value: f64,
-        exact: bool,
-        wanted: bool,
-    }
+/// A number that an item is bought for, by the site's id.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Feature {
+    pub id: &'static str,
+    pub value: f64,
+    /// One step less of it is another item.
+    pub exact: bool,
+    pub weight: f64,
+}
+
+/// Everything about the item that makes its price, as far as it is known.
+pub(crate) fn features(item: &Item) -> Vec<Feature> {
+    let printed = numbers(item).map(|(id, value)| Feature {
+        id,
+        value,
+        exact: false,
+        weight: 1.0,
+    });
+    printed.chain(rolled(item)).collect()
+}
+
+fn rolled(item: &Item) -> Vec<Feature> {
     let equipment = item.class != ItemClass::Jewel && !item.class.is_flask();
     let jewel = |stat: &str| {
         let using = Catalog::embedded().on_jewel(stat);
         let using = using.filter(|_| item.class == ItemClass::Jewel)?;
         Some(vec![(using.trade.as_deref()?, 1.0)])
     };
-    let mut sums: BTreeMap<&str, Sum> = BTreeMap::new();
+    let mut sums: BTreeMap<&str, Feature> = BTreeMap::new();
     for of in &item.mods {
         // The site's sums count what the base brings along.
         let implicit = of.origin == ModOrigin::Implicit;
@@ -356,25 +372,36 @@ fn lines(item: &Item, likeness: Likeness) -> Lines {
                 if implicit && !id.starts_with("pseudo.") {
                     continue;
                 }
-                let sum = sums.entry(id).or_default();
+                let sum = sums.entry(id).or_insert(Feature {
+                    id,
+                    value: 0.0,
+                    exact: false,
+                    weight: 0.0,
+                });
                 sum.value += value * times;
                 sum.exact |= equipment && is_exact(stat);
-                sum.wanted |= !equipment || is_wanted(stat);
+                let weight = if equipment { weight(stat) } else { 1.0 };
+                sum.weight = sum.weight.max(weight);
             }
         }
     }
-    sums.retain(|_, s| s.value > 0.0);
+    let mut out: Vec<_> = sums.into_values().filter(|s| s.value > 0.0).collect();
     // What nobody pays for only hides the items that cost the same.
-    if sums.values().filter(|s| s.wanted).count() >= 2 {
-        sums.retain(|_, s| s.wanted);
+    let wanted = |s: &Feature| s.weight >= UNWANTED;
+    if out.iter().filter(|s| wanted(s)).count() >= 2 {
+        out.retain(wanted);
     }
+    out
+}
+
+fn lines(item: &Item, likeness: Likeness) -> Lines {
     let mut out = Lines::default();
-    for (id, sum) in sums {
+    for sum in rolled(item) {
         let (list, share) = match sum.exact {
             true => (&mut out.exact, 1.0),
             false => (&mut out.others, likeness.share()),
         };
-        list.push(json!({"id": id, "value": {"min": at_least(sum.value, share)}}));
+        list.push(json!({"id": sum.id, "value": {"min": at_least(sum.value, share)}}));
     }
     out
 }
@@ -395,7 +422,7 @@ fn damage(item: &Item) -> Option<(&'static str, f64)> {
 }
 
 /// The numbers printed on the item, which contain its local modifiers.
-fn printed(item: &Item, likeness: Likeness) -> serde_json::Map<String, Value> {
+fn numbers(item: &Item) -> impl Iterator<Item = (&'static str, f64)> {
     let p = &item.properties;
     let (key, dps) = damage(item).unzip();
     [
@@ -407,13 +434,13 @@ fn printed(item: &Item, likeness: Likeness) -> serde_json::Map<String, Value> {
     ]
     .into_iter()
     .filter_map(|(key, value)| Some((key, value.filter(|v| *v > 0.0)?)))
-    .map(|(key, value)| {
-        (
-            key.to_owned(),
-            json!({"min": at_least(value, likeness.share())}),
-        )
-    })
-    .collect()
+}
+
+fn printed(item: &Item, likeness: Likeness) -> serde_json::Map<String, Value> {
+    let least = |value| json!({"min": at_least(value, likeness.share())});
+    numbers(item)
+        .map(|(key, value)| (key.to_owned(), least(value)))
+        .collect()
 }
 
 fn groups(lines: Lines, likeness: Likeness) -> Value {

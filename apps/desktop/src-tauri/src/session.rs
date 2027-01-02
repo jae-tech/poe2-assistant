@@ -9,7 +9,7 @@ use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
 use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity, Resistances};
 use game_log::{Happening, Seen};
-use market::{EnglishName, GlobalPrice, OrbCosts};
+use market::{EnglishName, GlobalPrice, ListedPrice, Listing, OrbCosts};
 use persistence::{Store, StoreError, now};
 use pob::Character;
 use roadmap::{Confirmed, Taken};
@@ -194,6 +194,14 @@ struct Recent {
     raw: String,
 }
 
+struct Listings {
+    at: i64,
+    all: Vec<Listing>,
+}
+
+/// Enough for an evening of looking things up.
+const MAX_LISTINGS: usize = 50;
+
 /// The overlay's last request: the text, or why there is none.
 struct Shown {
     view: OverlayView,
@@ -210,6 +218,9 @@ pub struct Session {
     /// was judged then. Judging hundreds again on every change takes too long.
     copied: Mutex<Vec<ListedItem>>,
     shown: Mutex<Option<Shown>>,
+    /// Listings on the trade page that the player opened for an item, by the
+    /// key of the item. Gone when the app closes.
+    listings: Mutex<HashMap<String, Listings>>,
     /// The area the game's log named last.
     area: Mutex<Option<String>>,
     /// Held while the running trial is changed.
@@ -312,6 +323,7 @@ impl Session {
             recent: Mutex::default(),
             copied: Mutex::default(),
             shown: Mutex::default(),
+            listings: Mutex::default(),
             area: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
             last_trial: Mutex::new(OverlayView::Trial),
@@ -947,6 +959,7 @@ impl Session {
             global,
             filter,
             orbs,
+            listed: self.listed_price(&item, league, deadline).await,
         };
         let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;
         if item.goods == Some(GoodsKind::Relic)
@@ -1000,6 +1013,7 @@ impl Session {
             global: self.global_price(&item, league, deadline).await,
             filter,
             orbs: None,
+            listed: None,
         };
         analyze(raw, &context, |_| Vec::new()).map_err(|e| e.to_string())
     }
@@ -1078,6 +1092,44 @@ impl Session {
     }
 
     /// The active character's league, or the current one.
+    /// Remembers what the trade page shows for an item. What an earlier search
+    /// for it found still counts. True if something is new.
+    pub fn saw_listings(&self, item_key: &str, new: Vec<Listing>) -> bool {
+        if new.is_empty() {
+            return false;
+        }
+        let mut listings = self.listings.lock().unwrap();
+        if !listings.contains_key(item_key) && listings.len() >= MAX_LISTINGS {
+            let oldest = listings.iter().min_by_key(|(_, l)| l.at);
+            if let Some(oldest) = oldest.map(|(k, _)| k.clone()) {
+                listings.remove(&oldest);
+            }
+        }
+        let known = listings.entry(item_key.to_owned()).or_insert(Listings {
+            at: 0,
+            all: Vec::new(),
+        });
+        known.at = now();
+        known.all.retain(|l| new.iter().all(|n| n.id != l.id));
+        known.all.extend(new);
+        true
+    }
+
+    async fn listed_price(
+        &self,
+        item: &Item,
+        league: &str,
+        deadline: Instant,
+    ) -> Option<ListedPrice> {
+        let (at, all) = {
+            let listings = self.listings.lock().unwrap();
+            let known = listings.get(&market::item_key(item))?;
+            (known.at, known.all.clone())
+        };
+        let rates = self.prices.rates(league, deadline).await;
+        market::compare(item, &all, &rates.unwrap_or_default(), at)
+    }
+
     pub async fn trade_league(&self) -> String {
         let active = self.store.active_profile().await.ok().flatten();
         match active.map(|p| p.league).filter(|l| !l.trim().is_empty()) {
@@ -1164,6 +1216,7 @@ impl Session {
         self.recent.lock().unwrap().clear();
         self.clear_copied();
         *self.shown.lock().unwrap() = None;
+        self.listings.lock().unwrap().clear();
     }
 }
 
