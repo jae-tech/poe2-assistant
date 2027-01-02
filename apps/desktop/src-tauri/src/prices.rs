@@ -5,7 +5,7 @@
 //! list at most once an hour, which is how often they change.
 
 use domain::{GoodsKind, Item, ItemClass, Rarity};
-use market::{EnglishName, GlobalPrice, OrbCosts, PriceTable};
+use market::{EnglishName, GlobalPrice, OrbCosts, PriceTable, Rates};
 use persistence::now;
 use serde::Deserialize;
 use std::collections::HashMap;
@@ -186,6 +186,12 @@ impl Site {
         find(kept.value.as_ref()?, kept.at)
     }
 
+    async fn rates(&self, own: &str) -> Option<Rates> {
+        let league = self.league(own).await?;
+        let read = |table: &PriceTable, _| Some(Rates::read(table));
+        self.look(EXCHANGE_PATH, "Currency", &league, read).await
+    }
+
     async fn orbs(&self, own: &str) -> Option<OrbCosts> {
         let league = self.league(own).await?;
         let read = |table: &PriceTable, _| OrbCosts::read(table);
@@ -242,6 +248,12 @@ impl Prices {
         asked.ok().flatten().unwrap_or_default()
     }
 
+    /// The league by the name that poe.ninja and the official site share.
+    pub async fn league(&self, own: &str, patience: Duration) -> Option<String> {
+        let asked = tokio::time::timeout(patience, self.site.league(own)).await;
+        asked.ok().flatten()
+    }
+
     /// The address of a unique's picture.
     pub async fn picture(&self, item: &Item, asked: &EnglishName, league: &str) -> Option<String> {
         let league = self.site.league(league).await?;
@@ -266,6 +278,13 @@ impl Prices {
     }
 
     /// What the orbs for maps cost. Late answers arrive like those of `of`.
+    /// What currencies are worth in each other.
+    pub async fn rates(&self, league: &str, deadline: Instant) -> Option<Rates> {
+        let (site, league) = (self.site.clone(), league.to_owned());
+        self.within(deadline, async move { site.rates(&league).await })
+            .await
+    }
+
     pub async fn orbs(&self, league: &str, deadline: Instant) -> Option<OrbCosts> {
         let (site, league) = (self.site.clone(), league.to_owned());
         self.within(deadline, async move { site.orbs(&league).await })

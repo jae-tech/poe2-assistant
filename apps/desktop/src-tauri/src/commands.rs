@@ -22,6 +22,7 @@ use data_catalog::Catalog;
 use domain::{EquipSlot, Equipment, Item, Locale, Profile};
 use item_value::StashSearch;
 use loot_filter::Filter;
+use market::trade::Likeness;
 use market::{OrbCosts, PriceKind, PriceObservation};
 use roadmap::{Confirmed, Situation, Step, TakenPassives, compare};
 use serde::{Deserialize, Serialize};
@@ -128,11 +129,33 @@ pub async fn reset_overlay(app: AppHandle) -> Reply<()> {
     overlay::reset(&app).await
 }
 
+/// Looks up what similar items cost, also when that was done before.
+#[tauri::command]
+pub async fn search_price(app: AppHandle, raw: String) -> Reply<()> {
+    crate::listings::look_up(&app, &raw, true).await;
+    Ok(())
+}
+
+fn likeness(loose: bool) -> Likeness {
+    if loose {
+        Likeness::Loose
+    } else {
+        Likeness::Close
+    }
+}
+
 /// Searches the official trade site for items like this one, over the game.
 #[tauri::command]
-pub async fn open_trade(app: AppHandle, session: State<'_, Session>, raw: String) -> Reply<()> {
+pub async fn open_trade(
+    app: AppHandle,
+    session: State<'_, Session>,
+    raw: String,
+    loose: bool,
+) -> Reply<()> {
     let item = item_parser::parse(&raw).map_err(text)?;
-    trade::open(&app, &session, Some(&item)).await.map_err(text)
+    trade::open(&app, &session, Some(&item), likeness(loose))
+        .await
+        .map_err(text)
 }
 
 /// Opens the trade site inside the main window: a search for items like this
@@ -142,9 +165,11 @@ pub async fn open_trade_page(
     app: AppHandle,
     session: State<'_, Session>,
     raw: Option<String>,
+    loose: bool,
 ) -> Reply<()> {
     let item = raw.map(|r| item_parser::parse(&r)).transpose();
-    trade::open_inside(&app, &session, item.map_err(text)?.as_ref())
+    let item = item.map_err(text)?;
+    trade::open_inside(&app, &session, item.as_ref(), likeness(loose))
         .await
         .map_err(text)
 }

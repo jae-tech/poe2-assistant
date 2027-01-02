@@ -28,6 +28,7 @@ fn advise(raw: &str, level: u32, worn: &[(EquipSlot, String)]) -> Analysis {
         global: None,
         filter: None,
         orbs: None,
+        listed: None,
     };
     analyze(raw, &context, |_| Vec::new()).unwrap()
 }

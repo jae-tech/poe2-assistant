@@ -1,3 +1,4 @@
+import type { Estimate } from './bindings/Estimate';
 import type { GlobalPrice } from './bindings/GlobalPrice';
 import type { ModLine } from './bindings/ModLine';
 import type { StatDelta } from './bindings/StatDelta';
@@ -11,6 +12,13 @@ export function num(n: number): string {
 export function price(p: Pick<GlobalPrice, 'amount' | 'currency'>): string {
   const maximumFractionDigits = p.amount < 1 ? 2 : 1;
   return `${p.amount.toLocaleString('ko-KR', { maximumFractionDigits })} ${p.currency}`;
+}
+
+/** What sellers ask, from the lower to the higher end. */
+export function asking(e: Pick<Estimate, 'low' | 'high' | 'currency'>): string {
+  const low = price({ amount: e.low, currency: '' }).trim();
+  const high = price({ amount: e.high, currency: '' }).trim();
+  return `${low === high ? low : `${low}~${high}`} ${e.currency}`;
 }
 
 export function signed(n: number): string {

@@ -3,7 +3,8 @@
   import type { Analysis } from '#lib/bindings/Analysis.ts';
   import type { PriceKind } from '#lib/bindings/PriceKind.ts';
   import type { PriceObservation } from '#lib/bindings/PriceObservation.ts';
-  import { num, price, when } from '#lib/format.ts';
+  import { asking, num, price, when } from '#lib/format.ts';
+  import { pricedByListings } from '#lib/labels.ts';
 
   let { data, league = '' }: { data: Analysis; league?: string } = $props();
 
@@ -42,10 +43,23 @@
     <span class="block text-[12px]">poe.ninja, {when(g.at)}</span>
   </p>
 {/if}
-{#if data.global && data.market.status === 'unknown'}
-  <!-- The global price says enough until the player notes one. -->
+{#if data.listed}
+  {const l = $derived(data.listed)}
+  {#if l.estimate}
+    <p class="title text-[20px] leading-tight">{asking(l.estimate)}</p>
+    <p class="text-[13px] text-muted">비슷한 매물 {l.similar}개, 신뢰도 {l.estimate.confidence === 'low' ? '낮음' : '보통'}</p>
+  {:else}
+    <p class="title text-[20px] leading-tight text-muted">{l.searching ? '시세 검색 중' : '시세 판단 보류'}</p>
+    {#if l.seen}<p class="text-[13px] text-muted">비슷한 매물 {l.similar}개</p>{/if}
+  {/if}
+  <p class="mb-2 text-[12px] text-muted">{l.note}{#if l.seen}{' '}거래소의 싼 매물 {l.seen}개와 비교, {when(l.at)}{/if}</p>
+{/if}
+{#if (data.global || data.listed) && data.market.status === 'unknown'}
+  <!-- That says enough until the player notes one. -->
 {:else if data.market.status === 'unknown'}
-  <p class="title text-[20px] text-muted">시세 정보 없음</p>
+  {const rolled = $derived(pricedByListings(data.item))}
+  <p class="title text-[20px] text-muted">{rolled ? '시세 판단 보류' : '시세 정보 없음'}</p>
+  {#if rolled}<p class="mt-1 text-[13px]">시세 검색을 누르면 비슷한 매물의 가격으로 계산합니다.</p>{/if}
   <p class="mt-1 text-[13px]">거래소에서 확인한 가격을 기록하면 여기에 표시됩니다.</p>
 {:else}
   {#each data.market.summaries as s (s.kind + s.currency + s.league)}

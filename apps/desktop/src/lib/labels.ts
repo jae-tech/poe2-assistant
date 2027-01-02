@@ -2,9 +2,11 @@ import type { Action } from './bindings/Action';
 import type { Demand } from './bindings/Demand';
 import type { Shown } from './bindings/Shown';
 import type { EquipSlot } from './bindings/EquipSlot';
+import type { Item } from './bindings/Item';
 import type { ItemClass } from './bindings/ItemClass';
 import type { JewelUse } from './bindings/JewelUse';
 import type { ModOrigin } from './bindings/ModOrigin';
+import type { Potential } from './bindings/Potential';
 import type { Outlook } from './bindings/Outlook';
 import type { Rarity } from './bindings/Rarity';
 import type { Risk } from './bindings/Risk';
@@ -93,6 +95,13 @@ export const demandTone: Record<Demand, string> = {
   unknown: 'text-muted'
 };
 
+export const potentialTone: Record<Potential, string> = {
+  high: 'text-accent',
+  some: 'text-text',
+  none: 'text-muted',
+  unknown: 'text-muted'
+};
+
 export const itemLinks = [
   { href: '/items', label: '아이템 분석' },
   { href: '/items/stash', label: '창고 정리' }
@@ -149,6 +158,10 @@ export function shownSlots<T extends { slot: EquipSlot; item: unknown }>(all: T[
 }
 
 export const isJewel = (slot: EquipSlot) => jewels.includes(slot);
+
+/** Equipment that no published price fits, so similar listings are looked up. */
+export const pricedByListings = (item: Pick<Item, 'rarity' | 'identified' | 'goods' | 'class'>) =>
+  item.rarity === 'rare' && item.identified && item.goods === null && !['lifeFlask', 'manaFlask', 'charm', 'other'].includes(item.class);
 
 /** Where an item can be registered, with the button's words. */
 export function equipChoices(itemClass: ItemClass, compared: SlotComparison[] = []): [EquipSlot, string][] {

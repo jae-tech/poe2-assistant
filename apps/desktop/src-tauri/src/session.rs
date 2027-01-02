@@ -9,7 +9,7 @@ use analysis::{Action, Advice, Analysis, Context, analyze};
 use campaign::Progress;
 use domain::{EquipSlot, Equipment, GoodsKind, Item, Profile, Rarity, Resistances};
 use game_log::{Happening, Seen};
-use market::{EnglishName, GlobalPrice, OrbCosts};
+use market::{EnglishName, GlobalPrice, ListedPrice, Listing, OrbCosts};
 use persistence::{Store, StoreError, now};
 use pob::Character;
 use roadmap::{Confirmed, Taken};
@@ -194,6 +194,26 @@ struct Recent {
     raw: String,
 }
 
+/// A search for items like one, and how it ended.
+enum Search {
+    Going,
+    Found(Vec<Listing>),
+    /// What to tell the player.
+    Failed(String),
+}
+
+struct Searched {
+    at: i64,
+    search: Search,
+}
+
+/// Enough for an evening of looking things up.
+const MAX_SEARCHES: usize = 100;
+/// How long prices are good for.
+const SEARCHED_FOR: i64 = 60 * 60;
+/// How soon a failed search is made again by itself.
+const TRIED_AGAIN: i64 = 5 * 60;
+
 /// The overlay's last request: the text, or why there is none.
 struct Shown {
     view: OverlayView,
@@ -210,6 +230,8 @@ pub struct Session {
     /// was judged then. Judging hundreds again on every change takes too long.
     copied: Mutex<Vec<ListedItem>>,
     shown: Mutex<Option<Shown>>,
+    /// By the key of the item. Gone when the app closes.
+    searches: Mutex<HashMap<String, Searched>>,
     /// The area the game's log named last.
     area: Mutex<Option<String>>,
     /// Held while the running trial is changed.
@@ -312,6 +334,7 @@ impl Session {
             recent: Mutex::default(),
             copied: Mutex::default(),
             shown: Mutex::default(),
+            searches: Mutex::default(),
             area: Mutex::default(),
             trial: tokio::sync::Mutex::default(),
             last_trial: Mutex::new(OverlayView::Trial),
@@ -947,6 +970,7 @@ impl Session {
             global,
             filter,
             orbs,
+            listed: self.listed_price(&item, league, deadline).await,
         };
         let mut analysis = analyze(raw, &context, |_| prices).map_err(|e| e.to_string())?;
         if item.goods == Some(GoodsKind::Relic)
@@ -1000,6 +1024,7 @@ impl Session {
             global: self.global_price(&item, league, deadline).await,
             filter,
             orbs: None,
+            listed: None,
         };
         analyze(raw, &context, |_| Vec::new()).map_err(|e| e.to_string())
     }
@@ -1078,6 +1103,78 @@ impl Session {
     }
 
     /// The active character's league, or the current one.
+    /// Whether to search for items like this one now.
+    pub fn begin_search(&self, item: &Item, again: bool) -> bool {
+        let (key, now) = (market::item_key(item), now());
+        let mut searches = self.searches.lock().unwrap();
+        let age = |s: &Searched| now - s.at;
+        let known = searches.get(&key).is_some_and(|s| match s.search {
+            Search::Going => true,
+            Search::Found(_) => !again && age(s) < SEARCHED_FOR,
+            Search::Failed(_) => !again && age(s) < TRIED_AGAIN,
+        });
+        if known {
+            return false;
+        }
+        if searches.len() >= MAX_SEARCHES {
+            let oldest = searches.iter().min_by_key(|(_, s)| s.at);
+            if let Some(oldest) = oldest.map(|(k, _)| k.clone()) {
+                searches.remove(&oldest);
+            }
+        }
+        let search = Search::Going;
+        searches.insert(key, Searched { at: now, search });
+        true
+    }
+
+    pub fn end_search(&self, item: &Item, found: Result<Vec<Listing>, String>, at: i64) {
+        let search = match found {
+            Ok(all) => Search::Found(all),
+            Err(why) => Search::Failed(why),
+        };
+        // Gone when the player cleared everything meanwhile.
+        if let Some(known) = self
+            .searches
+            .lock()
+            .unwrap()
+            .get_mut(&market::item_key(item))
+        {
+            *known = Searched { at, search };
+        }
+    }
+
+    async fn listed_price(
+        &self,
+        item: &Item,
+        league: &str,
+        deadline: Instant,
+    ) -> Option<ListedPrice> {
+        let (at, all) = {
+            let searches = self.searches.lock().unwrap();
+            let Searched { at, search } = searches.get(&market::item_key(item))?;
+            match search {
+                Search::Going => {
+                    let note = "거래소에서 비슷한 매물을 찾는 중입니다.";
+                    return Some(ListedPrice::without(note, true, *at));
+                }
+                Search::Failed(why) => return Some(ListedPrice::without(why, false, *at)),
+                Search::Found(all) => (*at, all.clone()),
+            }
+        };
+        let rates = self.prices.rates(league, deadline).await;
+        let rates = rates.unwrap_or_default();
+        Some(market::compare(item, &all, &rates, at))
+    }
+
+    /// The league as the official site names it.
+    pub async fn site_league(&self, patience: Duration) -> Option<String> {
+        let active = self.store.active_profile().await.ok().flatten();
+        let own = active.map(|p| p.league).unwrap_or_default();
+        let league = self.prices.league(&own, patience).await;
+        // Without poe.ninja the player's own word has to do.
+        league.or(Some(own).filter(|l| !l.trim().is_empty()))
+    }
+
     pub async fn trade_league(&self) -> String {
         let active = self.store.active_profile().await.ok().flatten();
         match active.map(|p| p.league).filter(|l| !l.trim().is_empty()) {
@@ -1164,6 +1261,7 @@ impl Session {
         self.recent.lock().unwrap().clear();
         self.clear_copied();
         *self.shown.lock().unwrap() = None;
+        self.searches.lock().unwrap().clear();
     }
 }
 
@@ -1759,5 +1857,28 @@ mod tests {
             (stats.cold_resistance, stats.chaos_resistance),
             (Some(2), Some(4))
         );
+    }
+
+    #[test]
+    fn an_item_is_searched_for_once() {
+        let s = session();
+        let item = item_parser::parse(RING).unwrap();
+        let listed = || block_on(s.analyze(RING)).unwrap().listed;
+        assert_eq!(listed(), None);
+        assert!(s.begin_search(&item, false));
+        assert!(listed().unwrap().searching);
+        // Not even the button starts a second one meanwhile.
+        assert!(!s.begin_search(&item, true));
+        s.end_search(&item, Ok(Vec::new()), now());
+        let done = listed().unwrap();
+        assert!(!done.searching && done.estimate.is_none());
+        assert!(!s.begin_search(&item, false));
+        assert!(s.begin_search(&item, true));
+        s.end_search(&item, Err("왜".into()), now() - TRIED_AGAIN);
+        assert_eq!(listed().unwrap().note, "왜");
+        assert!(s.begin_search(&item, false));
+        s.forget();
+        s.end_search(&item, Ok(Vec::new()), now());
+        assert_eq!(listed(), None);
     }
 }

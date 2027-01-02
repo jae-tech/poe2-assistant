@@ -18,8 +18,8 @@
   import SekhemaRooms from '#lib/features/SekhemaRooms.svelte';
   import TrialChoices from '#lib/features/TrialChoices.svelte';
   import UsagePanel from '#lib/features/UsagePanel.svelte';
-  import { price } from '#lib/format.ts';
-  import { demandTone, shownTone, outlookText } from '#lib/labels.ts';
+  import { asking, price } from '#lib/format.ts';
+  import { demandTone, potentialTone, shownTone, outlookText } from '#lib/labels.ts';
   import { resized } from '#lib/overlay.ts';
 
   let shown = $state<OverlayState | null>(null);
@@ -154,6 +154,13 @@
             <span class="text-muted">({a.resale.found.length ? a.resale.found.slice(0, 2).join(', ') : a.resale.reason})</span>
           </dd>
         {/if}
+        {#if a.craft}
+          <dt class="text-muted">제작 가치</dt>
+          <dd>
+            <span class={potentialTone[a.craft.potential]}>{a.craft.label}</span>
+            {#if a.craft.addable.length}<span class="text-muted">(추가 가능: {a.craft.addable.slice(0, 2).join(', ')})</span>{/if}
+          </dd>
+        {/if}
         {#if a.filter}
           <dt class="text-muted">아이템 필터</dt>
           <dd>
@@ -169,6 +176,10 @@
         <dd>
           {#if a.global}
             {price(a.global)} <span class="text-muted">(글로벌{a.global.listings !== null ? `, 매물 ${a.global.listings}개` : ''})</span>{#if a.usage?.total}<span class="block">{a.usage.total}</span>{/if}
+          {:else if a.listed?.estimate}
+            {asking(a.listed.estimate)} <span class="text-muted">(비슷한 매물 {a.listed.similar}개, 신뢰도 {a.listed.estimate.confidence === 'low' ? '낮음' : '보통'})</span>
+          {:else if a.listed?.searching}검색 중
+          {:else if a.listed}판단 보류 <span class="text-muted">({a.listed.seen ? `비슷한 매물 ${a.listed.similar}개` : a.listed.note})</span>
           {:else}{a.market.status === 'unknown' ? '정보 없음' : '기록한 가격 있음'}{/if}
         </dd>
       </dl>

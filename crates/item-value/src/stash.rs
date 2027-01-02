@@ -141,7 +141,9 @@ fn split(start: &str, ways: Vec<String>) -> Vec<String> {
 /// of the rare items in a stash do not have.
 fn texts(slot: &Slot, group: &Group) -> Vec<String> {
     let start = format!("\"종류:.{}\" \"도:.희귀\"", slot.text);
-    let only = |chosen: &dyn Fn(&Want) -> bool| any_of(group.wants.iter().filter(|w| chosen(w)));
+    let only = |chosen: &dyn Fn(&Want) -> bool| {
+        any_of(group.wants.iter().filter(|w| !w.minor && chosen(w)))
+    };
     let needed = |w: &Want| group.needs.contains(&w.label);
     match group.needs.len() {
         // The one it needs does not sell the item alone either.
@@ -242,7 +244,7 @@ mod tests {
             if group.classes.contains(&ItemClass::Jewel) {
                 continue;
             }
-            for want in &group.wants {
+            for want in group.wants.iter().filter(|w| !w.minor) {
                 let mut covered = Vec::new();
                 for line in &file().lines {
                     let Some(least) = line.least(want) else {

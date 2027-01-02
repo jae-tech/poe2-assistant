@@ -4,6 +4,7 @@
   import type { Analysis } from '#lib/bindings/Analysis.ts';
   import Advice from './Advice.svelte';
   import CompareTable from './CompareTable.svelte';
+  import CraftPanel from './CraftPanel.svelte';
   import EnhancePanel from './EnhancePanel.svelte';
   import FilterPanel from './FilterPanel.svelte';
   import FitPanel from './FitPanel.svelte';
@@ -17,8 +18,8 @@
   import ValuePanel from './ValuePanel.svelte';
 
   let { data, league = '', saved = false }: { data: Analysis; league?: string; saved?: boolean } = $props();
-  async function openTrade(raw: string) {
-    await api.openTradePage(raw);
+  async function openTrade(raw: string, loose: boolean) {
+    await api.openTradePage(raw, loose);
     await goto('/trade');
   }
   const jewel = $derived(data.item.class === 'jewel');
@@ -48,7 +49,10 @@
     {#if data.fit.jewel && data.item.identified}
       <section class="p-4"><h2 class="mb-2 text-[13px] text-muted">옵션별 도움</h2><JewelPanel fit={data.fit.jewel} /></section>
     {:else}
-      <section class="p-4"><h2 class="mb-2 text-[13px] text-muted">아이템 점수</h2><ValuePanel value={data.value} /></section>
+      <section class="p-4">
+        <h2 class="mb-2 text-[13px] text-muted">아이템 점수</h2><ValuePanel value={data.value} />
+        {#if data.craft}<h2 class="mt-4 mb-2 text-[13px] text-muted">제작 가치</h2><CraftPanel craft={data.craft} />{/if}
+      </section>
     {/if}
     <section class="p-4">
       <h2 class="mb-2 text-[13px] text-muted">{data.profileName ? `${data.profileName} 기준` : '내 캐릭터 기준'}</h2>

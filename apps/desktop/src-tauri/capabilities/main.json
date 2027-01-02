@@ -22,6 +22,7 @@
     "allow-clear-copied-items",
     "allow-saved-items",
     "allow-open-trade-page",
+    "allow-search-price",
     "allow-place-trade-page",
     "allow-step-trade-page",
     "allow-trade-page-host",

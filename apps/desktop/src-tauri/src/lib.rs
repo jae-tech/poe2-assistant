@@ -18,6 +18,7 @@ mod game;
 mod hint;
 mod hotkey;
 mod light;
+mod listings;
 mod map;
 mod notice;
 mod overlay;
@@ -38,6 +39,7 @@ mod update;
 use build::Judge;
 use filter::Filters;
 use hotkey::{HotkeyAction, Hotkeys, PressGate};
+use market::trade::Likeness;
 use prices::Prices;
 use session::{OverlayView, ReadClipboard, Session};
 use std::path::PathBuf;
@@ -103,11 +105,15 @@ async fn analyze(app: &AppHandle, view: OverlayView) -> tauri::Result<()> {
     let _opening = overlay::opening(app);
     hint::dismiss(app);
     copied::ask_game(app).await;
-    app.state::<Session>()
-        .analyze_clipboard(&SystemClipboard(app), view)
-        .await;
+    let session = app.state::<Session>();
+    let state = session.analyze_clipboard(&SystemClipboard(app), view).await;
     overlay::show(app).await?;
-    app.emit("data-changed", ())
+    app.emit("data-changed", ())?;
+    // The verdict is there at once, and the price follows.
+    if let Some(analysis) = state.analysis {
+        listings::look_up(app, &analysis.item.raw, false).await;
+    }
+    Ok(())
 }
 
 /// Adds the item's price to the text the player copied, unless something else
@@ -169,7 +175,7 @@ async fn search_trade(app: &AppHandle) -> tauri::Result<()> {
     copied::ask_game(app).await;
     let session = app.state::<Session>();
     let item = session.item_to_trade(&SystemClipboard(app));
-    trade::open(app, &session, item.as_ref()).await
+    trade::open(app, &session, item.as_ref(), Likeness::Close).await
 }
 
 /// Starts reading the stash and shows where the result will be.
@@ -281,6 +287,7 @@ fn setup(app: &mut tauri::App) -> Result<(), Box<dyn std::error::Error>> {
     app.manage(Session::new(store, judge, prices).with_filters(Filters::new(&folder)));
     app.manage(pictures::Pictures::new(&folder, prices::client()));
     app.manage(trade::Trade::default());
+    app.manage(listings::Site::new(prices::client()));
     app.manage(portal::Inside::default());
     app.manage(HotkeyStatus::default());
     app.manage(overlay::ClickThrough::default());
@@ -371,6 +378,7 @@ pub fn run() {
             commands::start_click_through,
             commands::reset_overlay,
             commands::open_trade,
+            commands::search_price,
             commands::open_trade_page,
             commands::place_trade_page,
             commands::step_trade_page,
